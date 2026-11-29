@@ -1,0 +1,54 @@
+flowchart TB
+  subgraph HOST["宿主 DSH（node 侧）"]
+    H1["index.ts · host 半体<br/>注册桥 / 工具 / 置顶段"]
+    H2["bridge.ts · 34 条 exact 路由（v10 +5 = 39）"]
+    H3["tools.ts · memory_recall / memory_write"]
+    H4["pinned-cache.ts · 同步读、异步刷、按会话冻结"]
+  end
+
+  subgraph CORE["@memory-ops/core（零运行时依赖）"]
+    C1["schema.ts · 数据契约与判定（R1–R28 的常量都在这里）"]
+    C2["parse.ts · md ↔ 结构体（手写 frontmatter）"]
+    C3["store.ts · 组合根 + store/{paths,io,types,stats}"]
+    C4["scope.ts / project.ts · 作用域与项目解析"]
+    C5["search.ts · 子串 + 词边界，无向量库"]
+    C6["privacy.ts · 隐私闸门"]
+    C7["actions.ts · 能力层唯一实现"]
+    C8["maintenance.ts · 五项维护作业（纯函数）"]
+  end
+
+  subgraph CLIENT["浏览器侧（插件 client 半体）"]
+    B1["register.ts · 4 个表面接线"]
+    B2["panel.ts + v9/* · 三栏工作台"]
+    B3["v9/view-model.ts · 桥数据 → 读数（纯函数）"]
+    B4["session-view / capture-tab / remember · v7 表面"]
+  end
+
+  subgraph DATA["真相源 ~/.memory-ops/"]
+    D1["personal/ · 个人域"]
+    D2["work/PROJECT/BRANCH/ · 工作域"]
+    D3[".state/events.jsonl · append-only"]
+    D4[".state/misses.json · 未命中"]
+  end
+
+  B1 --> B2
+  B1 --> B4
+  B2 --> B3
+  B2 -->|"/api/dsh-memory-ops/*"| H2
+  B4 -->|"同一桥"| H2
+  H1 --> H2
+  H1 --> H3
+  H1 --> H4
+  H2 --> C7
+  H3 --> C7
+  C7 --> C3
+  C7 --> C6
+  C7 --> C5
+  C7 --> C4
+  C3 --> C1
+  C3 --> C2
+  C7 --> C8
+  C3 --> D1
+  C3 --> D2
+  C3 --> D3
+  C3 --> D4

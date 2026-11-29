@@ -1,0 +1,31 @@
+flowchart TB
+  subgraph SRC["数据源"]
+    A1["events.jsonl · append-only（R23）"]
+    A2["frontmatter · origin / evidence / anchor"]
+    A3["检索命中记 cite（R16）"]
+  end
+  subgraph BUILD["证据链构建（R30）"]
+    B1["按条目 id 尾部过滤事件"]
+    B2["按时间排序：写入 · 引用 · 状态迁移 · 复核"]
+    B3{"四要素齐?"}
+    B4["来源（G1-G4）"]
+    B5["证据（evidence 条数）"]
+    B6["引用计数（30 天 cite）"]
+    B7["复核时间（last_cited / 最近确认）"]
+  end
+  subgraph SHOW["检视栏展示"]
+    C1["时间线，每条带「谁做的」"]
+    C2["缺要素 → 「未取证」（不显示空白）"]
+    C3["「凭什么待确认」一句话"]
+  end
+  A1 --> B1
+  A2 --> B1
+  A3 --> B1
+  B1 --> B2 --> B3
+  B3 -->|"齐"| C1
+  B3 -->|"缺"| C2
+  B4 --> B3
+  B5 --> B3
+  B6 --> B3
+  B7 --> B3
+  C1 --> C3

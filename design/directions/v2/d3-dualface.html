@@ -1,0 +1,122 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>方向3 双面库</title><link rel="stylesheet" href="common.css">
+<style>
+.screen{--bg:#F6F7F9;--panel:#FFFFFF;--line:#E6E9EE;--ink:#101318;--muted:#6B7380;
+  --accent:#0E7C66;--on-accent:#fff;--accent-weak:rgba(14,124,102,.10);
+  --ok:#1F9D6B;--ok-weak:rgba(31,157,107,.13);--warn:#C4871F;--warn-weak:rgba(196,135,31,.14);
+  --blue:#3B76D8;--blue-weak:rgba(59,118,216,.11);--bad:#C0453A;--bad-weak:rgba(192,69,58,.11)}
+.subbar{flex:0 0 56px;display:flex;align-items:center;gap:16px;padding:0 22px;border-bottom:1px solid var(--line);background:#fff}
+.subbar h2{font-size:17px;font-weight:700}
+.seg{display:flex;background:#EFF1F4;border-radius:8px;padding:3px}
+.seg a{padding:6px 14px;border-radius:6px;font-size:12.5px;color:var(--muted);text-decoration:none;font-weight:600}
+.seg a.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.zone{display:flex;flex:1;overflow:hidden;padding:14px 18px;gap:14px}
+.filters{width:210px;flex:0 0 210px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.fbox{background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.fbox .sec-title{margin-bottom:9px}
+.fitem{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;color:var(--ink)}
+.fitem .fb{height:6px;border-radius:3px;background:#E7ECF3;flex:1;overflow:hidden}
+.fitem .fb i{display:block;height:100%;background:var(--accent)}
+.fitem .fc{width:26px;text-align:right;color:var(--muted);font-size:11px}
+.list{flex:1.05;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.lh{padding:10px 13px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.lh .nm{font-weight:700;font-size:13px}
+.li{display:flex;align-items:center;gap:10px;padding:11px 13px;border-bottom:1px solid #F0F2F5}
+.li .txt{flex:1;min-width:0}
+.li .t{font-size:12.5px;font-weight:600}
+.li .m{font-size:11px;color:var(--muted);margin-top:3px;display:flex;gap:8px}
+.li .right{display:flex;align-items:center;gap:10px}
+.li .sz{width:56px}
+.cost{flex:1.25;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.tmap{display:flex;flex-direction:column;gap:3px;height:196px}
+.trow{display:flex;gap:3px;flex:1}
+.tb2{border-radius:5px;padding:8px 9px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.tb2 .nm{font-size:11.5px;font-weight:700}
+.tb2 .tk{font-size:10.5px;opacity:.9}
+.tb2 .heat{position:absolute;right:7px;top:7px;font-size:9.5px;background:rgba(0,0,0,.22);padding:1px 5px;border-radius:5px}
+.legend2{display:flex;align-items:center;gap:12px;font-size:10.5px;color:var(--muted);margin-top:2px}
+.heatscale{display:flex;align-items:center;gap:3px}
+.heatscale i{width:14px;height:8px;border-radius:2px}
+</style></head><body>
+<div class="screen">
+  <div class="topbar">
+    <div class="brand"><span class="mark"></span>记忆库</div>
+    <div class="nav"><a>今天</a><a>待办</a><a class="on">库</a><a>节律</a></div>
+    <div class="grow"></div>
+    <div class="searchbox">⌕ 搜索记忆 / 命令</div>
+    <div class="avatar">我</div>
+  </div>
+  <div class="subbar">
+    <h2>我到底有什么？</h2>
+    <div class="seg"><a>内容面</a><a>成本面</a><a class="on">对照</a></div>
+    <span class="chip">全部域</span><span class="chip">全部层级</span>
+    <div class="grow"></div>
+    <span class="muted" style="font-size:12px">排序：体积 ↓</span>
+  </div>
+
+  <div class="zone">
+    <!-- 左：筛选 -->
+    <div class="filters">
+      <div class="fbox"><div class="sec-title">按域</div>
+        <div class="fitem"><span style="width:66px">项目 A</span><div class="fb"><i style="width:78%"></i></div><span class="fc">140</span></div>
+        <div class="fitem"><span style="width:66px">个人档案</span><div class="fb"><i style="width:46%"></i></div><span class="fc">82</span></div>
+        <div class="fitem"><span style="width:66px">项目 B</span><div class="fb"><i style="width:30%"></i></div><span class="fc">54</span></div>
+        <div class="fitem"><span style="width:66px">想法/计划</span><div class="fb"><i style="width:18%"></i></div><span class="fc">33</span></div>
+      </div>
+      <div class="fbox"><div class="sec-title">按可信层级</div>
+        <div class="fitem"><span style="width:66px"><span class="dot" style="background:var(--ok)"></span> 事实</span><div class="fb"><i style="width:64%;background:var(--ok)"></i></div><span class="fc">118</span></div>
+        <div class="fitem"><span style="width:66px"><span class="dot" style="background:var(--blue)"></span> 原则</span><div class="fb"><i style="width:38%;background:var(--blue)"></i></div><span class="fc">61</span></div>
+        <div class="fitem"><span style="width:66px"><span class="dot" style="background:var(--warn)"></span> 推断</span><div class="fb"><i style="width:52%;background:var(--warn)"></i></div><span class="fc">94</span></div>
+      </div>
+      <div class="fbox"><div class="sec-title">按状态</div>
+        <div class="fitem"><span style="width:66px">在用</span><div class="fb"><i style="width:70%"></i></div><span class="fc">210</span></div>
+        <div class="fitem"><span style="width:66px">标灰</span><div class="fb"><i style="width:16%;background:var(--warn)"></i></div><span class="fc">41</span></div>
+        <div class="fitem"><span style="width:66px">待处理</span><div class="fb"><i style="width:9%;background:var(--bad)"></i></div><span class="fc">22</span></div>
+      </div>
+    </div>
+
+    <!-- 中：内容面列表 -->
+    <div class="list">
+      <div class="lh"><span class="nm">内容面 · 可读条目</span><span class="muted" style="font-size:11px">273 条 · 点条目看成本占比</span></div>
+      <div class="li"><span class="dot" style="background:var(--ok)"></span><div class="txt"><div class="t">发布前必须更新 changelog</div><div class="m"><span class="badge b-fact">事实</span><span>项目 A · 引用 12 次</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:20%"></i></div><div class="muted" style="font-size:10px;margin-top:2px">64 tok</div></div></div></div>
+      <div class="li"><span class="dot" style="background:var(--ok)"></span><div class="txt"><div class="t">回复与思考一律用中文</div><div class="m"><span class="badge b-pr">原则</span><span>个人档案 · 常驻推送</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:44%;background:var(--blue)"></i></div><div class="muted" style="font-size:10px;margin-top:2px">410 tok</div></div></div></div>
+      <div class="li"><span class="dot" style="background:var(--warn)"></span><div class="txt"><div class="t">偏好先写结论再展开</div><div class="m"><span class="badge b-inf">推断 · 待确认</span><span>3 会话 · 待拍板</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:13%;background:var(--warn)"></i></div><div class="muted" style="font-size:10px;margin-top:2px">120 tok</div></div></div></div>
+      <div class="li"><span class="dot" style="background:var(--ok)"></span><div class="txt"><div class="t">memory-ops 用 pnpm workspace</div><div class="m"><span class="badge b-fact">事实</span><span class="badge b-bad">冲突</span><span>项目 A · 引用 5 次</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:26%;background:var(--bad)"></i></div><div class="muted" style="font-size:10px;margin-top:2px">210 tok</div></div></div></div>
+      <div class="li"><span class="dot" style="background:var(--blue)"></span><div class="txt"><div class="t">接口设计：统一错误码枚举</div><div class="m"><span class="badge b-pr">原则</span><span>项目 B · 引用 8 次</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:31%;background:var(--blue)"></i></div><div class="muted" style="font-size:10px;margin-top:2px">280 tok</div></div></div></div>
+      <div class="li" style="border-bottom:none"><span class="dot" style="background:#9AA3AF"></span><div class="txt"><div class="t">旧架构：用 Redux 管全局状态</div><div class="m"><span class="badge b-gray">已标灰</span><span>60 天未引用 · 待复核</span></div></div><div class="right"><div class="sz"><div class="tb"><i style="width:22%;background:#9AA3AF"></i></div><div class="muted" style="font-size:10px;margin-top:2px">180 tok</div></div></div></div>
+    </div>
+
+    <!-- 右：成本面 -->
+    <div class="cost">
+      <div class="panel" style="flex:1.15">
+        <div class="panel-h">成本面 · 面积 = token，颜色 = 引用热度</div>
+        <div class="panel-b">
+          <div class="tmap">
+            <div class="trow">
+              <div class="tb2" style="flex:46%;background:#0E5B4C"><span class="heat">热</span><span class="nm">索引骨架</span><span class="tk">1,430 tok · 每请求</span></div>
+              <div class="tb2" style="flex:29%;background:#17866F"><span class="nm">常驻推送</span><span class="tk">910 tok</span></div>
+              <div class="tb2" style="flex:25%;background:#3FA892"><span class="nm">规则说明</span><span class="tk">520 tok</span></div>
+            </div>
+            <div class="trow">
+              <div class="tb2" style="flex:34%;background:#2E8A78"><span class="nm">项目 A 记忆</span><span class="tk">640 tok</span></div>
+              <div class="tb2" style="flex:24%;background:#63B5A4"><span class="nm">个人档案</span><span class="tk">480 tok</span></div>
+              <div class="tb2" style="flex:22%;background:#9BCBBF;color:#10463A"><span class="heat" style="background:rgba(255,255,255,.5);color:#10463A">冷</span><span class="nm">想法/计划</span><span class="tk" style="color:#2a5a4e">300 tok</span></div>
+              <div class="tb2" style="flex:20%;background:#7C8794"><span class="nm">可回收</span><span class="tk">380 tok</span></div>
+            </div>
+          </div>
+          <div class="legend2"><span>引用热度</span><div class="heatscale"><i style="background:#C98A3C"></i><i style="background:#9BCBBF"></i><i style="background:#63B5A4"></i><i style="background:#2E8A78"></i><i style="background:#0E5B4C"></i></div><span>冷 → 热</span><span style="margin-left:auto">点击方块 → 跳到内容面条目</span></div>
+        </div>
+      </div>
+      <div class="panel" style="flex:.9">
+        <div class="panel-h">每请求成本 · 可关的行 <span class="hint">只展示与建议</span></div>
+        <div class="panel-b" style="padding-top:8px">
+          <div class="rowline" style="gap:10px;margin-bottom:8px"><div style="flex:1"><div class="tinybar" style="height:12px"><i style="width:44%"></i></div></div><div style="flex:1"><div class="tinybar" style="height:12px"><i style="width:28%;background:var(--blue)"></i></div></div><div style="flex:1"><div class="tinybar" style="height:12px"><i style="width:16%;background:var(--ok)"></i></div></div><div style="flex:1"><div class="tinybar" style="height:12px"><i style="width:12%;background:var(--bad)"></i></div></div></div>
+          <div class="li" style="padding:8px 0;border-bottom:1px solid #F0F2F5"><span class="dot" style="background:var(--accent)"></span><div class="txt"><div class="t" style="font-size:12px">索引骨架</div></div><div class="right"><span class="muted" style="font-size:11px">1,430</span><span class="muted" style="font-size:11px;width:30px;text-align:right">—</span></div></div>
+          <div class="li" style="padding:8px 0;border-bottom:1px solid #F0F2F5"><span class="dot" style="background:var(--blue)"></span><div class="txt"><div class="t" style="font-size:12px">常驻推送·中文规则</div></div><div class="right"><span class="muted" style="font-size:11px">710</span><button class="btn" style="padding:2px 8px;font-size:11px">关</button></div></div>
+          <div class="li" style="padding:8px 0;border-bottom:1px solid #F0F2F5"><span class="dot" style="background:var(--bad)"></span><div class="txt"><div class="t" style="font-size:12px">过期未退役条目</div></div><div class="right"><span class="muted" style="font-size:11px">380</span><button class="btn" style="padding:2px 8px;font-size:11px">关</button></div></div>
+          <div class="li" style="padding:8px 0;border-bottom:none"><span class="dot" style="background:var(--warn)"></span><div class="txt"><div class="t" style="font-size:12px">重复规则说明</div></div><div class="right"><span class="muted" style="font-size:11px">180</span><button class="btn" style="padding:2px 8px;font-size:11px">关</button></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></body></html>

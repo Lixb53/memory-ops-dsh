@@ -1,0 +1,60 @@
+/*
+ * 方向 D · 裁决台（Deck）· Brutalism
+ * 色值只在本文件出现；app.css 一律 var()。
+ * 风格来源：ui-ux-pro-max styles.csv → brutalism（0 圆角、可见粗边框、700+ 粗字、无过渡、大色块）。
+ * 配色：brutalism 的「纯色 + 黑白」经过可用性取舍——黄=要你拍板，红=阻断/超期，其余黑白。
+ * 字体：不引 Google Fonts（宿主 WebView2 离线，且中文必须系统栈）；用系统黑体 800 模拟 Inter Poster。
+ */
+:root {
+  /* primitive */
+  --p-white: #ffffff;
+  --p-black: #000000;
+  --p-yellow: #ffe500;
+  --p-red: #e0281c;
+  --p-grey-100: #f2f2f2;
+  --p-grey-500: #767676;
+  --p-blue: #0033ff;
+  --p-scrim: rgba(0, 0, 0, 0.78);
+
+  /* semantic */
+  --bg: var(--p-white);
+  --bg-2: var(--p-grey-100);
+  --ink: var(--p-black);
+  --ink-2: var(--p-grey-500);
+  --line: var(--p-black);
+  --warn: var(--p-black);
+  --warn-bg: var(--p-yellow);
+  --danger: var(--p-white);
+  --danger-bg: var(--p-red);
+  --focus: var(--p-blue);
+  --scrim: var(--p-scrim);
+
+  /* 字阶：T0 = 判定句（88px），它是全页唯一最大；常驻读数降为顶条 28px 黑块 */
+  --t0: 88px;
+  --t0-lh: 0.94;
+  --t1: 26px;
+  --t1-lh: 34px;
+  --t2: 18px;
+  --t2-lh: 26px;
+  --t3: 15px;
+  --t3-lh: 24px;
+  --t4: 12px;
+  --t4-lh: 18px;
+
+  /* 形状：0 圆角、3px 可见边框、4px 基准网格 */
+  --bw: 3px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  --h-band: 64px;
+  --h-bar: 72px;
+  --w-max: 1080px;
+
+  --font-sans: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Source Han Sans SC", "Noto Sans CJK SC", sans-serif;
+}

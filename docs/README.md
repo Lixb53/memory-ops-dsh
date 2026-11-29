@@ -1,188 +1,89 @@
-# 记忆库 · 一页总结
+# 记忆库 · 文档入口
 
-> 想不起这个项目是干什么的时候，只看这一页。
-> 最后核对 **2026-11-06（v3.4 缺口补齐后）**，数字均来自实际代码与真实数据。
+> **一页总结**：这是一个「你和 AI 共用的记忆库」。你负责拍板和退役，agent 负责按索引取用；
+> 两端共用同一份 Markdown 真相源。它不是笔记软件——笔记软件假设读者是人；
+> 这个产品的**消费者是 agent，但界面与录存以人为主**：内容结构按 agent 取用优化，
+> 界面按人的操作与判断组织，主要信息由人录入与保存（R35）。
 
-> **不知道怎么用？** v4 重新规划后的界面与四态见 [`design/information-architecture.md`](../design/information-architecture.md)，可运行原型在 [`prototype/`](../prototype/)。
+本文是**唯一入口**。如果你只读一页，读这一页；要判断能不能改代码，读
+[`product.md §二 当前真实状态`](product.md#二当前真实状态)。
 
-## 一句话
+---
 
-**你和 AI 共用的记忆库**：你负责拍板和退役，AI 负责按索引取用；
-共用同一份 Markdown 真相源。从 v3 起，每条记忆都带证据、置信度与失效状态。
+## 1. 它解决什么
 
-## 它解决什么
+| 原始需求 | 落成了什么 | 规则 |
+|---|---|---|
+| 个人知识积累，越来越懂自己 | 个人档案：身份 / 偏好 / 原则 / 行为模式 / INBOX | R7 |
+| 想法、计划、问题能管理和统计 | INBOX 五列表（5 类型 × 4 状态）+ 记录流 | R20 |
+| 项目记忆：踩过的坑、架构结论 | 工作域按 `work/<project>/<branch>/` 分目录，问题台账 + 详情文件 | R17 |
 
-| 你的原始需求 | 落成了什么 |
-|---|---|
-| 个人知识积累，越来越懂自己 | 个人档案 6 文件：身份 / 偏好 / 原则 / 行为模式 / 目标 / INBOX |
-| 想法、计划、问题能管理和统计 | INBOX 表格（5 类型 × 4 状态）+ 记录流看板 + 统计口径 |
-| 项目记忆：踩过的坑、架构结论 | 工作域 35 篇 + 索引文件 |
+## 2. 和笔记软件的根本区别
 
-## 和笔记软件的根本区别
+- 第一指标不是「存了多少字」，是 **常驻前缀 tokens / 请求**（R1）——**agent 付费、人做决策**。
+- 每条记忆标 **体积、token、被引用次数**（R2）。
+- 90 天没人读 → 标灰；134 天 → 进「待你处理」（R13）。
+- 单文件硬上限 80 行（R6）。
+- 录存以人为主：G1（用户直述）只由人产生，agent 写入必须带证据（R35）。
 
-笔记软件假设读者是人。这个产品假设**读者主要是 agent**，所以：
+> 文中 `（R1）`…`（R35）` 的编号定义见 [`product.md §九`](product.md#九规则矩阵r1r35)。
 
-- 第一指标不是「存了多少字」，是**常驻前缀 tokens / 请求**
-  - 常驻前缀 = 两个 skill description（90 + 100）+ `<available_skills>` 目录框架（171）+ **置顶条目注入**
-  - 置顶注入是唯一由你直接控制大小的那段：`pinned: true` 几条就付几条，预算 256（见 `product.md` §二十一）
-  - 另有**索引层体积 286**（两个 `layer: l0` 文件），只在被 read 时才付费——**两者不可混用**
-- 每条记忆标 **体积、token、被引用次数**
-- 90 天没人读 → 标灰；134 天 → 进「待你处理」退役
-- 单文件硬上限 80 行
+这四条是防它变成「第二个重型知识库」的唯一机制。去掉任何一条，库会只增不减。
 
-这三条是防它变成第二个 knowledge 的唯一机制（knowledge 2.4 MB、mnemon 装了 11 个工具但 `bodies total: 0`）。
+## 3. 三个 token 数字（必须分清，混用会优化错对象）
 
-## 现在到底有什么（**先看这个**）
+| 名字 | 定义 | 何时付费 | 本机基准值 | 出处 |
+|---|---|---|---|---|
+| **常驻前缀** `residentTokens` | skill descriptions + 目录框架 171 + 置顶注入 | **每个请求** | 361（= 190 + 171，未含置顶） | `core/actions/constants.ts`、`actions/read.ts` overview |
+| **索引层体积** `indexTokens` | 所有 `layer: l0` 文件之和 | 被 read 时才进上下文 | 286（本机实测，随库变） | `store/stats.ts` |
+| **全库 tokens** | 所有条目之和 | 不直接付费 | 随库变 | `store/stats.ts` |
 
-### 代码：两个包，无 Web 端
+两个**预算**也要分清：常驻前缀总预算 **1024**（`RESIDENT_TOKEN_BUDGET`），
+其中置顶注入段单独限 **256**（`PINNED_MAX_TOKENS`）——超了跳过整条，并在段落里写明跳过了几条（R3）。
 
-| 包 | 状态 |
-|---|---|
-| `packages/core` | ✅ 已实现，266 项测试 |
-| `packages/dsh-plugin` | ✅ 已实现，143 项测试；支持从 GitHub 直装（安装步骤见本文件下方「快速开始」与仓库 README） |
-| `packages/memory-web` | ❌ **未实现**（没有代码） |
+> 本文件不写「预算 256」这种裸说法：256 只属于置顶段，不是常驻前缀。
 
-仓库：https://github.com/Lixb53/memory-ops-dsh
+## 4. 文档地图
 
-> 「已实现」指代码与测试齐备，**不代表你机器上已经装好**。
-> 装没装、界面有没有，按下述「4 个表面」清单确认——
-> 这两件事必须分开说，否则又把「代码在」误读成「装上了」。
+| 文档 | 负责什么 | 谁该读 |
+|---|---|---|
+| [`product.md`](product.md) | **完整设计说明（v10）**：定位、主张、信息架构、数据契约、状态机、成本、账单、事故教训、置顶；§二 当前真实状态与 v9→v10 差异 | 所有人，先读 §二 |
+| [`refactor-v10.md`](refactor-v10.md) | **重构方案**：六条诊断（D1–D6）→ 六个结构性变化（S1–S6）→ 取舍 → 迁移路径 | 想知道「为什么要改、改了什么」的人 |
+| [`impact.md`](impact.md) | 本次重构的「变更 × 影响 × 动作」：模块 / API / 数据 / 验收 / 测试 / 文档 | 要同步改动的人 |
+| [`architecture.md`](architecture.md) | 模块边界与依赖方向：`packages/core` 为什么必须存在、store 的四个子模块、host/client 双半体 | 改代码的人 |
+| [`data-contract.md`](data-contract.md) | 目录布局、frontmatter 字段、INBOX 表格、事件流、未命中记录、锚点、id 派生 | 写入方与迁移方 |
+| [`state-machines.md`](state-machines.md) | 三套状态机（可信度 / INBOX / 未命中）+ 到期分级 + 失败分类，含泳道图 | 改状态逻辑的人 |
+| [`api.md`](api.md) | HTTP 桥路由 + 2 个 agent 工具的参数与返回契约（v9 = 34 条，v10 = 39 条） | 接界面 / 接工具的人 |
+| [`ui.md`](ui.md) | **界面契约（产品侧）**：1 工作台 + 3 投递口、4 工作面、账本抽屉、证据链、可见性解释、节律；§0 写清与 UI 设计的分工（**替代原 `design/brief.md`**） | 改界面的人、UI 设计 |
+| [`flows/README.md`](flows/README.md) | 12 张 mermaid 图的索引：每张画什么、对应哪条 R、被谁内嵌 | 校验图的人 |
+| [`review/`](review/) | 独立评审记录（critic）：触发条件、结论、问题清单；**只跑一轮，不二次复审** | 要核对评审可信度的人 |
+| [`manual.md`](manual.md) | 安装 / 更新 / 卸载 / 各系统路径对照（§负二） | 装它的人 |
+| [`open-questions.md`](open-questions.md) | 尚未拍板的口径、来源冲突、待实测项 | 拍板的人 |
+| [`flows/`](flows/README.md) | **12 张** mermaid 图源（product / architecture / ui 共内嵌 **8 块**，与图源逐字一致） | 校验图的人 |
 
-### 4 个表面（全部已挂载）
+## 5. 当前状态（一句话）
 
-| 表面 | 宿主扩展点 |
-|---|---|
-| 侧栏记忆面板（内含 5 分区） | `sidebar.panellist` + `main` |
-| 会话记忆 tab | `conversation.view` |
-| 右侧栏快速捕获 | `sidebarRightTabs` + `sidebar.right.pane.tab` |
-| `/remember` 弹窗 | `inputTriggers` + `conversation.input.overlay` |
+**v9 是线上基线**（三栏工作台已落地主面板；其余 3 个表面仍是 v7）。
+**v10 是本文档描述的目标形态**：1 个工作台 + 3 个投递口、账本抽屉、证据链、可见性解释、节律。
+代码与单测是唯一可执行真相；本目录是 v10 的说明书。
+文档与代码的差异**只允许**出现在 [`open-questions.md`](open-questions.md)（v9 现状 vs v10 目标分别标注），
+出现在别处即为缺陷。
 
-### 5 个分区：本项目 / 记录流 / 记忆 / 未命中 / 总览
+## 6. 三率（口径写死在 `core/store/stats.ts`，两端共用）
 
-### agent 工具
+| 指标 | 口径 | 目标 | 出处 |
+|---|---|---|---|
+| 命中率 `hitRate` | 30 天内 `cite` 条目数 ÷ `recall` 条目数（上限 1） | > 60% | `stats.ts:104-121` |
+| 确认率 `confirmRate` | `confirmed` ÷ (`confirmed` + `rejected`) | > 70% | `stats.ts:123-125` |
+| 过期率 `expireRate` | (`stale` + `archived`) ÷ 总条目，自然月 | 逐月下降 | `stats.ts:127-135` |
+| 未命中验证率 `missRate` | `verified` ÷ 未命中总数 | 未设目标（见 open-questions Q3） | `stats.ts:137-139` |
 
-| 工具 | 作用 |
-|---|---|
-| `memory_recall` | 按关键词检索。命中记 `cite`，未命中记 `miss` |
-| `memory_write` | `inbox` 进记录流；`entry` 落正式条目（G2/G3/G4 强制 evidence） |
+分母为 0 时返回 `null` 而不是 `0`——「算不出来」和「是零」是两件事（R25/R28）。
 
-## 已知缺口（诚实清单）
+## 7. 文档维护约定
 
-**插件端已清空**——v3.4 把上一版列的 8 项全部补上，每项都有测试：
-
-| 能力 | 状态 |
-|---|---|
-| 驳回推断 / 撤销驳回 | ✅ 待处理队列 + 记忆详情两处入口，驳回强制写理由 |
-| 全文检索记账 | ✅ 走 `search` 路由，命中记 cite、未命中记 miss（命中率不再恒为 null） |
-| 常驻前缀构成面板 | ✅ 已接入，且修掉了「KPI 用索引层冒充常驻前缀」的口径错 |
-| 批量归档 | ✅ 记忆分区多选 |
-| 未命中按频率排序 | ✅ core 按 `count` 降序 |
-| 记录流改内容 | ✅ 行内编辑（core 早就支持，只是没接） |
-| 锚点失效校验作业 | ✅ 按需触发（无常驻定时器） |
-| 自动爬升 observed → reinforced | ✅ ≥3 个不同会话引用，默认 dry-run |
-| 每周复盘 | ✅ 窗口内事件 + 行动项排序 |
-| 80 行超限压缩 | ✅ 机械压缩（只做无损三件事，语义摘要仍坚持人工） |
-
-**唯一剩下的大缺口是 Web 管理端**：`packages/memory-web` 不存在。
-
-> 口径提醒：真实库 14 篇超限文件，无损压缩空间已被前一次 apply 用尽（现在 **0 行**）。
-> 这不是失败——无损压缩就不该省出几百行，否则说明它在删真内容。
-> 剩下的必须人工摘要或拆文件。
-
-## 长什么样
-
-**两套界面，但只有一套有代码**：
-
-- **DSH 插件端**：v4 任务导向界面（今天 / 记一条 / 待办 / 记忆 / 库健康）——规划见 [`design/`](../design/)，原型见 [`prototype/`](../prototype/)
-- **Web 管理端**：❌ **未实现**（v4 规划见 [`design/`](../design/)）
-
-> 旧设计稿（v2 / v3 静态 HTML）已随 2026-11-17 的 v4 规划一并退役。
-> 现行视觉契约：[`design/direction-card.md`](../design/direction-card.md)；
-> 界面结构与四态：[`design/information-architecture.md`](../design/information-architecture.md)。
-
-## 进度
-
-| 项 | 状态 |
-|---|---|
-| 产品设计 + 信息架构 | 完成（见 `product.md`） |
-| 个人域数据骨架 | 完成，`~/.memory-ops/personal/` 6 文件，真实结论 |
-| 工作域数据 | 完成，`~/.memory-ops/work/sz-web/` 35 篇 |
-| `@memory-ops/core` | **已实现**，266 项测试 |
-| `@memory-ops/dsh-plugin` host（34 路由 + 2 工具 + 1 提示词段落） | **已实现**，143 项测试 |
-| `@memory-ops/dsh-plugin` client（4 表面 + 5 分区） | **已挂载**，部分能力未接入 UI |
-| **Web 管理端** | **未实现**（无代码） |
-| v3 契约（frontmatter v2 + events.jsonl + 三率） | **已实现** |
-| v3.1 常驻前缀口径更正（361 ≠ 286） | 已完成（`product.md` §十二） |
-| v3.2 `/remember` 改弹窗输入 | 已完成（`product.md` §十三） |
-| v3.3 项目视图索引口径 | 已完成（`product.md` §十四） |
-| **v3.4 文档与代码对账** | **已完成**（2026-11-06，`product.md` §十五） |
-| v3.4 驳回入口 / 检索记账 / 锚点作业 / 减重复盘 / 自动爬升 | **已实现**（见 `product.md` §十七） |
-| **v3.6 四个「看起来正常」的缺陷** | **已修**（`product.md` §十八）：项目别名解析 / 人拍板状态表 / 会话注入原因 / async skills |
-| **v3.7 跨表面跳转** | **已修**（`product.md` §十九）：会话 tab「去未命中工作台」点了没反应 —— 接线断了 + 两棵 React 树 |
-| **置顶条目注入** | **已实现**（2026-11-20，`product.md` §二十一）：`pinned: true` 的个人域条目进系统提示词，补上「推送」通道 |
-
-## 曾经卡在哪（已清空）
-
-此前挂着两个「需要拍板」的决策，都要求改常驻前缀、会作废一次缓存。
-现在两个都收了，**不再有阻塞项**：
-
-1. ~~工作域要从 skill 目录搬到 `~/.memory-ops/work/sz-web/`~~ —— **已执行（2026-11-10）**。
-   实际搬的是数据、不碰 SKILL.md，所以并未发生缓存作废。
-   （迁移结论原记录在 `scope-migration-record.md`，该文件已随 v4 清理退役。）
-2. ~~`personal-memory` skill 什么时候建~~ —— **已撤销，不建**。
-   插件读写本就不依赖 skill（取 skills 只为统计成本），
-   而指路职责 `memory_recall` 的常驻 tool description 已经承担；
-   手写路径表还会过期。判断依据见 [`product.md`](./product.md) §九。
-
-> 若将来需要让 agent 在用户没提「记忆」时也主动来查，
-> 应由插件从 `navOf()` 实时结果自动生成 `SKILL.md`，而不是手写。
-
-## 下一步最值得做的
-
-**建 `packages/memory-web`。**
-
-插件端已经没有「有路由没入口」的能力了，剩下的唯一结构性缺口是 Web 管理端——
-v4 已把插件端重新规划为任务导向入口（见 [`design/`](../design/)），Web 端仍未实现。
-
-做它之前值得先看 `product.md` §十七：四项维护作业现在是**按需触发**的纯函数 + 路由，
-Web 端只要复用 core 的 `actions` 就能拿到同样的能力，不需要重写任何口径。
-
-## 文件
-
-```
-memory-ops/                     仓库根（pnpm monorepo）
-├── packages/core/              ✅ 已实现
-│   ├── src/                    schema parse store search privacy actions
-│   └── test/                   232 项
-├── packages/dsh-plugin/        ✅ 已实现
-│   ├── src/                    index bridge tools + client/
-│   └── test/                   90 项
-└── packages/memory-web/        ❌ 不存在
-
-~/.memory-ops/                  ✅ 真相源（与 ~/.dsh 同级）
-├── personal/                   6 档案 + INBOX + index
-├── work/sz-web/                35 篇 + index
-└── .state/                     events.jsonl + misses.json
-
-docs/（文档唯一真相源，2026-11-06 起启用）：
-├── product.md                  完整设计说明（§二 真实状态 / §十五 对账记录）
-├── design/ + prototype/         v4 规划与可运行原型（2026-11-17 起）
-├── README.md                   本文件（一页总结）
-└── design/
-    ├── README.md                     设计稿目录说明
-    ├── web-v2.html / web-v3.html      Web 端设计稿（无实现）
-    ├── plugin-v2.html / v3.html       插件端设计稿（结构参考）
-    ├── qa.mjs                         设计稿机器验收（三档渲染）
-    ├── chrome-qa.sh                   QA 用 Chrome 包装器
-    ├── probe.mjs                      溢出定位探针
-    └── screenshots/
-        ├── v2/                         v2 截图（6 张）
-        └── v3/                         v3 截图（15 张）
-```
-
-## 维护约定
-
-1. **写「已完成」必须能指向具体文件或测试**，否则写「设计意图」
-2. 设计稿状态与代码状态**分两栏写**，不得混用
-3. 每次改文档前先跑 `pnpm test` 与 `pnpm typecheck`，用真实数字
-4. 口径变更单开一节记录「错在哪、为什么值得记」，不静默改数字
+1. **每条规则带编号**（R1–R34），编号在 `product.md §九` 定义一次，别处只引用不重写。
+2. **改了数字必须同时改出处**：本文 §3 的三个数字都写了代码位置；只改一个即为不一致。
+3. **引用了章节号就必须存在**：本目录的章节号由主流引用反推（根 README、`bridge.ts`、`perf-report.md`），
+   删章节前先 `grep` 引用者。
+4. **待定口径不写进正文**，进 `open-questions.md`，正文里用「待确认」标注并给链接。

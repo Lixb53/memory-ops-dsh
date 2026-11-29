@@ -1,0 +1,126 @@
+{
+  "$description": "方向 E · 编目室（Catalog Room）令牌。三层：primitive → semantic → component。与 prototype/var-e/tokens.css 同值；改一处必须同步另一处。",
+  "$schema": "https://design-tokens.org/draft/schema.json",
+  "primitive": {
+    "color": {
+      "bone": { "$type": "color", "$value": "#e7e7dc", "$description": "房间地面：骨白偏灰绿，全站底" },
+      "bone-deep": { "$type": "color", "$value": "#dcdccb", "$description": "打孔透出的底色" },
+      "sheet": { "$type": "color", "$value": "#f5f4ea", "$description": "抽屉内部纸面" },
+      "paper": { "$type": "color", "$value": "#fbfaf1", "$description": "阅览台的卡 / 账页" },
+      "wash": { "$type": "color", "$value": "#ecebda", "$description": "hover 洗色" },
+      "wash-2": { "$type": "color", "$value": "#e2e1ce", "$description": "active 洗色" },
+      "ink": { "$type": "color", "$value": "#191a12", "$description": "字与结构线" },
+      "ink-2": { "$type": "color", "$value": "#4a4c3e", "$description": "次级字" },
+      "ink-3": { "$type": "color", "$value": "#5e6152", "$description": "元信息（对纸面 5.75:1）" },
+      "line": { "$type": "color", "$value": "#c9cab6", "$description": "发丝线" },
+      "line-2": { "$type": "color", "$value": "#9a9c88", "$description": "强线 / 控件边" },
+      "seal": { "$type": "color", "$value": "#a03a20", "$description": "印章朱：只给「有件等你」（待拍板章 + 标签墨条）" },
+      "ok": { "$type": "color", "$value": "#235b3c", "$description": "已确认 / 已强化" },
+      "danger": { "$type": "color", "$value": "#7a1f12", "$description": "驳回 / 撤架 / 破坏性" },
+      "ring": { "$type": "color", "$value": "#1d4e89", "$description": "focus ring：全站唯一" }
+    },
+    "dimension": {
+      "space-1": { "$type": "dimension", "$value": "4px" },
+      "space-2": { "$type": "dimension", "$value": "8px" },
+      "space-3": { "$type": "dimension", "$value": "12px" },
+      "space-4": { "$type": "dimension", "$value": "16px" },
+      "space-5": { "$type": "dimension", "$value": "24px" },
+      "space-6": { "$type": "dimension", "$value": "32px" },
+      "space-7": { "$type": "dimension", "$value": "48px" },
+      "radius-0": { "$type": "dimension", "$value": "0px", "$description": "纸面" },
+      "radius-1": { "$type": "dimension", "$value": "2px", "$description": "控件" },
+      "chamfer": { "$type": "dimension", "$value": "14px", "$description": "选中卡右上切角（全站唯一）" }
+    },
+    "duration": {
+      "m-1": { "$type": "duration", "$value": "90ms", "$description": "状态色" },
+      "m-2": { "$type": "duration", "$value": "160ms", "$description": "展开面" },
+      "m-3": { "$type": "duration", "$value": "240ms", "$description": "账页抽屉" }
+    },
+    "cubicBezier": {
+      "ease": { "$type": "cubicBezier", "$value": [0.2, 0, 0, 1] }
+    }
+  },
+  "semantic": {
+    "surface": {
+      "room": { "$type": "color", "$value": "{primitive.color.bone}" },
+      "inset": { "$type": "color", "$value": "{primitive.color.sheet}" },
+      "paper": { "$type": "color", "$value": "{primitive.color.paper}" },
+      "hole": { "$type": "color", "$value": "{primitive.color.bone-deep}" },
+      "wash": { "$type": "color", "$value": "{primitive.color.wash}" },
+      "wash-strong": { "$type": "color", "$value": "{primitive.color.wash-2}" }
+    },
+    "foreground": {
+      "default": { "$type": "color", "$value": "{primitive.color.ink}" },
+      "soft": { "$type": "color", "$value": "{primitive.color.ink-2}" },
+      "meta": { "$type": "color", "$value": "{primitive.color.ink-3}" }
+    },
+    "border": {
+      "line": { "$type": "color", "$value": "{primitive.color.line}" },
+      "line-strong": { "$type": "color", "$value": "{primitive.color.line-2}" }
+    },
+    "status": {
+      "attention": { "$type": "color", "$value": "{primitive.color.seal}", "$description": "要你拍板；不借作按钮主色" },
+      "positive": { "$type": "color", "$value": "{primitive.color.ok}" },
+      "danger": { "$type": "color", "$value": "{primitive.color.danger}" }
+    },
+    "focus": {
+      "ring": { "$type": "color", "$value": "{primitive.color.ring}" }
+    },
+    "type": {
+      "font-sans": {
+        "$type": "fontFamily",
+        "$value": ["-apple-system", "BlinkMacSystemFont", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", "Noto Sans SC", "Segoe UI", "sans-serif"]
+      },
+      "font-serif": {
+        "$type": "fontFamily",
+        "$value": ["Songti SC", "SimSun", "Source Han Serif SC", "Noto Serif SC", "Georgia", "serif"]
+      },
+      "t0": { "$type": "dimension", "$value": "46px", "$description": "全页唯一最大：本页要你动手的件数" },
+      "fs-1": { "$type": "dimension", "$value": "26px" },
+      "fs-2": { "$type": "dimension", "$value": "17px" },
+      "fs-3": { "$type": "dimension", "$value": "14px" },
+      "fs-4": { "$type": "dimension", "$value": "12px" },
+      "lh-body": { "$type": "number", "$value": 1.7 }
+    }
+  },
+  "component": {
+    "band": {
+      "height": { "$type": "dimension", "$value": "96px" },
+      "sticky-top": { "$type": "dimension", "$value": "0px" }
+    },
+    "tab": {
+      "rail-width": { "$type": "dimension", "$value": "148px" },
+      "min-height": { "$type": "dimension", "$value": "64px" },
+      "tick-per-item": { "$type": "dimension", "$value": "6px", "$description": "墨条长度 = 件数 × 6px（数据令牌 --tab-n 由渲染层写入）" },
+      "spine-width": { "$type": "dimension", "$value": "3px" }
+    },
+    "slip": {
+      "row-min-height": { "$type": "dimension", "$value": "60px" },
+      "number-column": { "$type": "dimension", "$value": "76px" },
+      "body-pad-left": { "$type": "dimension", "$value": "76px" },
+      "chamfer": { "$type": "dimension", "$value": "{primitive.dimension.chamfer}" }
+    },
+    "stampgrid": {
+      "width": { "$type": "dimension", "$value": "84px" },
+      "cell-height": { "$type": "dimension", "$value": "8px" },
+      "cell-gap": { "$type": "dimension", "$value": "2px" },
+      "cells": { "$type": "number", "$value": 12, "$description": "一格一月，近 12 个月" }
+    },
+    "button": {
+      "min-height": { "$type": "dimension", "$value": "34px" },
+      "min-width": { "$type": "dimension", "$value": "64px" },
+      "radius": { "$type": "dimension", "$value": "{primitive.dimension.radius-1}" }
+    },
+    "focus": {
+      "width": { "$type": "dimension", "$value": "2px" },
+      "offset": { "$type": "dimension", "$value": "2px" }
+    },
+    "ledger": {
+      "width": { "$type": "dimension", "$value": "420px" }
+    },
+    "receipt": {
+      "undo-window": { "$type": "duration", "$value": "30000ms" },
+      "focus-spine": { "$type": "dimension", "$value": "3px" }
+    }
+  }
+}

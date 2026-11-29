@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆库工作台 · 方向 D 裁决台</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#deck">跳到裁决卡片</a>
+<div class="app" data-skin="d">
+  <header class="band">
+    <span class="mark">记忆库</span>
+    <span class="mark2">裁决台</span>
+    <button class="cost" id="ledgerBtn" aria-expanded="false" aria-controls="ledger">
+      <span class="costk">常驻 / 请求</span>
+      <b class="costn num" id="costNum">457</b>
+      <span class="costu">tokens</span>
+    </button>
+    <span class="band-state" id="bandState"></span>
+    <label class="plabel" for="phaseSel">状态</label>
+    <select class="mini" id="phaseSel" aria-label="切换四态演示">
+      <option value="ok">正常</option>
+      <option value="loading">载</option>
+      <option value="error">错</option>
+      <option value="empty">空</option>
+    </select>
+  </header>
+  <div class="receipt" id="receipt" hidden role="group" aria-label="回执">
+    <span class="receipt-k">回执</span>
+    <span class="receipttext" id="receiptText"></span>
+    <button class="btn-ghost" id="receiptUndo" hidden>撤销</button>
+    <button class="btn-ghost" id="receiptClose" hidden>关闭</button>
+  </div>
+  <main class="deck" id="deck" role="tabpanel" tabindex="-1" aria-labelledby="lens-today"></main>
+  <footer class="bar">
+    <nav class="lenses" role="tablist" aria-label="四个透镜">
+      <button class="tab" role="tab" id="lens-today" aria-controls="deck" aria-selected="true"><span class="tabn num">1</span>今天</button>
+      <button class="tab" role="tab" id="lens-todo" aria-controls="deck" aria-selected="false"><span class="tabn num">2</span>待办</button>
+      <button class="tab" role="tab" id="lens-memory" aria-controls="deck" aria-selected="false"><span class="tabn num">3</span>库</button>
+      <button class="tab" role="tab" id="lens-health" aria-controls="deck" aria-selected="false"><span class="tabn num">4</span>节律</button>
+    </nav>
+    <div class="pager">
+      <button class="btn" id="prevBtn" data-act="prev" aria-label="上一件">← 上一件</button>
+      <span class="pos num" id="pos">1 / 4</span>
+      <button class="btn" id="nextBtn" data-act="next" aria-label="下一件">下一件 →</button>
+    </div>
+    <span class="sourceline">示例库 · 写盘未接（需实测）</span>
+    <p class="live" id="live" role="status" aria-live="polite"></p>
+  </footer>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<section class="ledger" id="ledger" role="dialog" aria-modal="true" aria-labelledby="ledgerTitle" hidden>
+  <div class="ledgerhead">
+    <h2 class="ledgertitle" id="ledgerTitle">账本 · 每请求 457</h2>
+    <button class="btn" id="ledgerClose">关闭</button>
+  </div>
+  <div id="ledgerBody"></div>
+</section>
+<script src="pane-today.js"></script>
+<script src="pane-capture.js"></script>
+<script src="pane-todo.js"></script>
+<script src="pane-memory.js"></script>
+<script src="pane-health.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

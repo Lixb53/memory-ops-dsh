@@ -1,0 +1,155 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>方向4 节律日历</title><link rel="stylesheet" href="common.css">
+<style>
+.screen{--bg:#FBF7F1;--panel:#FFFFFF;--line:#ECE4D8;--ink:#201C17;--muted:#7C7266;
+  --accent:#C4623B;--on-accent:#fff;--accent-weak:rgba(196,98,59,.11);
+  --ok:#3F8F6B;--ok-weak:rgba(63,143,107,.13);--warn:#C98A2E;--warn-weak:rgba(201,138,46,.14);
+  --blue:#4A7FB5;--blue-weak:rgba(74,127,181,.12);--bad:#B34A3C;--bad-weak:rgba(179,74,60,.12)}
+.topbar{background:#fff}
+.zone{flex:1;display:flex;gap:14px;padding:14px 18px;overflow:hidden}
+.leftcol{width:288px;flex:0 0 288px;display:flex;flex-direction:column;gap:12px}
+.hero{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.hero .date{font-size:12px;color:var(--muted);letter-spacing:.4px}
+.hero .judge{font-size:19px;font-weight:800;line-height:1.35;margin:8px 0 14px}
+.hero .judge b{color:var(--accent)}
+.duo{display:flex;gap:14px;align-items:center}
+.duo .kv{font-size:11px;color:var(--muted)}
+.duo .kv b{display:block;font-size:14px;color:var(--ink);font-weight:700}
+.ports{display:flex;flex-direction:column;gap:7px}
+.port{display:flex;align-items:center;gap:9px;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--ink);background:#fff}
+.port .ic{width:22px;height:22px;border-radius:6px;background:var(--accent-weak);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.center{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.calpanel{flex:0 0 auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calhead .mt{font-size:14px;font-weight:700}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:10.5px;color:var(--muted);text-align:center;margin-bottom:5px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{height:42px;border-radius:7px;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 6px;font-size:11px;color:#3a342c;position:relative}
+.day.today{outline:2px solid var(--accent);outline-offset:-2px;font-weight:800}
+.day .badge2{position:absolute;left:5px;bottom:4px;font-size:9px;color:#a35a2f}
+.lg2{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);justify-content:flex-end;margin-top:8px}
+.lg2 i{width:13px;height:9px;border-radius:2px;display:inline-block}
+.three{flex:1;display:flex;gap:12px;overflow:hidden}
+.task{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px;display:flex;flex-direction:column}
+.task .tag{font-size:10.5px;font-weight:700;letter-spacing:.4px;color:var(--accent);text-transform:uppercase}
+.task .tt{font-size:13.5px;font-weight:700;margin:7px 0 9px;line-height:1.4}
+.task .imp{font-size:11.5px;color:var(--muted);line-height:1.6}
+.task .imp b{color:var(--ink)}
+.task .cost{margin-top:14px;font-size:11px;color:var(--bad);background:var(--bad-weak);border-radius:6px;padding:5px 8px;margin-bottom:9px}
+.task .btn{width:100%;justify-content:center;padding:8px 0}
+.rightcol{width:270px;flex:0 0 270px;display:flex;flex-direction:column;gap:12px}
+</style></head><body>
+<div class="screen">
+  <div class="topbar">
+    <div class="brand"><span class="mark"></span>记忆库 · 节律</div>
+    <div class="nav"><a class="on">今天</a><a>待办</a><a>库</a><a>节律</a></div>
+    <div class="grow"></div>
+    <div class="searchbox">⌕ 搜索记忆 / 命令</div>
+    <div class="avatar">我</div>
+  </div>
+
+  <div class="zone">
+    <!-- 左：今日简报 -->
+    <div class="leftcol">
+      <div class="hero">
+        <div class="date">今天 · 3 月 12 日 周三</div>
+        <div class="judge">先拍板这 <b>3 件</b>，再决定要不要退役。</div>
+        <div class="duo">
+          <svg width="66" height="66" viewBox="0 0 66 66"><circle cx="33" cy="33" r="24" fill="none" stroke="#F0E7DA" stroke-width="7"/><circle cx="33" cy="33" r="24" fill="none" stroke="#C4623B" stroke-width="7" stroke-dasharray="45 106" stroke-linecap="round" transform="rotate(-90 33 33)"/><text x="33" y="37" text-anchor="middle" font-size="14" font-weight="800" fill="#201C17">3</text></svg>
+          <div class="kv">待你拍板<b>3 条</b></div>
+          <div class="kv">待复核<b>2 条</b></div>
+          <div class="kv">待补库<b>2 条</b></div>
+        </div>
+      </div>
+      <div class="panel" style="flex:1"><div class="panel-h">投递口 · 只投递</div><div class="panel-b ports">
+        <div class="port"><span class="ic">✦</span>会话内嵌条 · 投递一条</div>
+        <div class="port"><span class="ic">⌘</span>输入框命令 · /remember</div>
+        <div class="port"><span class="ic">↘</span>右键快速捕获</div>
+        <div class="muted" style="font-size:10.5px;margin-top:2px">投递后只回一张回执，管理请回工作台。</div>
+      </div></div>
+    </div>
+
+    <!-- 中：日历 + 三件事 -->
+    <div class="center">
+      <div class="calpanel">
+        <div class="calhead"><span class="mt">2025 年 3 月 · 维护负荷</span><span class="chip">颜色越深 = 当天待维护越多</span></div>
+        <div class="wk"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="cal" id="cal"></div>
+        <div class="lg2"><span>少</span><i style="background:#F3E6D6"></i><i style="background:#E7C6A5"></i><i style="background:#D89C74"></i><i style="background:#C4623B"></i><i style="background:#8E3F22"></i><span>多</span></div>
+      </div>
+      <div class="three">
+        <div class="task"><div class="tag">到期退役</div><div class="tt">2 条原则已到期，仍未退役</div>
+          <div class="imp">影响 <b>3 个会话</b> · 归档可省 <b>520 tok/请求</b></div>
+          <div style="margin-top:14px"><div style="font-size:10px;color:var(--muted);margin-bottom:7px">即将归档 · 2 条</div>
+            <div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:11px"><span style="width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">回复默认用中文</span><div style="flex:1;height:7px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:82%;background:var(--accent)"></div></div></div>
+            <div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:11px"><span style="width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">提交前跑 lint</span><div style="flex:1;height:7px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:48%;background:var(--accent)"></div></div></div>
+          </div>
+          <div class="cost">不做的代价：每请求继续为它们付费</div>
+          <button class="btn pri">去处理这 2 条</button></div>
+        <div class="task"><div class="tag">依据失效</div><div class="tt">1 条结论的依据已被新结论覆盖</div>
+          <div class="imp">影响 <b>2 条记忆</b> · 存在冲突条目</div>
+          <div style="margin-top:14px"><div style="font-size:10px;color:var(--muted);margin-bottom:7px">冲突条目 · 2 条</div>
+            <div style="font-size:11px;background:#FBF1EE;border:1px solid #EFD9D3;border-radius:6px;padding:7px 9px"><span style="color:var(--bad)">旧</span> Redux 管全局状态 <span class="muted">→ 已被覆盖</span></div>
+            <div style="font-size:11px;background:#EEF5F1;border:1px solid #D5E7DE;border-radius:6px;padding:7px 9px;margin-top:5px"><span style="color:var(--ok)">新</span> 项目改用 Zustand</div>
+          </div>
+          <div class="cost">不做的代价：检索可能返回过时结论</div>
+          <button class="btn pri">去复核</button></div>
+        <div class="task"><div class="tag">未命中积压</div><div class="tt">5 次未命中，集中在同一缺口</div>
+          <div class="imp">补 <b>1 条</b>可减少 <b>5 次</b>未命中</div>
+          <div style="margin-top:14px"><div style="font-size:10px;color:var(--muted);margin-bottom:7px">未命中分布 · 近 5 次</div>
+            <div style="display:flex;align-items:flex-end;gap:6px;height:36px">
+              <i style="flex:1;height:40%;background:#C4623B;border-radius:2px"></i>
+              <i style="flex:1;height:70%;background:#C4623B;border-radius:2px"></i>
+              <i style="flex:1;height:100%;background:#C4623B;border-radius:2px"></i>
+              <i style="flex:1;height:55%;background:#C4623B;border-radius:2px"></i>
+              <i style="flex:1;height:80%;background:#C4623B;border-radius:2px"></i>
+            </div>
+          </div>
+          <div class="cost">不做的代价：同类问题会反复问</div>
+          <button class="btn pri">去补库</button></div>
+      </div>
+    </div>
+
+    <!-- 右：趋势 -->
+    <div class="rightcol">
+      <div class="panel" style="flex:1"><div class="panel-h">过期率 · 逐月下降</div><div class="panel-b">
+        <div class="rowline" style="gap:20px"><div class="kv">本月<b>8.4%</b></div><div class="kv">上月<b>11.2%</b></div></div>
+        <svg width="100%" height="90" viewBox="0 0 240 90" preserveAspectRatio="none" style="margin-top:10px">
+          <polyline points="0,22 40,30 80,40 120,52 160,60 200,70 240,78" fill="none" stroke="#B34A3C" stroke-width="2.5"/>
+          <polyline points="0,22 40,30 80,40 120,52 160,60 200,70 240,78 240,90 0,90" fill="#B34A3C" opacity=".08"/>
+        </svg>
+      </div></div>
+      <div class="panel"><div class="panel-h">命中率</div><div class="panel-b" style="display:flex;gap:12px;align-items:center">
+        <svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="none" stroke="#EFE7DB" stroke-width="7"/><circle cx="32" cy="32" r="24" fill="none" stroke="#3F8F6B" stroke-width="7" stroke-dasharray="93 151" stroke-linecap="round" transform="rotate(-90 32 32)"/><text x="32" y="36" text-anchor="middle" font-size="14" font-weight="800" fill="#201C17">62%</text></svg>
+        <div class="kv">被采纳 / 被召回<b>1,240 / 2,000</b></div></div></div>
+      <div class="panel" style="flex:1"><div class="panel-h">未命中积压 · 按周</div><div class="panel-b">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px"><span style="width:56px;color:var(--muted)">第 1 周</span><div style="flex:1;height:8px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:40%;background:#4A7FB5"></div></div><span style="width:16px;text-align:right;font-weight:700">2</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px"><span style="width:56px;color:var(--muted)">第 2 周</span><div style="flex:1;height:8px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:60%;background:#4A7FB5"></div></div><span style="width:16px;text-align:right;font-weight:700">3</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px"><span style="width:56px;color:var(--muted)">第 3 周</span><div style="flex:1;height:8px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:100%;background:#C4623B"></div></div><span style="width:16px;text-align:right;font-weight:700">5</span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px"><span style="width:56px;color:var(--muted)">第 4 周</span><div style="flex:1;height:8px;background:#F1ECE2;border-radius:4px;overflow:hidden"><div style="height:100%;width:80%;background:#C4623B"></div></div><span style="width:16px;text-align:right;font-weight:700">4</span></div>
+        </div>
+        <div class="muted" style="font-size:10.5px;margin-top:10px">没有待办时这里写「这周不用管」，绝不凑数。</div>
+      </div></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var heat=[0,0,1,0,2,1,0, 0,1,3,1,0,0,1, 2,1,1,0,1,0,0, 1,2,2,1,0,1,0, 1,0,2,1,0,0,0];
+  var cal=document.getElementById('cal');
+  var today=11; // 0-based, 12th
+  var scale=['#F3E6D6','#E7C6A5','#D89C74','#C4623B','#8E3F22'];
+  for(var i=0;i<35;i++){
+    var d=document.createElement('div');
+    d.className='day';
+    var dayNum=i+1;
+    if(i<31){ d.style.background=scale[Math.min(heat[i]||0,4)]; d.textContent=dayNum; if(heat[i]>=2){ d.style.color='#fff'; } else { d.style.color='#3a342c'; } }
+    else { d.style.background='transparent'; }
+    if(i===today){ d.classList.add('today'); if(heat[i]<2)d.style.color='#201C17'; }
+    if(heat[i]>=2){ var b=document.createElement('span'); b.className='badge2'; b.style.color = heat[i]>=3?'#ffd9c6':'#5a3416'; b.textContent='待维护'; d.appendChild(b); }
+    cal.appendChild(d);
+  }
+})();
+</script>
+</body></html>

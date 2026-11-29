@@ -1,0 +1,42 @@
+flowchart TB
+  subgraph QUERY["一次 recall（R36）"]
+    Q1["query + terms 归一"]
+    Q2["带时点 t（默认 now）与作用域视图"]
+    Q3["索引层匹配 → 详情层打分（R16）"]
+    Q4{"按双时间轴过滤（R38）"}
+    Q5["命中列表：每条带 reason 与 score（R37）"]
+    Q6["注入片段 → 计注入 tokens"]
+  end
+
+  subgraph LOG["留痕（append-only 事件，R36）"]
+    L1["写 recall 事件：query / terms / scope / t<br/>hits[{id, reason, score, tokens}] / 注入合计"]
+    L2["被时间轴排除的 id 一并记录（for whyNotRecalled）"]
+  end
+
+  subgraph ADOPT["采纳判定（三态，SR9）"]
+    A1{"会话内出现该条 cite?"}
+    A2["adopted = cited（客观信号）"]
+    A3{"人手动标了采纳?"}
+    A4["adopted = human（主观信号）"]
+    A5["adopted = unobserved<br/>（未观测到采纳，不等于没用到）"]
+    A6["写 adopt 事件（append-only）"]
+  end
+
+  subgraph SHOW["召回记录页（库页第三面）"]
+    S1["最近 50 次：query · 命中 N 条 · 注入 M tokens · 采纳 k"]
+    S2["点开 → 每条命中：reason / score / 注入量 / 采纳状态"]
+    S3["未命中 → whyNotRecalled 四类原因（R39）"]
+  end
+
+  Q1 --> Q2 --> Q3 --> Q4
+  Q4 -->|"通过"| Q5 --> Q6 --> L1
+  Q4 -->|"被排除"| L2
+  L1 --> A1
+  L2 --> S3
+  A1 -->|"是"| A2 --> A6
+  A1 -->|"否"| A3
+  A3 -->|"是"| A4 --> A6
+  A3 -->|"否"| A5 --> A6
+  A6 --> S1
+  S1 --> S2
+  S2 --> S3

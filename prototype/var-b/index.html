@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆库工作台 · 方向 B 仪表</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#main">跳到工作区</a>
+<div class="app" data-skin="b">
+  <header class="top">
+    <div class="brand">
+      <span class="brandname">记忆库</span>
+      <span class="brandscope">PERSONAL / work.sidecar / 44 ROUTES</span>
+    </div>
+    <div class="cost">
+      <span class="readlabel">常驻 / 请求</span>
+      <span class="costnum num" id="costNum">457</span>
+      <span class="unit">tokens</span>
+      <button class="textlink" id="ledgerBtn" aria-expanded="false" aria-controls="drawer">拆账</button>
+    </div>
+    <div class="t0block" id="t0block"></div>
+    <div class="topright">
+      <label class="readlabel" for="phaseSel">原型状态</label>
+      <select class="btn" id="phaseSel" aria-label="切换四态演示">
+        <option value="ok">正常</option>
+        <option value="loading">载</option>
+        <option value="error">错</option>
+        <option value="empty">空</option>
+      </select>
+    </div>
+  </header>
+  <div class="ledgerline">
+    <button class="textlink" id="ledgerLine">常驻 457 · 其中 96 当前可关</button>
+    <span class="ledgerhint">R29 · 点开可拆到行</span>
+  </div>
+  <nav class="rail" aria-label="工作面">
+    <ul class="tabs" role="tablist" aria-label="四个工作面">
+      <li role="none"><button class="tab" role="tab" id="tab-today" aria-controls="main" aria-selected="true"><span class="tabidx">01</span><span class="tablabel">今天</span><span class="tabnum num">4</span></button></li>
+      <li role="none"><button class="tab" role="tab" id="tab-todo" aria-controls="main" aria-selected="false"><span class="tabidx">02</span><span class="tablabel">待办</span><span class="tabnum num">5</span></button></li>
+      <li role="none"><button class="tab" role="tab" id="tab-memory" aria-controls="main" aria-selected="false"><span class="tabidx">03</span><span class="tablabel">库</span><span class="tabnum num">1</span></button></li>
+      <li role="none"><button class="tab" role="tab" id="tab-health" aria-controls="main" aria-selected="false"><span class="tabidx">04</span><span class="tablabel">节律</span><span class="tabnum num">3</span></button></li>
+    </ul>
+    <div class="railfoot">
+      <span class="readlabel">只读演示数据</span>
+      <span class="railnote">口径只在 core 实现一次（R25）</span>
+    </div>
+  </nav>
+  <main class="main" id="main" role="tabpanel" tabindex="-1" aria-labelledby="tab-today"></main>
+  <aside class="inspect" id="inspect" aria-label="检视栏"></aside>
+  <footer class="bottom">
+    <div class="receipt" id="receipt" hidden role="group" aria-label="回执">
+      <span class="stamp num" id="receiptStamp">--:--</span>
+      <span class="receipttext" id="receiptText"></span>
+      <button class="textlink" id="receiptGo" hidden>去工作台</button>
+      <button class="btn" id="receiptRetry" hidden>重试</button>
+      <button class="btn-ghost" id="receiptUndo" hidden>撤销 30s</button>
+      <button class="btn-ghost" id="receiptClose">关闭</button>
+    </div>
+    <p class="live" id="live" role="status" aria-live="polite"></p>
+    <span class="statusline">V10 CONSOLE · 写盘未接 / NEEDS LIVE CHECK</span>
+  </footer>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden>
+  <div class="drawerhead">
+    <h2 class="drawertitle" id="drawerTitle">账本 · 每请求常驻</h2>
+    <button class="btn-ghost" id="drawerClose">关闭</button>
+  </div>
+  <div class="drawerbody" id="drawerBody"></div>
+</div>
+<script src="pane-today.js"></script>
+<script src="pane-capture.js"></script>
+<script src="pane-todo.js"></script>
+<script src="pane-memory.js"></script>
+<script src="pane-health.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

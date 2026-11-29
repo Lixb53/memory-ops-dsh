@@ -1,0 +1,13 @@
+flowchart TB
+  subgraph L0["L0 常驻层 · 每个请求付费"]
+    A1["skill descriptions + 目录框架 171 + 置顶注入"]
+  end
+  subgraph L1["L1 索引层 · 按需加载"]
+    B1["我能查什么 + 该读哪个文件 + 记录规则<br/>index.md / frontmatter title / tags"]
+  end
+  subgraph L2["L2 详情层 · 命中才读"]
+    C1["单文件 2–16 KB 的正文与台账"]
+  end
+  A1 -->|"命中触发词"| B1
+  B1 -->|"命中具体条目"| C1
+  C1 -->|"被引用则更新 lastCitedAt"| A1

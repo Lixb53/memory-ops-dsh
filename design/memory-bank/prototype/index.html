@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆库 · 真相控制台（原型）</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg-canvas);color:var(--text-primary);font-family:var(--font-sans);
+  font-size:var(--fs-body);line-height:var(--lh-normal);-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+:focus-visible{outline:none;box-shadow:var(--shadow-focus);border-radius:var(--r-sm)}
+.app{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+/* topbar */
+.topbar{height:var(--size-topbar);flex:0 0 auto;display:flex;align-items:center;gap:var(--sp-4);
+  padding:0 var(--sp-5);border-bottom:1px solid var(--border-default);background:var(--bg-panel)}
+.brand{display:flex;align-items:center;gap:var(--sp-2);font-weight:var(--fw-bold);font-size:var(--fs-lg)}
+.brand .mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);
+  box-shadow:0 0 0 3px rgba(53,183,166,.18)}
+.nav{display:flex;gap:3px}
+.nav button{background:none;border:none;color:var(--text-secondary);font-size:var(--fs-md);
+  padding:7px 13px;border-radius:var(--r-sm);font-weight:var(--fw-medium)}
+.nav button:hover{background:var(--bg-raised);color:var(--text-primary)}
+.nav button.on{background:rgba(53,183,166,.14);color:var(--text-primary);font-weight:var(--fw-semibold)}
+.grow{flex:1}
+.search{display:flex;align-items:center;gap:7px;background:var(--bg-canvas);border:1px solid var(--border-default);
+  border-radius:var(--r-sm);padding:7px 11px;color:var(--text-muted);font-size:var(--fs-sm);width:220px}
+.search input{background:none;border:none;color:var(--text-primary);font-family:inherit;font-size:var(--fs-sm);width:100%;outline:none}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--interactive-primary);color:var(--on-primary);
+  display:flex;align-items:center;justify-content:center;font-size:var(--fs-sm);font-weight:var(--fw-bold)}
+
+main{flex:1;overflow:auto;padding:var(--sp-4) var(--sp-5)}
+
+/* generic */
+.muted{color:var(--text-muted)}
+.panel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);
+  display:flex;flex-direction:column;overflow:hidden}
+.panel-h{padding:11px 14px;border-bottom:1px solid var(--border-default);font-size:var(--fs-md);
+  font-weight:var(--fw-semibold);display:flex;align-items:center;justify-content:space-between;flex:0 0 auto}
+.panel-h .hint{font-size:var(--fs-xs);font-weight:var(--fw-regular);color:var(--text-muted)}
+.panel-b{padding:12px 14px;overflow:hidden}
+.btn{border:1px solid var(--border-default);background:var(--bg-raised);color:var(--text-primary);
+  border-radius:var(--r-md);padding:0 var(--sp-3);height:var(--size-control);font-size:var(--fs-sm);
+  display:inline-flex;align-items:center;justify-content:center;transition:background var(--motion-fast) var(--ease),border-color var(--motion-fast) var(--ease)}
+.btn:hover{background:var(--border-default)}
+.btn.pri{background:var(--interactive-primary);border-color:var(--interactive-primary);color:var(--on-primary);font-weight:var(--fw-semibold)}
+.btn.pri:hover{background:var(--interactive-hover);border-color:var(--interactive-hover)}
+.btn.danger{color:var(--status-danger)}
+.btn.sm{height:26px;padding:0 9px;font-size:var(--fs-xs)}
+.badge{display:inline-flex;align-items:center;gap:5px;height:var(--badge-h);padding:0 var(--badge-pad-x);
+  border-radius:var(--badge-r);font-size:var(--fs-xs);font-weight:var(--fw-semibold);white-space:nowrap}
+.b-fact{background:var(--tier-fact-soft);color:var(--tier-fact-fg)}
+.b-pr{background:var(--tier-principle-soft);color:var(--tier-principle-fg)}
+.b-inf{background:var(--tier-inference-soft);color:var(--tier-inference-fg)}
+.b-gray{background:var(--bg-raised);color:var(--text-muted)}
+.b-bad{background:rgba(226,101,74,.15);color:var(--status-danger)}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.chip{font-size:var(--fs-xs);padding:4px 9px;border-radius:var(--r-sm);background:var(--bg-canvas);
+  border:1px solid var(--border-default);color:var(--text-muted)}
+.chip.on{background:rgba(53,183,166,.14);border-color:transparent;color:var(--text-primary);font-weight:var(--fw-semibold)}
+.sec-title{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+
+/* today */
+.today{display:flex;flex-direction:column;gap:12px}
+.cost-strip{display:flex;align-items:center;gap:22px;background:var(--bg-panel);border:1px solid var(--border-default);
+  border-radius:var(--r-lg);padding:12px 18px}
+.cost-strip .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.cost-strip .big{font-size:var(--fs-2xl);font-weight:var(--fw-black);line-height:1.1;font-family:var(--font-mono)}
+.cost-strip .big small{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-muted);font-family:var(--font-sans)}
+.stackbar{display:flex;height:var(--ledger-bar-h);border-radius:5px;overflow:hidden;width:330px;background:var(--border-default)}
+.stackbar i{height:100%;transition:width var(--motion-slow) var(--ease)}
+.legend{display:flex;gap:14px;font-size:var(--fs-xs);color:var(--text-muted);margin-top:7px;flex-wrap:wrap}
+.legend b{color:var(--text-primary);font-weight:var(--fw-semibold);font-family:var(--font-mono)}
+.lg{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+.kpis{display:flex;gap:12px}
+.kpi{flex:1;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);
+  padding:12px 14px;position:relative;overflow:hidden}
+.kpi .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.kpi .val{font-size:var(--fs-xl);font-weight:var(--fw-black);margin:3px 0 2px;font-family:var(--font-mono)}
+.kpi .val small{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-muted);font-family:var(--font-sans)}
+.kpi .sub{font-size:var(--fs-xs);color:var(--text-muted)}
+.kpi .viz{position:absolute;right:12px;top:12px}
+
+.main{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;min-height:0}
+.rightcol{display:flex;flex-direction:column;gap:12px}
+
+.actitem{display:flex;align-items:center;gap:12px;padding:11px 10px;border-bottom:1px solid var(--border-subtle)}
+.actitem:last-child{border-bottom:none}
+.actitem .txt{flex:1;min-width:0}
+.actitem .txt .t{font-size:var(--fs-md);font-weight:var(--fw-semibold);line-height:1.35}
+.actitem .txt .m{font-size:var(--fs-xs);color:var(--text-muted);margin-top:4px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.impact{font-size:var(--fs-xs);color:var(--text-muted);text-align:right;white-space:nowrap;line-height:1.4}
+.impact b{color:var(--interactive-primary);font-weight:var(--fw-bold);font-family:var(--font-mono)}
+.actbtns{display:flex;gap:6px}
+
+.lrow{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px dashed var(--border-subtle)}
+.lrow:last-child{border-bottom:none}
+.lrow .nm{width:118px;font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .bar{flex:1}
+.lrow .tk{width:52px;text-align:right;font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+.tinybar{height:6px;border-radius:3px;background:var(--border-default);overflow:hidden}
+.tinybar i{display:block;height:100%;border-radius:3px;background:var(--interactive-primary);transition:width var(--motion-slow) var(--ease)}
+.off{opacity:.45;text-decoration:line-through}
+
+.health3{display:flex;gap:14px;align-items:center}
+.kv{font-size:var(--fs-xs);color:var(--text-muted)}
+.kv b{display:block;font-size:var(--fs-lg);color:var(--text-primary);font-weight:var(--fw-bold);font-family:var(--font-mono)}
+.fn{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);margin:6px 0}
+.fn .fl{width:56px;color:var(--text-muted)}
+.fn .fb{height:14px;border-radius:4px}
+.fn .fv{width:40px;text-align:right;font-family:var(--font-mono);font-weight:var(--fw-semibold)}
+.brow{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);margin:7px 0}
+.brow .bl{width:56px;color:var(--text-muted)}
+.brow .bt{flex:1;height:8px;background:var(--border-default);border-radius:4px;overflow:hidden}
+.brow .bt i{display:block;height:100%;border-radius:4px}
+.brow .bv{width:20px;text-align:right;font-family:var(--font-mono);font-weight:var(--fw-semibold)}
+
+/* library */
+.libwrap{display:flex;flex-direction:column;gap:14px;height:100%}
+.subbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.subbar h2{font-size:var(--fs-2xl);font-weight:var(--fw-black);letter-spacing:-.01em}
+.seg{display:flex;background:var(--bg-raised);border-radius:var(--r-md);padding:3px}
+.seg button{background:none;border:none;color:var(--text-muted);font-size:var(--fs-sm);font-weight:var(--fw-semibold);
+  padding:6px 14px;border-radius:6px}
+.seg button.on{background:var(--bg-panel);color:var(--text-primary);box-shadow:var(--shadow-sm)}
+.libbody{display:grid;grid-template-columns:210px 1fr;gap:14px;flex:1;min-height:0}
+.libbody.mode-content{grid-template-columns:210px 1fr}
+.libbody.mode-cost{grid-template-columns:210px 1fr}
+.filters{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.fbox{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:11px 12px}
+.fbox .sec-title{margin-bottom:9px}
+.fitem{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:5px 6px;border-radius:6px;color:var(--text-primary);background:none;border:none;width:100%;text-align:left}
+.fitem:hover{background:var(--bg-raised)}
+.fitem.on{background:rgba(53,183,166,.12)}
+.fitem .fb{height:6px;border-radius:3px;background:var(--border-default);flex:1;overflow:hidden}
+.fitem .fb i{display:block;height:100%;background:var(--interactive-primary)}
+.fitem .fc{width:26px;text-align:right;color:var(--text-muted);font-size:var(--fs-xs);font-family:var(--font-mono)}
+.contentpane,.costpane{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.listpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
+.li{display:flex;align-items:center;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;color:inherit}
+.li:last-child{border-bottom:none}
+.li:hover{background:var(--bg-raised)}
+.li .txt{flex:1;min-width:0}
+.li .t{font-size:var(--fs-md);font-weight:var(--fw-semibold)}
+.li .m{font-size:var(--fs-xs);color:var(--text-muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.li .right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.li .sz{width:64px;text-align:right}
+.li .sz .tk{font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+
+.tmap{position:relative;height:240px;background:var(--bg-raised);border-radius:var(--r-sm);overflow:hidden}
+.tmblock{position:absolute;border:none;border-radius:6px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;transition:filter var(--motion-fast)}
+.tmblock:hover{filter:brightness(1.08)}
+.tmblock:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #fff, inset 0 0 0 4px rgba(0,0,0,.55)}
+.tmblock .nm{font-size:var(--fs-sm);font-weight:var(--fw-bold);line-height:1.2}
+.tmblock .tk{font-size:var(--fs-xs);opacity:.92;font-family:var(--font-mono)}
+.tmblock .heat{position:absolute;right:7px;top:7px;font-size:9.5px;background:rgba(0,0,0,.28);padding:1px 5px;border-radius:5px}
+.legend2{display:flex;align-items:center;gap:10px;font-size:var(--fs-xs);color:var(--text-muted);margin-top:8px;flex-wrap:wrap}
+.heatscale{display:flex;gap:3px}.heatscale i{width:14px;height:8px;border-radius:2px}
+
+/* detail */
+.detailwrap{display:flex;flex-direction:column;gap:12px;height:100%}
+.crumbs{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
+.detailbody{display:grid;grid-template-columns:250px 1fr 280px;gap:12px;flex:1;min-height:0}
+.dleft{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:auto}
+.dcenter{display:flex;flex-direction:column;gap:12px;overflow:auto;padding-right:2px}
+.dright{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.dhead .t{font-size:var(--fs-2xl);font-weight:var(--fw-black);line-height:1.25;letter-spacing:-.01em}
+.dhead .meta{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
+.content{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:14px 16px;font-size:var(--fs-body);line-height:var(--lh-relaxed)}
+.tw{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:13px 16px}
+.tw .sec-title{margin-bottom:11px}
+.axis{margin-bottom:12px}
+.axis .lab{font-size:var(--fs-xs);color:var(--text-muted);margin-bottom:5px;display:flex;justify-content:space-between}
+.axis .track{height:12px;border-radius:6px;background:var(--bg-raised);position:relative;overflow:hidden}
+.axis .track i{position:absolute;top:0;height:100%;border-radius:6px}
+.axis .track .mk{position:absolute;top:-2px;width:2px;height:16px;background:var(--text-primary)}
+.evi{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:4px 16px}
+.evi-h{padding:11px 0;border-bottom:1px solid var(--border-default);font-size:var(--fs-md);font-weight:var(--fw-bold);display:flex;justify-content:space-between;align-items:center}
+.ev{display:flex;gap:11px;padding:8px 0;position:relative}
+.ev .rail{width:2px;background:var(--border-default);position:absolute;left:5px;top:16px;bottom:-8px}
+.ev:last-child .rail{display:none}
+.ev .kd{width:12px;height:12px;border-radius:50%;border:2px solid var(--interactive-primary);background:var(--bg-panel);margin-top:2px;flex:0 0 auto;z-index:1}
+.ev .bd{flex:1}
+.ev .r1{font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
+.ev .r2{font-size:var(--fs-xs);color:var(--text-muted);margin-top:2px;line-height:1.5}
+.actor{font-size:9.5px;padding:1px 6px;border-radius:4px;font-weight:var(--fw-bold);margin-right:6px}
+.a-human{background:var(--tier-fact-soft);color:var(--tier-fact-fg)}
+.a-agent{background:var(--tier-principle-soft);color:var(--tier-principle-fg)}
+.a-sys{background:var(--tier-inference-soft);color:var(--tier-inference-fg)}
+.sbox{border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px 14px;background:var(--bg-panel)}
+.sbox .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.sbox .big{font-size:var(--fs-xl);font-weight:var(--fw-black);margin:3px 0;font-family:var(--font-mono)}
+.sbox .big small{font-size:var(--fs-sm);color:var(--text-muted);font-family:var(--font-sans);font-weight:var(--fw-semibold)}
+.chart{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:8px}
+.chart i{flex:1;background:var(--interactive-primary);border-radius:2px 2px 0 0;opacity:.8}
+.vis li{font-size:var(--fs-xs);color:var(--text-muted);margin:5px 0;padding-left:14px;position:relative;line-height:1.5}
+.vis li::before{content:"·";position:absolute;left:4px;color:var(--interactive-primary);font-weight:800}
+.vis li.ok b{color:var(--status-ok)}
+.vis li.bad{color:var(--status-danger)}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.acts .btn{height:36px;width:100%}
+
+/* board (方向2) */
+.boardwrap{display:flex;flex-direction:column;gap:14px;height:100%}
+.board{display:flex;gap:11px;flex:1;min-height:0;overflow:auto}
+.colwrap{flex:1;min-width:198px;display:flex;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
+.colwrap.drag-over{outline:2px dashed var(--interactive-primary);outline-offset:-4px}
+.col-h{padding:10px 12px;display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--border-default)}
+.col-h .nm{font-size:var(--fs-md);font-weight:var(--fw-bold)}
+.col-h .cnt{font-size:var(--fs-xs);font-weight:var(--fw-bold);color:var(--on-primary);border-radius:20px;padding:1px 8px}
+.col-h .vol{margin-left:auto;font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+.colbar{height:3px;opacity:.55}
+.cards{flex:1;overflow:auto;padding:9px;display:flex;flex-direction:column;gap:9px}
+.bcard{background:var(--bg-raised);border:1px solid var(--border-default);border-radius:var(--r-md);padding:10px 11px;cursor:grab}
+.bcard:active{cursor:grabbing}
+.bcard .bt{font-size:var(--fs-sm);font-weight:var(--fw-semibold);line-height:1.4;margin-bottom:6px}
+.bmeta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.brow2{display:flex;align-items:center;gap:7px;margin:6px 0;font-size:var(--fs-xs)}
+.brow2 .blab{width:26px;color:var(--text-muted);flex:0 0 auto}
+.brow2 .tb2bar{flex:1;height:5px;background:var(--border-default);border-radius:3px;overflow:hidden}
+.brow2 .tb2bar i{display:block;height:100%;background:var(--interactive-primary);border-radius:3px}
+.brow2 .bnum{font-family:var(--font-mono);color:var(--text-muted)}
+.bacts{display:flex;gap:6px;margin-top:8px}
+.bacts .btn{flex:1}
+.bcard.info{background:var(--bg-canvas)}
+.rc{font-family:var(--font-mono);font-size:10px;color:var(--text-muted)}
+.muted2{color:var(--text-muted)}
+.bempty{font-size:var(--fs-xs);color:var(--text-muted);padding:16px 6px;text-align:center}
+.bhead{display:flex;gap:6px;align-items:flex-start}
+.bhead .bt{flex:1;margin-bottom:0}
+.grip{cursor:grab;color:var(--text-muted);font-size:15px;line-height:1;padding:1px 2px;touch-action:none;user-select:none;-webkit-user-select:none}
+.bcard.dragging{opacity:.45}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;opacity:.94;border:1px solid var(--interactive-primary);border-radius:var(--r-md);background:var(--bg-raised);box-shadow:var(--shadow-md);transform:rotate(-1.5deg);padding:10px 11px;overflow:hidden;width:200px}
+.colwrap.drop{outline:2px dashed var(--interactive-primary);outline-offset:-4px;background:rgba(53,183,166,.06)}
+
+/* calendar (方向4) */
+.calwrap{display:grid;grid-template-columns:280px 1fr 260px;gap:12px;height:100%;min-height:0}
+.calcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.hero{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:16px}
+.hero .date{font-size:var(--fs-xs);color:var(--text-muted);letter-spacing:.03em}
+.hero .judge{font-size:var(--fs-xl);font-weight:var(--fw-black);line-height:1.35;margin:8px 0 14px}
+.hero .judge b{color:var(--interactive-primary)}
+.duo{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.calpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:14px}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:var(--fs-xs);color:var(--text-muted);text-align:center;margin-bottom:5px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{height:40px;border-radius:6px;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 6px;font-size:var(--fs-xs);color:var(--text-secondary);border:none;cursor:pointer;font-family:inherit;background:var(--bg-raised);transition:outline var(--motion-fast)}
+.day.blank{background:transparent;cursor:default}
+.day.h1{background:rgba(224,165,60,.20);color:var(--tier-inference-fg)}
+.day.h2{background:rgba(224,165,60,.46);color:#1a1206;font-weight:700}
+.day.h3{background:rgba(201,138,34,.8);color:#1a1206;font-weight:800}
+.day.sel{outline:2px solid var(--interactive-primary);outline-offset:-2px}
+.three{display:flex;gap:12px}
+.task{flex:1;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px;display:flex;flex-direction:column;gap:8px}
+.task .tt{font-size:var(--fs-md);font-weight:var(--fw-bold);line-height:1.4}
+.task .imp{font-size:var(--fs-xs);color:var(--text-secondary);line-height:1.6}
+.task .imp b{color:var(--text-primary)}
+.task .tviz{margin:2px 0}
+.task .cost{font-size:var(--fs-xs);color:var(--status-danger);background:rgba(226,101,74,.10);border-radius:6px;padding:5px 8px}
+
+@media (max-width:1100px){
+  .main{grid-template-columns:1fr}
+  .detailbody{grid-template-columns:1fr}
+  .libbody{grid-template-columns:1fr}
+  .calwrap{grid-template-columns:1fr}
+  .board{flex-wrap:wrap}
+  .colwrap{flex-basis:46%}
+}
+@media (max-width:768px){
+  .search{display:none}
+  main{padding:12px}
+  .kpis{flex-wrap:wrap}.kpi{flex-basis:45%}
+  .subbar h2{font-size:var(--fs-xl)}
+  .board{flex-direction:column;flex-wrap:nowrap;overflow:auto}
+  .colwrap{flex:0 0 auto;min-width:100%;max-height:none}
+  .cards{overflow:visible}
+  .btn{height:38px}
+  .btn.sm{height:34px}
+  .tmap{height:300px}
+  .three{flex-direction:column}
+  .calwrap{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion: reduce){
+  *{transition:none !important; animation:none !important}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="mark"></span>记忆库</div>
+    <nav class="nav" aria-label="工作面">
+      <button data-act="nav" data-route="today">今天</button>
+      <button data-act="nav" data-route="todo">待办</button>
+      <button data-act="nav" data-route="library">库</button>
+      <button data-act="nav" data-route="rhythm">节律</button>
+    </nav>
+    <div class="grow"></div>
+    <label class="search">⌕ <input type="search" placeholder="搜索记忆 / 命令" aria-label="搜索记忆或命令"></label>
+    <div class="avatar" title="我">我</div>
+  </header>
+  <main id="app"></main>
+</div>
+
+<script>
+/* ───────── 数据 ───────── */
+const MEM = [
+  {id:'m1', title:'回复与思考一律用中文', tier:'principle', status:'confirmed', domain:'个人档案', tokens:410, resident:true, cites:28,
+   weekly:[4,6,3,8,5,9,7,6], factFrom:'2024-10-12', learned:'2024-10-12',
+   content:'在本次会话及以后的所有会话中，回答和内部思考都使用简体中文；专有名词、代码标识符与引用原文保持原样。',
+   evidence:[
+     {actor:'human', who:'你', text:'亲口说：「以后回答都用中文」', time:'2024-10-12', note:'事实闸门：只有人直述才记为事实'},
+     {actor:'sys', who:'系统', text:'被 4 个会话引用（计数来源：S-1202 / S-1288 / S-1330 / S-1401）', time:'2024-11-03', note:'搜到 ≠ 用到，仅被真正引用才计数'},
+     {actor:'sys', who:'系统', text:'自动升级：假设 → 强化（跨会话反复引用且无反驳）', time:'2024-12-01', note:'系统只能逐级爬升，不跳级'},
+     {actor:'human', who:'你', text:'确认并写入常驻：「对，这条要一直生效」', time:'2024-12-05', note:'人的判断不被计数器约束'}
+   ]},
+  {id:'m2', title:'发布前必须更新 changelog', tier:'fact', status:'confirmed', domain:'项目 A', tokens:64, resident:false, cites:12,
+   weekly:[1,2,1,3,2,2,1,1], factFrom:'2024-09-01', learned:'2024-09-01',
+   content:'每次发版前，必须在 CHANGELOG.md 记录本次变更，按 Keep a Changelog 格式。',
+   evidence:[{actor:'human', who:'你', text:'亲口要求：「发布前必须更新 changelog」', time:'2024-09-01'},{actor:'sys', who:'系统', text:'被 12 次引用', time:'2024-11-20'}]},
+  {id:'m3', title:'偏好先写结论再展开', tier:'inference', status:'pending', domain:'个人档案', tokens:120, resident:false, cites:4,
+   weekly:[0,1,0,1,1,1,0,0], factFrom:'2024-12-01', learned:'2024-12-01',
+   content:'从 3 个会话里总结：你倾向于先给结论，再展开论证。待你确认后才落档。',
+   evidence:[{actor:'agent', who:'agent', text:'从 3 个会话总结出该模式，提交草稿', time:'2024-12-01', note:'推断必须带证据，且先问你'}]},
+  {id:'m4', title:'memory-ops 用 pnpm workspace', tier:'fact', status:'confirmed', domain:'项目 A', tokens:210, resident:true, cites:5, conflict:true,
+   weekly:[0,1,0,0,2,1,1,0], factFrom:'2024-08-15', learned:'2024-08-15',
+   content:'memory-ops 仓库使用 pnpm workspace 组织多包。（注：该结论已被新记录「改用 npm workspaces」覆盖，待处理）',
+   evidence:[{actor:'human', who:'你', text:'亲口说明仓库结构', time:'2024-08-15'},{actor:'sys', who:'系统', text:'检测到与 S-1770 冲突的新结论', time:'2025-02-10', note:'依据失效告警'}]},
+  {id:'m5', title:'接口设计：统一错误码枚举', tier:'principle', status:'confirmed', domain:'项目 B', tokens:280, resident:false, cites:8,
+   weekly:[1,2,1,1,1,1,1,0], factFrom:'2024-07-01', learned:'2024-07-01',
+   content:'所有接口错误统一用 errcode 枚举，不要用裸字符串；错误响应含 code / message / requestId。',
+   evidence:[{actor:'human', who:'你', text:'定下错误码规范', time:'2024-07-01'},{actor:'sys', who:'系统', text:'被 8 次引用', time:'2024-12-10'}]},
+  {id:'m6', title:'旧架构：用 Redux 管全局状态', tier:'fact', status:'gray', domain:'项目 A', tokens:180, resident:false, cites:0,
+   weekly:[0,0,0,0,0,0,0,0], factFrom:'2023-05-01', learned:'2023-05-01',
+   content:'项目早期用 Redux + redux-thunk 管理全局状态。（60 天未引用，已标灰，待复核）',
+   evidence:[{actor:'human', who:'你', text:'早期架构说明', time:'2023-05-01'},{actor:'sys', who:'系统', text:'60 天未引用 → 标灰降权', time:'2025-01-10', note:'降权而非删除，仍可检索'}]},
+  {id:'m7', title:'项目 A 用 MySQL 8', tier:'fact', status:'gray', domain:'项目 A', tokens:130, resident:false, cites:1,
+   weekly:[0,0,0,0,0,1,0,0], factFrom:'2023-06-01', learned:'2023-06-01',
+   content:'项目 A 数据库为 MySQL 8.0，字符集 utf8mb4。（90 天仅引用 1 次，已标灰）',
+   evidence:[{actor:'human', who:'你', text:'记录数据库版本', time:'2023-06-01'},{actor:'sys', who:'系统', text:'90 天仅 1 次引用 → 标灰', time:'2025-01-02'}]},
+  {id:'m8', title:'部署流程：先 build 再 migrate', tier:'fact', status:'confirmed', domain:'项目 B', tokens:96, resident:false, cites:2,
+   weekly:[0,1,0,0,1,0,0,0], factFrom:'2024-11-01', learned:'2024-11-01',
+   content:'部署顺序固定：先 build 产物，再跑数据库 migrate，最后切流量。',
+   evidence:[{actor:'human', who:'你', text:'口述部署流程', time:'2024-11-01'}]},
+  {id:'m9', title:'提交前必须跑 lint', tier:'principle', status:'pending', domain:'个人档案', tokens:210, resident:false, cites:4,
+   weekly:[1,1,0,1,1,0,0,0], factFrom:'2024-12-20', learned:'2024-12-20',
+   content:'任何提交前先跑 lint 与类型检查，通过后才提交。',
+   evidence:[{actor:'agent', who:'agent', text:'从多次对话总结的规则草稿', time:'2024-12-20', note:'待你确认'}]},
+  {id:'m10', title:'想法：给记忆库加每周回顾', tier:'fact', status:'confirmed', domain:'想法/计划', tokens:60, resident:false, cites:0,
+   weekly:[0,0,0,0,0,0,0,0], factFrom:'2025-02-01', learned:'2025-02-01',
+   content:'一个想法：节律页能否在每周一自动生成「上周回顾」，列出被引用最多与最少的条目。',
+   evidence:[{actor:'human', who:'你', text:'随手记下的想法', time:'2025-02-01'}]}
+];
+
+const LEDGER = [
+  {id:'L1', name:'索引骨架', tokens:1430, cat:'index', closable:false},
+  {id:'L2', name:'常驻推送 · 中文规则', tokens:710, cat:'resident', closable:true},
+  {id:'L3', name:'常驻推送 · 项目约定', tokens:200, cat:'resident', closable:true},
+  {id:'L4', name:'规则说明 · 代码规范', tokens:520, cat:'rules', closable:true},
+  {id:'L5', name:'过期未退役条目', tokens:380, cat:'reclaim', closable:true},
+  {id:'L6', name:'重复规则说明', tokens:180, cat:'rules', closable:true}
+];
+let MISSES = 5;
+let UNCLASSIFIED = 3;
+
+const state = { route:'today', mode:'compare', selected:'m1', closed:new Set(), domain:'all', calDay:null };
+
+/* ───────── 工具 ───────── */
+const $ = (s,el=document)=>el.querySelector(s);
+const fmt = n => n.toLocaleString('en-US');
+const CAT = {index:'var(--cost-index)', resident:'var(--cost-resident)', rules:'var(--cost-rules)', reclaim:'var(--cost-reclaim)'};
+const tierBadge = t => t==='fact' ? '<span class="badge b-fact">事实</span>' : t==='principle' ? '<span class="badge b-pr">原则</span>' : '<span class="badge b-inf">推断 · 待确认</span>';
+const statusBadge = s => s==='confirmed'?'<span class="badge b-gray">已确认</span>':s==='pending'?'<span class="badge b-inf">待确认</span>':s==='gray'?'<span class="badge b-gray">已标灰 · 待复核</span>':'<span class="badge b-gray">已归档</span>';
+const tierDot = t => t==='fact'?'var(--tier-fact-dot)':t==='principle'?'var(--tier-principle-dot)':'var(--tier-inference-dot)';
+
+function totalCost(){ return LEDGER.reduce((s,r)=> s + (state.closed.has(r.id)?0:r.tokens),0); }
+function costByCat(){ const m={index:0,resident:0,rules:0,reclaim:0}; LEDGER.forEach(r=>{ if(!state.closed.has(r.id)) m[r.cat]+=r.tokens; }); return m; }
+function closableOpen(){ return LEDGER.filter(r=>r.closable && !state.closed.has(r.id)).length; }
+
+function donut(pct,size,color,track){
+  const r=size/2-6, c=2*Math.PI*r, dash=c*pct/100;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${pct}%">
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${track}" stroke-width="7"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="7"
+      stroke-dasharray="${dash} ${c}" stroke-linecap="round" transform="rotate(-90 ${size/2} ${size/2})"/></svg>`;
+}
+function spark(values,w,h,color){
+  const max=Math.max(...values), min=Math.min(...values), span=(max-min)||1;
+  const pts=values.map((v,i)=>`${(i/(values.length-1)*w).toFixed(1)},${(h-((v-min)/span)*(h-4)-2).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
+}
+function minibars(values,w,h,color){
+  const max=Math.max(...values)||1; const bw=w/values.length;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${values.map((v,i)=>`<rect x="${(i*bw+1).toFixed(1)}" y="${(h-(v/max)*(h-2)).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${((v/max)*(h-2)).toFixed(1)}" fill="${color}" rx="1"/>`).join('')}</svg>`;
+}
+
+/* ───────── 今天 / 驾驶舱 ───────── */
+function buildActions(){
+  const items=[];
+  MEM.filter(m=>m.status==='pending').forEach(m=>{
+    const isInf = m.tier==='inference';
+    items.push(`<div class="actitem">
+      <span class="dot" style="background:${tierDot(m.tier)}"></span>
+      <div class="txt"><div class="t">${isInf?'系统推断':'规则草稿'}「${m.title}」—— 待你确认</div>
+        <div class="m"><span class="badge ${isInf?'b-inf':'b-pr'}">${isInf?'推断 · 待确认':'原则 · 待确认'}</span><span>凭什么：${m.evidence[0]?.note||m.evidence[0]?.text||'—'}</span></div></div>
+      <div class="impact">确认后<br>进入${m.tier==='inference'?'常驻':'在用'}</div>
+      <div class="actbtns"><button class="btn sm" data-act="open" data-id="${m.id}">查看</button>
+      <button class="btn sm" data-act="reject" data-id="${m.id}">驳回</button>
+      <button class="btn sm pri" data-act="confirm" data-id="${m.id}">确认</button></div>
+    </div>`);
+  });
+  MEM.filter(m=>m.conflict).forEach(m=>{
+    items.push(`<div class="actitem">
+      <span class="dot" style="background:var(--status-danger-strong)"></span>
+      <div class="txt"><div class="t">「${m.title}」依据已被新结论覆盖</div>
+        <div class="m"><span class="badge b-fact">事实</span><span class="badge b-bad">依据失效</span><span>存在冲突条目</span></div></div>
+      <div class="impact">影响<br><b>2 条</b></div>
+      <div class="actbtns"><button class="btn sm" data-act="open" data-id="${m.id}">看冲突</button>
+      <button class="btn sm pri" data-act="gray" data-id="${m.id}">标灰</button></div>
+    </div>`);
+  });
+  MEM.filter(m=>m.status==='gray').forEach(m=>{
+    items.push(`<div class="actitem">
+      <span class="dot" style="background:var(--text-muted)"></span>
+      <div class="txt"><div class="t">「${m.title}」长期未引用，已标灰待复核</div>
+        <div class="m"><span class="badge b-gray">已标灰</span><span>近 60–90 天仅 ${m.cites} 次引用</span></div></div>
+      <div class="impact">归档可省<br><b>${fmt(m.tokens)} tok</b></div>
+      <div class="actbtns"><button class="btn sm" data-act="archive" data-id="${m.id}">归档</button>
+      <button class="btn sm pri" data-act="keep" data-id="${m.id}">复核通过</button></div>
+    </div>`);
+  });
+  if(MISSES>0){
+    items.push(`<div class="actitem">
+      <span class="dot" style="background:var(--tier-principle-dot)"></span>
+      <div class="txt"><div class="t">有 ${MISSES} 次未命中，集中在同一缺口 —— 可能是共性缺口</div>
+        <div class="m"><span class="badge b-gray">未命中积压</span><span>按「问过几次 / 几个会话」双计数</span></div></div>
+      <div class="impact">补一条<br>可减少<br><b>${MISSES} 次</b></div>
+      <div class="actbtns"><button class="btn sm pri" data-act="fill">去补库</button></div>
+    </div>`);
+  }
+  if(UNCLASSIFIED>0){
+    items.push(`<div class="actitem">
+      <span class="dot" style="background:var(--tier-fact-dot)"></span>
+      <div class="txt"><div class="t">${UNCLASSIFIED} 条记录尚未归类，无法被检索</div>
+        <div class="m"><span class="badge b-gray">尚未归类</span><span>一键归类 → 计入节律待办</span></div></div>
+      <div class="impact">影响<br><b>${UNCLASSIFIED} 条</b></div>
+      <div class="actbtns"><button class="btn sm pri" data-act="categorize">一键归类</button></div>
+    </div>`);
+  }
+  return items.join('') || `<div class="panel-b muted" style="padding:26px;text-align:center">今天没有需要你处理的事 —— 空态说真话，不凑数。</div>`;
+}
+
+function ledgerHTML(){
+  const max = Math.max(...LEDGER.map(r=>r.tokens));
+  return LEDGER.map(r=>{
+    const off = state.closed.has(r.id);
+    return `<div class="lrow ${off?'off':''}">
+      <span class="dot" style="background:${CAT[r.cat]}"></span>
+      <span class="nm" title="${r.name}">${r.name}</span>
+      <div class="bar"><div class="tinybar"><i style="width:${(r.tokens/max*100).toFixed(0)}%;background:${CAT[r.cat]}"></i></div></div>
+      <span class="tk">${fmt(r.tokens)}</span>
+      ${r.closable
+        ? `<button class="btn sm" data-act="toggle-row" data-id="${r.id}" aria-label="${off?'重新开启':'关闭'} ${r.name}">${off?'开':'关'}</button>`
+        : `<span class="tk" style="width:26px;text-align:center">—</span>`}
+    </div>`;
+  }).join('');
+}
+
+function viewToday(){
+  const t=totalCost(), cat=costByCat(), tot=cat.index+cat.resident+cat.rules+cat.reclaim||1;
+  const pend = MEM.filter(m=>m.status==='pending').length + MEM.filter(m=>m.status==='gray').length;
+  return `<div class="today">
+    <div class="cost-strip">
+      <div><div class="label">每请求常驻成本</div><div class="big">${fmt(t)} <small>tokens / 请求</small></div></div>
+      <div>
+        <div class="stackbar" role="img" aria-label="成本构成">
+          <i style="width:${cat.index/tot*100}%;background:${CAT.index}"></i>
+          <i style="width:${cat.resident/tot*100}%;background:${CAT.resident}"></i>
+          <i style="width:${cat.rules/tot*100}%;background:${CAT.rules}"></i>
+          <i style="width:${cat.reclaim/tot*100}%;background:${CAT.reclaim}"></i>
+        </div>
+        <div class="legend">
+          <span><span class="lg" style="background:${CAT.index}"></span>索引骨架 <b>${fmt(cat.index)}</b></span>
+          <span><span class="lg" style="background:${CAT.resident}"></span>常驻推送 <b>${fmt(cat.resident)}</b></span>
+          <span><span class="lg" style="background:${CAT.rules}"></span>规则说明 <b>${fmt(cat.rules)}</b></span>
+          <span><span class="lg" style="background:${CAT.reclaim}"></span>可回收 <b>${fmt(cat.reclaim)}</b></span>
+        </div>
+      </div>
+      <div class="grow"></div>
+      <button class="btn pri" data-act="scroll-ledger">展开可关的 ${closableOpen()} 行 →</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="label">命中率</div><div class="val">62<small>%</small></div><div class="sub">近 30 天 · 观察目标</div>
+        <div class="viz">${donut(62,52,'var(--status-ok)','var(--border-default)')}</div></div>
+      <div class="kpi"><div class="label">过期率</div><div class="val">8.4<small>%</small></div><div class="sub">逐月下降目标</div>
+        <div class="viz">${spark([11.2,10.5,10.1,9.4,9.0,8.6,8.4],64,30,'var(--status-danger)')}</div></div>
+      <div class="kpi"><div class="label">待你处理</div><div class="val">${pend}<small> 条</small></div><div class="sub">待拍板 / 待复核</div>
+        <div class="viz">${minibars([3,2,2,1],60,30,'var(--interactive-primary)')}</div></div>
+      <div class="kpi"><div class="label">本周维护</div><div class="val">3<small> 件</small></div><div class="sub">到期 2 · 积压 1</div>
+        <div class="viz">${minibars([2,1,3],60,30,'var(--cost-resident)')}</div></div>
+    </div>
+
+    <div class="main">
+      <div class="panel"><div class="panel-h">今天该做什么 <span class="hint">每条线索都落到一个动作</span></div>
+        <div class="panel-b" style="padding:4px 10px;overflow:auto">${buildActions()}</div></div>
+      <div class="rightcol">
+        <div class="panel" id="ledger"><div class="panel-h">每请求成本 · 可关的行 <span class="hint">只展示与建议</span></div>
+          <div class="panel-b" style="padding-top:6px">${ledgerHTML()}</div></div>
+        <div class="panel" style="flex:1"><div class="panel-h">召回健康 <span class="hint">搜到 ≠ 用到</span></div>
+          <div class="panel-b">
+            <div class="health3" style="margin-bottom:12px">
+              ${donut(62,72,'var(--status-ok)','var(--border-default)')}
+              <div><div class="kv">命中率<b>62%</b></div><div class="kv" style="margin-top:6px">被采纳 / 被召回<b>1,240 / 2,000</b></div></div>
+            </div>
+            <div class="sec-title" style="margin-bottom:8px">过期漏斗</div>
+            <div class="fn"><span class="fl">在用</span><div class="fb" style="width:78%;background:var(--cost-index)"></div><span class="fv">1,180</span></div>
+            <div class="fn"><span class="fl">标灰</span><div class="fb" style="width:34%;background:var(--status-warn)"></div><span class="fv">210</span></div>
+            <div class="fn"><span class="fl">待处理</span><div class="fb" style="width:16%;background:var(--status-danger-strong)"></div><span class="fv">64</span></div>
+            <div class="fn"><span class="fl">已归档</span><div class="fb" style="width:8%;background:var(--text-muted)"></div><span class="fv">32</span></div>
+            <div class="sec-title" style="margin:14px 0 6px">每周未命中趋势</div>
+            ${spark([6,8,7,11,10,14,13,15,14],300,46,'var(--cost-resident)').replace('width="300"','width="100%"').replace('viewBox="0 0 300 46"','viewBox="0 0 300 46" preserveAspectRatio="none"')}
+          </div></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ───────── 待办 / 节律（复用） ───────── */
+/* 方向2 · 待办流看板 */
+function boardCard(m){
+  const btns = m.status==='pending'
+    ? `<button class="btn sm" data-act="reject" data-id="${m.id}">驳回</button><button class="btn sm pri" data-act="confirm" data-id="${m.id}">确认</button>`
+    : m.status==='gray'
+    ? `<button class="btn sm" data-act="archive" data-id="${m.id}">归档</button><button class="btn sm pri" data-act="keep" data-id="${m.id}">复核通过</button>`
+    : m.status==='archived'
+    ? `<button class="btn sm" data-act="restore" data-id="${m.id}">恢复</button>`
+    : '';
+  return `<div class="bcard" data-drag="${m.id}">
+    <div class="bhead"><div class="bt">${m.title}</div><span class="grip" aria-hidden="true" title="拖动排序">⠿</span></div>
+    <div class="bmeta">${tierBadge(m.tier)} ${m.status!=='confirmed' && !(m.tier==='inference'&&m.status==='pending') ? statusBadge(m.status) : ''}${m.conflict?'<span class="badge b-bad">依据失效</span>':''}</div>
+    <div class="brow2"><span class="blab">体积</span><span class="tb2bar"><i style="width:${Math.min(100,m.tokens/5)}%"></i></span><span class="bnum">${fmt(m.tokens)}</span></div>
+    <div class="brow2"><span class="blab">引用</span>${minibars(m.weekly,60,12,'var(--cost-resident)')}<span class="bnum">${m.cites} 次</span></div>
+    ${btns?`<div class="bacts">${btns}</div>`:''}
+  </div>`;
+}
+function viewTodo(){
+  const pend=MEM.filter(m=>m.status==='pending'), gray=MEM.filter(m=>m.status==='gray'), arch=MEM.filter(m=>m.status==='archived');
+  const fillCount=(MISSES>0?1:0)+(UNCLASSIFIED>0?1:0);
+  let fillBody='';
+  if(MISSES>0) fillBody+=`<div class="bcard info"><div class="bt">缺口：${MISSES} 次未命中集中在同一问题</div><div class="bmeta"><span class="badge b-bad">未命中积压</span></div><div class="brow2 muted2">问过 ${MISSES} 次 / 多个会话</div><div class="bacts"><button class="btn sm pri" data-act="fill">去补库</button></div></div>`;
+  if(UNCLASSIFIED>0) fillBody+=`<div class="bcard info"><div class="bt">${UNCLASSIFIED} 条记录尚未归类，无法检索</div><div class="bmeta"><span class="badge b-gray">尚未归类</span></div><div class="bacts"><button class="btn sm pri" data-act="categorize">一键归类</button></div></div>`;
+  if(!fillBody) fillBody='<div class="bempty">没有待补库的缺口</div>';
+  const flowBody=`<div class="bcard info"><div class="bt">本次会话投递：记住发布前要更新 changelog</div><div class="bmeta"><span class="badge b-gray">已投递</span> <span class="rc">回执 R-2043</span></div><div class="brow2 muted2">来源：输入框命令</div><div class="bacts"><button class="btn sm" data-act="nav" data-route="today">去工作台看</button></div></div>
+    <div class="bcard info"><div class="bt">右键捕获：一段接口设计说明</div><div class="bmeta"><span class="badge b-gray">已投递</span> <span class="rc">回执 R-2042</span></div><div class="brow2 muted2">来源：右键快速捕获</div><div class="bacts"><button class="btn sm" data-act="nav" data-route="today">去工作台看</button></div></div>`;
+  const cols=[
+    {key:'pending',name:'待拍板',color:'var(--tier-inference-dot)',count:pend.length,vol:pend.reduce((s,m)=>s+m.tokens,0),body:pend.length?pend.map(boardCard).join(''):'<div class="bempty">没有等你拍板的</div>'},
+    {key:'review',name:'待复核',color:'var(--cost-resident)',count:gray.length,vol:gray.reduce((s,m)=>s+m.tokens,0),body:gray.length?gray.map(boardCard).join(''):'<div class="bempty">没有待复核的</div>'},
+    {key:'fill',name:'待补库',color:'var(--status-danger-strong)',count:fillCount,vol:0,body:fillBody},
+    {key:'flow',name:'流转中',color:'var(--interactive-primary)',count:2,vol:0,body:flowBody},
+    {key:'archived',name:'已归档',color:'var(--text-muted)',count:arch.length,vol:0,body:arch.length?arch.map(boardCard).join(''):'<div class="bempty">暂无归档</div>'}
+  ];
+  const colHTML=cols.map(c=>`<div class="colwrap" data-col="${c.key}">
+    <div class="col-h" style="--cc:${c.color}"><span class="nm">${c.name}</span><span class="cnt" style="background:${c.color}">${c.count}</span><span class="vol">${c.vol?fmt(c.vol)+' tok':''}</span></div>
+    <div class="colbar" style="background:${c.color}"></div>
+    <div class="cards">${c.body}</div></div>`).join('');
+  return `<div class="boardwrap">
+    <div class="subbar"><h2>待办 · 按状态流转</h2><span class="chip">拖拽卡片跨列流转</span><div style="flex:1"></div><span class="muted" style="font-size:var(--fs-sm)">可拖到「已归档」归档；或用卡片按钮</span></div>
+    <div class="board">${colHTML}</div></div>`;
+}
+
+/* 方向4 · 节律日历 */
+const CAL_HEAT=[0,0,1,0,2,1,0, 0,1,3,1,0,0,1, 2,1,1,0,1,0,0, 1,2,2,1,0,1,0, 1,0,2,1,0,0,0];
+function viewRhythm(){
+  const heat=CAL_HEAT;
+  const selIdx = state.calDay!=null?state.calDay:11;
+  let cells='';
+  for(let i=0;i<35;i++){
+    if(i<31){ const h=heat[i]||0; cells+=`<button class="day h${h} ${selIdx===i?'sel':''}" data-act="calday" data-day="${i}" aria-label="3 月 ${i+1} 日，维护负荷 ${h}">${i+1}</button>`; }
+    else cells+='<span class="day blank"></span>';
+  }
+  const sel = selIdx;
+  const sh = sel<31?(heat[sel]||0):0;
+  const dayItems = (sel>=2&&sel<=4)?['2 条原则已到期未退役','1 条依据失效待复核'] : (sh>=2?['2 条原则已到期','1 条依据失效'] : sh===1?['1 条待复核'] : []);
+  const dayList = dayItems.length? dayItems.map(t=>`<li class="ok">${t}</li>`).join('') : '<li class="muted2" style="list-style:none;color:var(--text-muted)">这天无需维护</li>';
+  const tasks=[
+    {tag:'到期退役', t:'2 条原则已到期，仍未退役', imp:'影响 <b>3 个会话</b> · 归档可省 <b>520 tok/请求</b>', cost:'不做的代价：每请求继续为它们付费', btn:'去处理这 2 条', act:'scroll-ledger', viz:minibars([2,1],120,26,'var(--cost-reclaim)')},
+    {tag:'依据失效', t:'1 条结论的依据已被新结论覆盖', imp:'影响 <b>2 条记忆</b> · 存在冲突条目', cost:'不做的代价：检索可能返回过时结论', btn:'去复核', act:'nav', route:'todo', viz:minibars([2,1],120,26,'var(--status-danger-strong)')},
+    {tag:'未命中积压', t:'5 次未命中，集中在同一缺口', imp:'补 <b>1 条</b>可减少 <b>5 次</b>未命中', cost:'不做的代价：同类问题会反复问', btn:'去补库', act:'fill', viz:minibars([2,3,5,4],120,26,'var(--cost-reclaim)')}
+  ].map(c=>`<div class="task">
+      <div class="sec-title" style="color:var(--interactive-primary)">${c.tag}</div>
+      <div class="tt">${c.t}</div>
+      <div class="imp">${c.imp}</div>
+      <div class="tviz">${c.viz}</div>
+      <div class="cost">${c.cost}</div>
+      <div style="margin-top:auto"><button class="btn pri" style="width:100%" data-act="${c.act}" ${c.route?`data-route="${c.route}"`:''}>${c.btn}</button></div>
+    </div>`).join('');
+  return `<div class="calwrap">
+    <div class="calcol">
+      <div class="hero">
+        <div class="date">今天 · 3 月 12 日 周三</div>
+        <div class="judge">先拍板这 <b>${MEM.filter(m=>m.status==='pending').length} 件</b>，再决定要不要退役。</div>
+        <div class="duo">
+          ${donut(30,66,'var(--interactive-primary)','var(--border-default)')}
+          <div class="kv">待你拍板<b>${MEM.filter(m=>m.status==='pending').length} 条</b></div>
+          <div class="kv">待复核<b>${MEM.filter(m=>m.status==='gray').length} 条</b></div>
+          <div class="kv">待补库<b>${(MISSES>0?1:0)+(UNCLASSIFIED>0?1:0)} 条</b></div>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-h">3 月 ${sel+1} 日的维护 <span class="hint">点日历任意一天</span></div>
+        <div class="panel-b"><ul class="vis">${dayList}</ul>
+        <button class="btn pri" style="width:100%;margin-top:8px" data-act="nav" data-route="today">回今天处理</button></div></div>
+    </div>
+    <div class="calcol">
+      <div class="calpanel">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <span style="font-size:var(--fs-lg);font-weight:var(--fw-bold)">2025 年 3 月 · 维护负荷</span>
+          <span class="chip">颜色越深 = 当天待维护越多</span></div>
+        <div class="wk"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="cal">${cells}</div>
+        <div class="legend2" style="justify-content:flex-end;margin-top:8px"><span>少</span><i style="width:13px;height:9px;border-radius:2px;background:var(--bg-raised)"></i><i style="width:13px;height:9px;border-radius:2px;background:rgba(224,165,60,.18)"></i><i style="width:13px;height:9px;border-radius:2px;background:rgba(224,165,60,.42)"></i><i style="width:13px;height:9px;border-radius:2px;background:rgba(201,138,34,.75)"></i><span>多</span></div>
+      </div>
+      <div class="three">${tasks}</div>
+      <div class="panel"><div class="panel-h">本月维护负荷 · 按周 <span class="hint">第 3 周偏高，对应「未命中积压」</span></div>
+        <div class="panel-b">${minibars([2,3,5,4],300,56,'var(--cost-reclaim)').replace('width="300"','width="100%"').replace('viewBox="0 0 300 56"','viewBox="0 0 300 56" preserveAspectRatio="none"')}</div></div>
+    </div>
+    <div class="calcol">
+      <div class="panel"><div class="panel-h">过期率 · 逐月下降</div><div class="panel-b">
+        <div style="display:flex;gap:20px;font-size:var(--fs-xs);color:var(--text-muted)"><span>本月 <b style="color:var(--text-primary);font-family:var(--font-mono)">8.4%</b></span><span>上月 <b style="color:var(--text-primary);font-family:var(--font-mono)">11.2%</b></span></div>
+        <div style="margin-top:10px">${spark([11.2,10.5,10.1,9.4,9.0,8.6,8.4],240,90,'var(--status-danger)').replace('width="240"','width="100%"').replace('viewBox="0 0 240 90"','viewBox="0 0 240 90" preserveAspectRatio="none"')}</div>
+      </div></div>
+      <div class="panel"><div class="panel-h">命中率</div><div class="panel-b" style="display:flex;gap:12px;align-items:center">
+        ${donut(62,64,'var(--status-ok)','var(--border-default)')}
+        <div class="kv">被采纳 / 被召回<b>1,240 / 2,000</b></div></div></div>
+      <div class="panel" style="flex:1"><div class="panel-h">未命中积压 · 按周</div><div class="panel-b">
+        <div class="brow"><span class="bl">第 1 周</span><div class="bt"><i style="width:40%;background:var(--cost-resident)"></i></div><span class="bv">2</span></div>
+        <div class="brow"><span class="bl">第 2 周</span><div class="bt"><i style="width:60%;background:var(--cost-resident)"></i></div><span class="bv">3</span></div>
+        <div class="brow"><span class="bl">第 3 周</span><div class="bt"><i style="width:100%;background:var(--status-danger-strong)"></i></div><span class="bv">5</span></div>
+        <div class="brow"><span class="bl">第 4 周</span><div class="bt"><i style="width:80%;background:var(--status-danger-strong)"></i></div><span class="bv">4</span></div>
+        <div class="muted" style="font-size:var(--fs-xs);margin-top:10px">没有待办时这里写「这周不用管」，绝不凑数。</div>
+      </div></div>
+    </div>
+  </div>`;
+}
+
+/* ───────── 库 / 双面 ───────── */
+function domainStats(){
+  const map={};
+  MEM.forEach(m=>{ map[m.domain]=map[m.domain]||{tokens:0,cites:0,n:0}; map[m.domain].tokens+=m.tokens; map[m.domain].cites+=m.cites; map[m.domain].n++; });
+  return Object.entries(map).map(([d,v])=>({domain:d,...v}));
+}
+function heatColor(cites){
+  const max=Math.max(...domainStats().map(d=>d.cites))||1; const k=cites/max;
+  if(k>0.75) return 'var(--teal-500)'; if(k>0.5) return 'var(--teal-400)'; if(k>0.25) return '#3FA892'; return '#63B5A4';
+}
+function treemapHTML(){
+  return `<div class="tmap" id="treemap" role="group" aria-label="成本面树图：面积=token，颜色=引用热度"></div>`;
+}
+/* squarified treemap：把方块尽量排成接近正方形 */
+function squarify(items, x, y, width, height){
+  const total = items.reduce((s,d)=>s+d.value,0)||1;
+  const nodes = items.map(d=>({...d, area:d.value/total*width*height}));
+  const rects=[]; let i=0, rx=x, ry=y, rw=width, rh=height;
+  const worst=(row,side)=>{ const sum=row.reduce((s,r)=>s+r.area,0); const mx=Math.max(...row.map(r=>r.area)); const mn=Math.min(...row.map(r=>r.area));
+    return Math.max(side*side*mx/(sum*sum),(sum*sum)/(side*side*mn)); };
+  while(i<nodes.length){
+    const side=Math.min(rw,rh); let row=[nodes[i]]; let j=i+1;
+    while(j<nodes.length){ const nr=row.concat(nodes[j]); if(worst(nr,side)<=worst(row,side)){row=nr;j++;} else break; }
+    const sum=row.reduce((s,r)=>s+r.area,0);
+    if(rw>=rh){ const stripW=sum/rh; let oy=ry; row.forEach(r=>{ const rh2=r.area/stripW; rects.push({...r,x:rx,y:oy,w:stripW,h:rh2}); oy+=rh2; }); rx+=stripW; rw-=stripW; }
+    else { const stripH=sum/rw; let ox=rx; row.forEach(r=>{ const rw2=r.area/stripH; rects.push({...r,x:ox,y:ry,w:rw2,h:stripH}); ox+=rw2; }); ry+=stripH; rh-=stripH; }
+    i=j;
+  }
+  return rects;
+}
+function layoutTreemap(){
+  const el=document.getElementById('treemap'); if(!el) return;
+  const W=el.clientWidth||800, H=el.clientHeight||240;
+  const ds=domainStats().slice().sort((a,b)=>b.tokens-a.tokens);
+  const rects=squarify(ds.map(d=>({domain:d.domain,tokens:d.tokens,cites:d.cites,n:d.n,value:d.tokens})),0,0,W,H);
+  const focusIdx=Math.min(state.tmFocus||0, Math.max(0,rects.length-1));
+  el.innerHTML=rects.map((r,idx)=>{
+    const big=r.w>92&&r.h>46;
+    return `<button class="tmblock" data-tm="${idx}" data-act="open-domain" data-domain="${r.domain}" tabindex="${idx===focusIdx?0:-1}"
+      aria-label="${r.domain}：${fmt(r.tokens)} token，引用 ${r.cites} 次，${r.n} 条"
+      style="left:${r.x+1}px;top:${r.y+1}px;width:${Math.max(0,r.w-2)}px;height:${Math.max(0,r.h-2)}px;background:${heatColor(r.cites)}">
+      <span class="heat">引用 ${r.cites}</span>
+      ${big?`<span class="nm">${r.domain}</span><span class="tk">${fmt(r.tokens)} tok</span>`:''}
+    </button>`;
+  }).join('');
+}
+function contentRows(){
+  let list = MEM;
+  if(state.domain!=='all') list = MEM.filter(m=>m.domain===state.domain);
+  return list.map(m=>`<button class="li" data-act="open" data-id="${m.id}">
+    <span class="dot" style="background:${tierDot(m.tier)}"></span>
+    <span class="txt"><span class="t">${m.title}</span>
+      <span class="m">${tierBadge(m.tier)} ${m.status!=='confirmed' && !(m.tier==='inference'&&m.status==='pending') ? statusBadge(m.status) : ''} <span>${m.domain} · 引用 ${m.cites} 次</span></span></span>
+    <span class="right"><span class="sz"><span class="tinybar" style="display:block"><i style="width:${Math.min(100,m.tokens/5)}%"></i></span><span class="tk">${fmt(m.tokens)} tok</span></span></span>
+  </button>`).join('');
+}
+function filtersHTML(){
+  const ds=domainStats(); const maxT=Math.max(...ds.map(d=>d.tokens));
+  const dom = ds.map(d=>`<button class="fitem ${state.domain===d.domain?'on':''}" data-act="filter-domain" data-domain="${d.domain}">
+     <span style="width:62px">${d.domain}</span><span class="fb"><i style="width:${(d.tokens/maxT*100).toFixed(0)}%"></i></span><span class="fc">${d.n}</span></button>`).join('');
+  const tier=(t,label)=>{const c=MEM.filter(m=>m.tier===t).length; const col=tierDot(t); return `<div class="fitem" style="cursor:default"><span style="width:62px"><span class="dot" style="background:${col}"></span> ${label}</span><span class="fb"><i style="width:${c/MEM.length*100}%;background:${col}"></i></span><span class="fc">${c}</span></div>`;};
+  return `<aside class="filters">
+    <div class="fbox"><div class="sec-title">按域</div>
+      <button class="fitem ${state.domain==='all'?'on':''}" data-act="filter-domain" data-domain="all"><span style="width:62px">全部</span><span class="fb"><i style="width:100%"></i></span><span class="fc">${MEM.length}</span></button>
+      ${dom}</div>
+    <div class="fbox"><div class="sec-title">按可信层级</div>${tier('fact','事实')}${tier('principle','原则')}${tier('inference','推断')}</div>
+    <div class="fbox"><div class="sec-title">按状态</div>
+      <div class="fitem" style="cursor:default"><span style="width:62px">在用</span><span class="fb"><i style="width:70%"></i></span><span class="fc">${MEM.filter(m=>m.status==='confirmed').length}</span></div>
+      <div class="fitem" style="cursor:default"><span style="width:62px">标灰</span><span class="fb"><i style="width:22%;background:var(--status-warn)"></i></span><span class="fc">${MEM.filter(m=>m.status==='gray').length}</span></div>
+      <div class="fitem" style="cursor:default"><span style="width:62px">待处理</span><span class="fb"><i style="width:14%;background:var(--status-danger-strong)"></i></span><span class="fc">${MEM.filter(m=>m.status==='pending').length}</span></div>
+    </div></aside>`;
+}
+function viewLibrary(){
+  const mode=state.mode;
+  const showList = mode!=='cost', showCost = mode!=='content';
+  return `<div class="libwrap">
+    <div class="subbar">
+      <h2>我到底有什么？</h2>
+      <div class="seg" role="tablist" aria-label="库视图">
+        <button role="tab" class="${mode==='content'?'on':''}" data-act="mode" data-mode="content">内容面</button>
+        <button role="tab" class="${mode==='cost'?'on':''}" data-act="mode" data-mode="cost">成本面</button>
+        <button role="tab" class="${mode==='compare'?'on':''}" data-act="mode" data-mode="compare">对照</button>
+      </div>
+      <span class="chip">全部域</span><span class="chip">全部层级</span>
+      <div class="grow" style="flex:1"></div>
+      <span class="muted" style="font-size:var(--fs-sm)">${MEM.length} 条 · 排序：体积 ↓</span>
+    </div>
+    <div class="libbody">
+      ${filtersHTML()}
+      <div style="display:${showList?'flex':'none'};flex-direction:column;gap:12px;min-height:0">
+        <div class="listpanel" style="overflow:auto"><div class="panel-h" style="border-bottom:1px solid var(--border-default)">内容面 · 可读条目 <span class="hint">点条目看「凭什么相信」</span></div>${contentRows()}</div>
+      </div>
+      <div style="display:${showCost?'flex':'none'};flex-direction:column;gap:12px;min-height:0;overflow:auto">
+        <div class="panel"><div class="panel-h">成本面 · 面积 = token，颜色 = 引用热度</div>
+          <div class="panel-b">${treemapHTML()}
+            <div class="legend2"><span>引用热度</span><div class="heatscale"><i style="background:#63B5A4"></i><i style="background:#3FA892"></i><i style="background:var(--teal-400)"></i><i style="background:var(--teal-500)"></i></div><span>冷 → 热</span><span style="margin-left:auto">点方块 → 筛选该域</span></div>
+          </div></div>
+        <div class="panel"><div class="panel-h">每请求成本 · 可关的行 <span class="hint">只展示与建议</span></div>
+          <div class="panel-b" style="padding-top:6px">${ledgerHTML()}</div></div>
+      </div>
+    </div>
+  </div>`;
+}
+/* 让「库」在对照模式变成三列：筛选 / 内容 / 成本 */
+function applyLibraryLayout(){
+  const body=$('.libbody'); if(!body) return;
+  if(state.mode==='compare') body.style.gridTemplateColumns='200px 1fr 1.2fr';
+  else if(state.mode==='content') body.style.gridTemplateColumns='200px 1fr';
+  else body.style.gridTemplateColumns='200px 1fr';
+}
+
+/* ───────── 详情 ───────── */
+function pctDate(d){ const w0=new Date('2024-06-01').getTime(), w1=new Date('2025-06-01').getTime(); const t=new Date(d).getTime(); return Math.max(2,Math.min(98,(t-w0)/(w1-w0)*100)); }
+function viewDetail(){
+  const m = MEM.find(x=>x.id===state.selected)||MEM[0];
+  const todayPct = pctDate('2025-03-12');
+  const factFromPct = pctDate(m.factFrom), learnedPct = pctDate(m.learned);
+  const evi = (m.evidence&&m.evidence.length?m.evidence:[{actor:'human',who:'你',text:'记录了一条事实',time:m.factFrom}]).map((e,i,arr)=>`
+    <div class="ev"><i class="rail"></i><span class="kd"></span><div class="bd">
+      <div class="r1"><span class="actor ${e.actor==='human'?'a-human':e.actor==='agent'?'a-agent':'a-sys'}">${e.actor==='human'?'人':e.actor==='agent'?'agent':'系统'}</span>${e.text}</div>
+      <div class="r2">${e.time}${e.note?' · '+e.note:''}</div></div></div>`).join('');
+  const leftList = MEM.map(x=>`<button class="li ${x.id===m.id?'on':''}" data-act="open" data-id="${x.id}" style="${x.id===m.id?'background:rgba(53,183,166,.12)':''}">
+     <span class="dot" style="background:${tierDot(x.tier)}"></span><span class="txt"><span class="t">${x.title}</span><span class="m">${x.domain} · 引用 ${x.cites} 次</span></span></button>`).join('');
+  return `<div class="detailwrap">
+    <div class="crumbs"><button class="btn sm" data-act="nav" data-route="library">← 返回库</button><span class="muted">/ ${m.domain}</span></div>
+    <div class="detailbody">
+      <div class="dleft">${leftList}</div>
+      <div class="dcenter">
+        <div class="dhead"><div class="t">${m.title}</div>
+          <div class="meta">${tierBadge(m.tier)} ${statusBadge(m.status)} ${m.resident?'<span class="badge b-gray">常驻推送</span>':''}<span class="muted" style="font-size:var(--fs-xs)">${m.domain} · 引用 ${m.cites} 次</span></div></div>
+        <div class="content">${m.content}</div>
+        <div class="tw">
+          <div class="sec-title">双时间轴 · 检索默认只返回「事实已成立且已得知」</div>
+          <div class="axis"><div class="lab"><span>事实时间：这件事从何时成立</span><span>${m.factFrom} → 长期有效</span></div>
+            <div class="track"><i style="left:${factFromPct}%;width:${100-factFromPct}%;background:var(--interactive-primary)"></i><span class="mk" style="left:${factFromPct}%"></span><span class="mk" style="left:${todayPct}%;background:var(--status-ok)"></span></div></div>
+          <div class="axis" style="margin-bottom:0"><div class="lab"><span>得知时间：我们何时知道它</span><span>${m.learned}</span></div>
+            <div class="track"><i style="left:${learnedPct}%;width:${100-learnedPct}%;background:var(--cost-resident);opacity:.6"></i><span class="mk" style="left:${learnedPct}%"></span></div></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:8px">绿线＝今天 · 检索游标要在两条线都覆盖的区间内，它才可见。</div>
+        </div>
+        <div class="evi"><div class="evi-h">证据链 · 为什么相信它 <span class="muted" style="font-size:var(--fs-xs);font-weight:400">只能追加，不可编辑</span></div>
+          <div style="padding:6px 0 10px 4px">${evi}</div></div>
+      </div>
+      <div class="dright">
+        <div class="sbox"><div class="label">近 8 周被引用</div><div class="big">${m.cites} <small>次</small></div>
+          <div class="chart">${m.weekly.map(v=>`<i style="height:${Math.max(8,v/Math.max(...m.weekly)*100)}%"></i>`).join('')}</div></div>
+        <div class="sbox"><div class="label">成本</div><div class="big">${fmt(m.tokens)} <small>tok / 请求</small></div>
+          <div class="tinybar" style="height:8px;margin-top:8px"><i style="width:${Math.min(100,m.tokens/5)}%;background:${m.resident?'var(--cost-resident)':'var(--interactive-primary)'}"></i></div>
+          <div class="muted" style="font-size:var(--fs-xs);margin-top:6px">${m.resident?'属「常驻推送」：每个请求都要付，关掉可省。':'属「按需成本」：命中才读，不进常驻。'}</div></div>
+        <div class="sbox"><div class="label" style="margin-bottom:6px">可见性诊断 · 为什么某些时候看不到</div>
+          <ul class="vis">
+            <li class="ok">分支：<b>已匹配</b></li>
+            <li class="ok">父子关系：<b>已声明</b></li>
+            <li class="ok">归类：<b>已归类</b></li>
+            <li class="bad">时间轴：${m.factFrom} 前不可见（尚未得知）</li>
+          </ul></div>
+        <div class="acts">
+          <button class="btn pri" data-act="confirm" data-id="${m.id}">确认（写入常驻）</button>
+          <button class="btn" data-act="reject" data-id="${m.id}">驳回</button>
+          <button class="btn danger" data-act="archive" data-id="${m.id}">归档</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ───────── 路由 / 渲染 ───────── */
+function render(){
+  const navBtns=document.querySelectorAll('.nav button');
+  navBtns.forEach(b=> b.classList.toggle('on', b.dataset.route===state.route));
+  const app=$('#app');
+  let html='';
+  if(state.route==='today') html=viewToday();
+  else if(state.route==='todo') html=viewTodo();
+  else if(state.route==='rhythm') html=viewRhythm();
+  else if(state.route==='library') html=viewLibrary();
+  else if(state.route==='detail') html=viewDetail();
+  app.innerHTML=html;
+  if(state.route==='library'){ applyLibraryLayout(); if(state.mode!=='content') requestAnimationFrame(layoutTreemap); }
+  app.scrollTop=0;
+}
+/* 窗口变化时重排树图 */
+window.addEventListener('resize',()=>{ if(state.route==='library' && state.mode!=='content') layoutTreemap(); });
+
+/* ───────── 交互 ───────── */
+document.addEventListener('click',(e)=>{
+  const el=e.target.closest('[data-act]'); if(!el) return;
+  const act=el.dataset.act, id=el.dataset.id;
+  if(act==='nav'){ state.route=el.dataset.route; render(); }
+  else if(act==='mode'){ state.mode=el.dataset.mode; render(); }
+  else if(act==='filter-domain'){ state.domain=el.dataset.domain; render(); }
+  else if(act==='open'||act==='open-domain'){
+    if(act==='open-domain'){ state.domain=el.dataset.domain; state.mode='content'; render(); return; }
+    state.selected=id; state.route='detail'; render();
+  }
+  else if(act==='toggle-row'){ state.closed.has(id)?state.closed.delete(id):state.closed.add(id); render(); }
+  else if(act==='scroll-ledger'){ const l=$('#ledger'); if(l) l.scrollIntoView({behavior:'smooth',block:'center'}); }
+  else if(act==='confirm'){ updateMem(id,{status:'confirmed',resident:true}); if(state.route==='detail') render(); else render(); }
+  else if(act==='reject'){ updateMem(id,{status:'rejected'}); render(); }
+  else if(act==='gray'){ updateMem(id,{status:'gray'}); render(); }
+  else if(act==='archive'){ updateMem(id,{status:'archived'}); render(); }
+  else if(act==='keep'){ updateMem(id,{status:'confirmed'}); render(); }
+  else if(act==='fill'){ MISSES=0; render(); }
+  else if(act==='categorize'){ UNCLASSIFIED=0; render(); }
+  else if(act==='calday'){ state.calDay=Number(el.dataset.day); render(); }
+  else if(act==='restore'){ updateMem(id,{status:'confirmed'}); render(); }
+});
+
+/* 指针拖拽：卡片跨列流转（鼠标任意处可拖；触摸用右上角手柄） */
+let drag=null, ghost=null;
+document.addEventListener('pointerdown',(e)=>{
+  const card=e.target.closest('.bcard[data-drag]'); if(!card) return;
+  if(e.target.closest('button')) return;                 // 点按钮不触发拖拽
+  const onGrip=!!e.target.closest('.grip');
+  if(e.pointerType!=='mouse' && !onGrip) return;          // 触摸需用手柄
+  if(e.button!=null && e.button!==0) return;
+  drag={card, id:card.dataset.drag, startX:e.clientX, startY:e.clientY, active:false, pointerId:e.pointerId};
+  try{ card.setPointerCapture(e.pointerId); }catch(_){}
+  if(onGrip) e.preventDefault();
+});
+document.addEventListener('pointermove',(e)=>{
+  if(!drag) return;
+  if(!drag.active && Math.hypot(e.clientX-drag.startX, e.clientY-drag.startY)<5) return;
+  if(!drag.active){
+    drag.active=true;
+    const r=drag.card.getBoundingClientRect();
+    ghost=document.createElement('div'); ghost.className='drag-ghost';
+    ghost.style.width=r.width+'px'; ghost.innerHTML=drag.card.innerHTML;
+    document.body.appendChild(ghost);
+    drag.card.classList.add('dragging');
+    drag.offX=e.clientX-r.left; drag.offY=e.clientY-r.top;
+  }
+  ghost.style.left=(e.clientX-drag.offX)+'px';
+  ghost.style.top=(e.clientY-drag.offY)+'px';
+  const col=elementFromPointCol(e);
+  document.querySelectorAll('.colwrap.drop').forEach(c=>{ if(c!==col) c.classList.remove('drop'); });
+  if(col) col.classList.add('drop');
+});
+function elementFromPointCol(e){ const el=document.elementFromPoint(e.clientX,e.clientY); return el?el.closest('.colwrap[data-col]'):null; }
+function endDrag(e){
+  if(!drag) return;
+  const active=drag.active, id=drag.id; drag=null;
+  if(ghost){ ghost.remove(); ghost=null; }
+  document.querySelectorAll('.bcard.dragging').forEach(c=>c.classList.remove('dragging'));
+  document.querySelectorAll('.colwrap.drop').forEach(c=>c.classList.remove('drop'));
+  if(!active) return;
+  const col=elementFromPointCol(e);
+  const map={pending:'pending',review:'gray',archived:'archived'};
+  if(col && map[col.dataset.col]){ updateMem(id,{status:map[col.dataset.col]}); render(); }
+}
+document.addEventListener('pointerup',endDrag);
+document.addEventListener('pointercancel',endDrag);
+
+/* 树图键盘 roving tabindex：方向键在方块间移动，Tab 跳到下一区域 */
+document.addEventListener('keydown',(e)=>{
+  const t=e.target.closest('[data-tm]'); if(!t) return;
+  const blocks=[...document.querySelectorAll('[data-tm]')];
+  const idx=Number(t.dataset.tm); let ni=idx;
+  if(e.key==='ArrowRight'||e.key==='ArrowDown') ni=Math.min(blocks.length-1,idx+1);
+  else if(e.key==='ArrowLeft'||e.key==='ArrowUp') ni=Math.max(0,idx-1);
+  else if(e.key==='Home') ni=0; else if(e.key==='End') ni=blocks.length-1;
+  else return;
+  e.preventDefault(); state.tmFocus=ni;
+  blocks.forEach((b,i)=>{ b.tabIndex=i===ni?0:-1; });
+  blocks[ni].focus();
+});
+document.addEventListener('focusin',(e)=>{ const t=e.target.closest('[data-tm]'); if(t) state.tmFocus=Number(t.dataset.tm); });
+function updateMem(id,patch){
+  const m=MEM.find(x=>x.id===id); if(!m) return;
+  Object.assign(m,patch);
+  if(patch.status==='confirmed'){ m.conflict=false; }
+}
+
+/* 初始化：支持深链 ?view=library&mode=cost / ?view=detail&id=m1 */
+(function init(){
+  const q=new URLSearchParams(location.search);
+  const v=q.get('view'); if(v) state.route=v;
+  const mode=q.get('mode'); if(mode) state.mode=mode;
+  const id=q.get('id'); if(id) state.selected=id;
+  render();
+})();
+</script>
+</body>
+</html>

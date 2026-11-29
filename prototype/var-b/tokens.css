@@ -1,0 +1,82 @@
+/*
+ * 方向 B · 仪表（Instrument Console）
+ * 深石墨底 + 琥珀读数 + 全等宽标签；字面色值只在本文件出现。
+ * 依据：design/brief.md §二-B。骨架沿用 v9（中栏 1fr、发丝线、0 圆角），配色与字体身份不同。
+ */
+:root {
+  /* primitive · 石墨与琥珀 */
+  --p-graphite-900: #1b1a16;
+  --p-graphite-800: #242219;
+  --p-graphite-700: #2c2a20;
+  --p-graphite-600: #302d21;
+  --p-paper-100: #ede7d6;
+  --p-paper-300: #c3bca7;
+  --p-paper-500: #9a937e;
+  --p-rule-500: #3a3629;
+  --p-rule-400: #514b39;
+  --p-rule-300: #7c7458;
+  --p-amber-500: #e0a63c;
+  --p-amber-200: #f4ead2;
+  --p-red-300: #e4806f;
+  --p-green-300: #8fbf7f;
+  --p-scrim: rgba(0, 0, 0, 0.62);
+
+  /* semantic */
+  --bg: var(--p-graphite-900);
+  --bg-2: var(--p-graphite-800);
+  --bg-3: var(--p-graphite-700);
+  --sel: var(--p-graphite-600);
+  --ink: var(--p-paper-100);
+  --ink-2: var(--p-paper-300);
+  --ink-3: var(--p-paper-500);
+  --rule: var(--p-rule-500);
+  --rule-2: var(--p-rule-400);
+  --rule-strong: var(--p-rule-300);
+  --accent: var(--p-amber-500);
+  --accent-ink: var(--p-graphite-900);
+  --warn: var(--p-amber-500);
+  --danger: var(--p-red-300);
+  --ok: var(--p-green-300);
+  --focus: var(--p-amber-200);
+  --scrim: var(--p-scrim);
+
+  /* 字阶：T0 是全页唯一最大，等宽；密度比 A 高（正文 13/20） */
+  --t0: 64px;
+  --t0-lh: 64px;
+  --t1: 18px;
+  --t1-lh: 26px;
+  --t2: 14px;
+  --t2-lh: 20px;
+  --t3: 13px;
+  --t3-lh: 20px;
+  --t4: 11px;
+  --t4-lh: 16px;
+
+  /* 间距 4 基准；圆角 0（仪表不切角） */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --r: 0px;
+
+  /* 骨架：左轨更窄，给读数让位；检视栏 336 */
+  --w-rail: 176px;
+  --w-insp: 336px;
+  --h-top: 128px;
+  --h-ledger: 28px;
+  --h-bottom: 36px;
+  --row-h: 34px;
+
+  /* 动效：90ms，只为「值变了」给一个可感知的切换，不做入场 */
+  --dur: 90ms;
+  --dur-slow: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 字体身份：拉丁与数字一律等宽，中文回落系统黑体（单一无衬线身份） */
+  --font-sans: -apple-system, "PingFang SC", "Microsoft YaHei", "Source Han Sans SC",
+    "Noto Sans CJK SC", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas,
+    "Liberation Mono", monospace;
+}

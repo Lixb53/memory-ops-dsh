@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆库 · 编目室（方向 E）</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="room.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skiplink" href="#drawers">跳到抽屉内容</a>
+
+<div class="room">
+  <header class="band">
+    <div class="brand">
+      <span class="brandseal" aria-hidden="true"></span>
+      <span class="brandname">记忆库</span>
+      <span class="brandsub">编目室 · 每请求计费</span>
+    </div>
+    <div class="readout" id="bandHead"></div>
+    <div class="bandside">
+      <button class="textlink" id="ledgerBtn" aria-expanded="false" aria-controls="ledger">账页</button>
+      <span class="costline" id="costline">常驻 457 / 请求</span>
+      <span class="phasewrap">
+        <label class="sr-only" for="phaseSel">原型状态</label>
+        <select class="phasesel" id="phaseSel">
+          <option value="ok">正常</option>
+          <option value="loading">载入中</option>
+          <option value="error">出错</option>
+          <option value="empty">空库</option>
+        </select>
+      </span>
+    </div>
+  </header>
+
+  <nav class="drawers" role="tablist" aria-label="工作抽屉" aria-orientation="vertical">
+    <button class="tab" role="tab" id="lens-today" aria-controls="panel-today" aria-selected="true" tabindex="0">
+      <span class="tabno num">01</span>
+      <span class="tabcount num">3</span>
+      <span class="tabname">今天</span>
+      <span class="tabbar" style="--tab-n: 3"></span>
+    </button>
+    <button class="tab" role="tab" id="lens-capture" aria-controls="panel-capture" aria-selected="false" tabindex="-1">
+      <span class="tabno num">02</span>
+      <span class="tabcount num">0</span>
+      <span class="tabname">记一条</span>
+      <span class="tabbar" style="--tab-n: 0"></span>
+    </button>
+    <button class="tab" role="tab" id="lens-todo" aria-controls="panel-todo" aria-selected="false" tabindex="-1">
+      <span class="tabno num">03</span>
+      <span class="tabcount num">5</span>
+      <span class="tabname">待办</span>
+      <span class="tabbar" style="--tab-n: 5"></span>
+    </button>
+    <button class="tab" role="tab" id="lens-memory" aria-controls="panel-memory" aria-selected="false" tabindex="-1">
+      <span class="tabno num">04</span>
+      <span class="tabcount num">4</span>
+      <span class="tabname">记忆</span>
+      <span class="tabbar" style="--tab-n: 4"></span>
+    </button>
+    <button class="tab" role="tab" id="lens-health" aria-controls="panel-health" aria-selected="false" tabindex="-1">
+      <span class="tabno num">05</span>
+      <span class="tabcount num">3</span>
+      <span class="tabname">库健康</span>
+      <span class="tabbar" style="--tab-n: 3"></span>
+    </button>
+  </nav>
+
+  <main class="drawer-body" id="drawers">
+    <section class="panel" id="panel-today" role="tabpanel" aria-labelledby="lens-today" tabindex="-1"></section>
+    <section class="panel" id="panel-capture" role="tabpanel" aria-labelledby="lens-capture" tabindex="-1" hidden></section>
+    <section class="panel" id="panel-todo" role="tabpanel" aria-labelledby="lens-todo" tabindex="-1" hidden></section>
+    <section class="panel" id="panel-memory" role="tabpanel" aria-labelledby="lens-memory" tabindex="-1" hidden></section>
+    <section class="panel" id="panel-health" role="tabpanel" aria-labelledby="lens-health" tabindex="-1" hidden></section>
+  </main>
+</div>
+
+<footer class="receipt" id="receipt" hidden tabindex="-1">
+  <span class="receipttext" id="receiptText"></span>
+  <span class="receiptacts">
+    <button class="textlink" id="receiptUndo" hidden>撤销</button>
+    <button class="textlink" id="receiptClose">关闭</button>
+  </span>
+</footer>
+
+<div class="sr-only" id="live" role="status" aria-live="polite"></div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="ledger" id="ledger" aria-label="账页" aria-hidden="true">
+  <div class="ledgerhead">
+    <h2 class="ledgertitle" id="ledgerTitle">账页</h2>
+    <button class="textlink" id="ledgerClose">关闭账页</button>
+  </div>
+  <div id="ledgerBody"></div>
+</aside>
+
+<script src="app.js"></script>
+<script src="pane-today.js"></script>
+<script src="pane-capture.js"></script>
+<script src="pane-todo.js"></script>
+<script src="pane-memory.js"></script>
+<script src="pane-health.js"></script>
+</body>
+</html>

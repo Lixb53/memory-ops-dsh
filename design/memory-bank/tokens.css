@@ -1,0 +1,100 @@
+/* 记忆库 · 设计令牌（由 tokens.json 生成/对齐）
+ * 暗色为主；[data-theme="light"] 只换语义映射，不动 primitive。
+ * 所有组件只允许引用语义 / 组件级变量，禁止直接写裸色值。 */
+
+:root {
+  /* ── primitive ── */
+  --graphite-950:#0B0E11; --graphite-900:#0E1114; --graphite-850:#121820;
+  --graphite-800:#151A20; --graphite-700:#1B222B; --graphite-600:#26303A;
+  --graphite-500:#3A4652; --graphite-400:#566472; --graphite-300:#7A8794;
+  --graphite-200:#9AA6B2; --graphite-100:#C7D0D9; --graphite-50:#E8ECF0;
+  --teal-600:#1F8C7E; --teal-500:#2FA593; --teal-400:#35B7A6; --teal-300:#5FD0BE; --teal-100:#CFF3EC;
+  --green-500:#3E9E6E; --green-400:#45C08A; --green-300:#6FE0B0;
+  --blue-500:#4A78E0; --blue-400:#5B8DEF; --blue-300:#8FB4FF;
+  --amber-500:#C98A22; --amber-400:#E0A53C; --amber-300:#F0C36A;
+  --red-500:#C0453A; --red-400:#E2654A; --red-300:#F08A75;
+
+  /* ── semantic · surface ── */
+  --bg-canvas:var(--graphite-900);
+  --bg-panel:var(--graphite-800);
+  --bg-raised:var(--graphite-700);
+  --border-default:var(--graphite-600);
+  --border-subtle:var(--graphite-850);
+  --border-strong:var(--graphite-500);
+
+  /* ── semantic · text ── */
+  --text-primary:var(--graphite-50);
+  --text-secondary:var(--graphite-200);
+  --text-muted:var(--graphite-300);
+  --text-inverse:var(--graphite-950);
+
+  /* ── semantic · interactive ── */
+  --interactive-primary:var(--teal-400);
+  --interactive-hover:var(--teal-300);
+  --on-primary:var(--graphite-950);
+  --focus-ring:var(--teal-300);
+
+  /* ── semantic · tier ── */
+  --tier-fact-fg:var(--green-300);   --tier-fact-dot:var(--green-400);   --tier-fact-soft:rgba(111,224,176,.15);
+  --tier-principle-fg:var(--blue-300); --tier-principle-dot:var(--blue-400); --tier-principle-soft:rgba(143,180,255,.15);
+  --tier-inference-fg:var(--amber-300); --tier-inference-dot:var(--amber-400); --tier-inference-soft:rgba(240,195,106,.15);
+
+  /* ── semantic · status ── */
+  --status-ok:var(--green-300);
+  --status-warn:var(--amber-300);
+  --status-danger:var(--red-300);
+  --status-danger-strong:var(--red-400);
+
+  /* ── semantic · cost ── */
+  --cost-index:var(--teal-500);
+  --cost-resident:var(--blue-400);
+  --cost-rules:var(--green-400);
+  --cost-reclaim:var(--amber-400);
+
+  /* ── typography ── */
+  --font-sans:Inter,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono','Consolas','Microsoft YaHei',monospace;
+  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-body:14px;
+  --fs-lg:16px; --fs-xl:20px; --fs-2xl:26px; --fs-3xl:32px;
+  --lh-tight:1.2; --lh-normal:1.5; --lh-relaxed:1.7;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
+
+  /* ── spacing / radius / sizing ── */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --r-xs:3px; --r-sm:6px; --r-md:8px; --r-lg:10px; --r-xl:14px; --r-pill:999px;
+  --size-touch:24px; --size-control:32px; --size-row:44px; --size-topbar:54px;
+
+  /* ── elevation / motion ── */
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  --shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --shadow-focus:0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--focus-ring);
+  --motion-fast:120ms; --motion-base:200ms; --motion-slow:320ms;
+  --ease:cubic-bezier(.2,.6,.2,1); --ease-emphasis:cubic-bezier(.34,1.3,.5,1);
+
+  /* ── component ── */
+  --badge-h:20px; --badge-pad-x:var(--sp-2); --badge-r:var(--r-pill);
+  --btn-h:var(--size-control); --btn-pad-x:var(--sp-3); --btn-r:var(--r-md);
+  --ledger-bar-h:14px; --treemap-gap:3px; --treemap-r:var(--r-sm);
+}
+
+/* 亮色只换语义映射（演示可切换；原型默认暗色） */
+[data-theme="light"] {
+  --bg-canvas:#F4F6F8;
+  --bg-panel:#FFFFFF;
+  --bg-raised:#F0F3F6;
+  --border-default:#DDE3E9;
+  --border-subtle:#EAEEF2;
+  --border-strong:#C4CDD6;
+  --text-primary:#101519;
+  --text-secondary:#48535E;
+  --text-muted:#6B7681;
+  --text-inverse:#FFFFFF;
+  --interactive-primary:#1F8C7E;
+  --interactive-hover:#166f64;
+  --on-primary:#FFFFFF;
+  --focus-ring:#1F8C7E;
+  --tier-fact-fg:#1C7A52;   --tier-fact-soft:rgba(62,158,110,.14);
+  --tier-principle-fg:#2F5FB5; --tier-principle-soft:rgba(74,120,224,.12);
+  --tier-inference-fg:#8A5D0E; --tier-inference-soft:rgba(201,138,34,.14);
+  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E;
+}

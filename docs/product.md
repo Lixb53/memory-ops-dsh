@@ -1,1697 +1,844 @@
-# 记忆库 · 产品设计说明
+# 记忆库 · 完整设计说明（v10）
 
-> 最后核对 2026-11-06。**本文档以仓库实际代码为准**，凡是没实现的一律标「未实现」，
-> 不再沿用「设计稿完成 = 功能完成」的旧口径。
+> **版本**：本文描述 **v10 目标形态**。v9 是当前线上基线（三栏工作台，2026-11-21）。
+> 两者差在哪、为什么改：见 [`refactor-v10.md`](refactor-v10.md)；改动清单见 [`impact.md`](impact.md)。
+> v9 的机制细节（数据契约、状态机、三率、置顶）在 v10 中**全部保留**，只在工作面与可操作性上升级。
 >
-> **文档唯一真相源**：本文件位于仓库 `docs/` 内，随代码一起版本管理。
-> 旧目录 `memory-ops-docs/` 已废弃（只留一个 `MOVED.md` 指向此处）。
+> 本文是**设计真相源**。代码与之冲突时：先查 [`open-questions.md`](open-questions.md) 是否已登记；
+> 未登记即为缺陷，改文档或改代码，不许两处并存。
+>
+> 章节号由外部引用反推（根 `README.md`、`packages/dsh-plugin/src/bridge.ts`、
+> `packages/dsh-plugin/perf-report.md`），**删除章节前先 `grep` 引用者**。
+>
+> 规则编号 R1–R35 只在 [§九](#九规则矩阵r1r35) 定义一次，其余章节只引用。R34 / R35 已按确认单 SR1 / SR7 批准（2026-11）。
 
 ---
 
-## 一、一句话产品
+## 一、定位
 
-**「记忆库」是一套人机共读的个人记忆系统：人负责确认与退役，agent 负责按索引取用；两端共用同一份 Markdown 真相源。**
+**一句话**：你和 AI 共用的记忆库——你负责拍板与退役，agent 负责按索引取用，
+两端共用同一份 Markdown 真相源（默认 `~/.memory-ops/`，可用 `MEMORY_OPS_ROOT` 覆盖）。
 
-它不是笔记软件。判断依据来自同一份会话里已经付过学费的实测：
+### 1.1 双受众：内容给 agent 用，界面给人用
 
-| 已发生的事实 | 产品含义 |
-|---|---|
-| mnemon 装了 11 个工具，`bodies total: 0` | 没有内容的通用记忆平台 = 纯租金 |
-| knowledge 2.4 MB sqlite + 常驻 embedding 进程，收益不成正比 | 重型检索设施不能进这个产品 |
-| 53 次配置变更作废 750 万 tokens 缓存 | 记忆结构必须稳定、只追加 |
-| 每条记忆都随每请求前缀付费 | 成本必须是产品里的一等公民，不是运维细节 |
+| 受众 | 在产品里的角色 | 系统必须为它优化什么 |
+|---|---|---|
+| **agent** | 记忆的**读者与取用者**（主要消费者）：按索引拉取、命中才注入、按结果记账 | L0/L1/L2 索引、置顶推送、`cite`/`miss` 记账、证据可机读 |
+| **人** | 记忆的**生产者与操作者**：录存、拍板、退役、维护 | 按「一件事怎么处置」组织的工作面、人话文案、一手可判断的读数 |
 
-所以产品的主线不是「怎么记」，而是**怎么让几百 token 的索引换回多次命中，并让不命中的那些驱动补齐**。
+**第一性假设（v10 修订）**：
+**消费者是 agent，但界面必须为人设计；且主要信息由人来录存。**
+早期把这句话简写成「读者主要是 agent，不是人」，结果界面是按索引结构组织的——
+人要在五个分区与四张表之间自己拼出「我现在该干什么」（[`refactor-v10.md §一`](refactor-v10.md#一为什么现在必须重构)）。
+v10 的修订是给这句话加上后半句，而不是否掉前半句。
+
+由此推出四条设计后果：
+
+1. **内容结构按 agent 取用优化**：分层、索引、置顶、记账 → R1 / R16（不变）。
+2. **界面按人的操作优化**：工作面、判定句、主操作唯一、人话文案 → v10（新增）。
+3. **主生产通道是人**：G1（用户直述）只能由人产生；agent 写入一律 G2–G4 且必须带 evidence → **R35（新增）**。
+4. **信息先可读，再谈省**：界面上的每个读数都要能直接支持一个动作（关掉 / 确认 / 归档 / 补库），
+   不展示「只有作者看得懂」的内部字段（枚举原文、路径、层级缩写）。
+5. **取用可审计、时间可解释**：每次召回留痕（命中什么、注入多少、是否被采纳），
+   每条记忆带**双时间轴**（`asOf` 事实何时成立 / `observedAt` 何时得知）→ **R36–R39（v10 新增）**。
+   这一条解决的是「一条记忆没被用到」的第三种可能：不是不相关，而是**在你问的那个时间点上它本就不该可见**。
+
+### 1.2 界面三原则（以人为主）
+
+| 原则 | 具体判据 | 反面 |
+|---|---|---|
+| **人话优先** | 展示态用中文短句与业务词；`observed` / `l2` / `work/<project>` 这类内部值需翻译或折叠到次级信息 | 直接把 frontmatter 字段铺在列表里 |
+| **一手可判断** | 每个读数旁边有一个可执行动作；没有动作的读数不占主位 | 一屏 4 个 KPI，看完不知道点哪 |
+| **扫读优先** | 一屏内能完成「先做什么」的判断；判断失败时要给原因（R28/R31），不是空 | 需要展开三处才能拼出一个结论 |
+
+> 「视觉以人为主」不等于「加装饰」。它约束的是**信息组织与文案**——排版、间距、配色仍归 UI 设计（[`ui.md §0`](ui.md#0-与-ui-设计的分工)）。
+
+**它不是**：笔记软件、向量知识库、单条一文件的 KV 库、自动总结机。每一条「不是」都有对应的
+被拒绝方案与理由（§十八）。
 
 ---
 
-## 二、当前真实状态（先看这一节）
+## 二、当前真实状态
 
-> 这一节是全文档的校准点。下面每一节的设计描述，凡与此处冲突，以此处为准。
+本节回答「现在到底有什么」。**只写代码里成立的事**，不写计划。
 
-### 2.1 已实现的代码
+### 2.1 已落地
 
-仓库 `github.com/Lixb53/memory-ops-dsh`，pnpm monorepo，**两个包**：
-
-| 包 | 状态 | 说明 |
+| 能力 | 状态 | 证据 |
 |---|---|---|
-| `packages/core` | ✅ 已实现 | TS，零运行时依赖。契约 / 解析 / 原子存储 / 检索 / 隐私闸门 / 维护作业 / 能力层 |
-| `packages/dsh-plugin` | ✅ 已实现并安装运行 | host 半体（34 条路由 + 2 个工具）+ 浏览器半体（4 表面） |
-| `packages/memory-web` | ❌ **未实现** | Web 管理端**没有代码**，本文档中所有 Web 端描述均为设计意图 |
+| 数据契约 schema v2（INBOX 五列 / 5 类型 × 状态 / 可信度 7 态） | ✅ | `packages/core/src/schema.ts` |
+| 存储：原子写 + 文件锁 + append-only 事件流 | ✅ | `packages/core/src/store/io.ts`、`store.ts` |
+| 检索：子串 + 词边界，无向量库；命中记 `cite`、未命中记 `miss` | ✅ | `packages/core/src/search.ts`、`actions/read.ts` |
+| 作用域：项目父子 + 分支前缀 + `_shared` 准入 | ✅ | `packages/core/src/scope.ts`、`project.ts` |
+| 未命中五态流水线 + 草稿人确认 | ✅ | `packages/core/src/actions/misses.ts`、`store.ts:383` |
+| 隐私闸门（9 类模式，拒写 + 审计 + 脱敏） | ✅ | `packages/core/src/privacy.ts` |
+| 维护作业五项（锚点 / 减重 / 复盘 / 爬升 / 修补），纯函数、按需触发 | ✅ | `packages/core/src/maintenance.ts` |
+| HTTP 桥 **34 条** exact 路由 + 2 个 agent 工具 | ✅ | `packages/dsh-plugin/src/bridge.ts`、`tools.ts` |
+| 置顶注入（个人域、≤256 tokens、按会话冻结） | ✅ | `core/src/pinned.ts`、`dsh-plugin/src/pinned-cache.ts` |
+| 主面板 v9 三栏工作台 + 5 分区 | ✅ | `dsh-plugin/src/client/v9/`、`panel.ts` |
+| 单测：core 266 + 插件 **135**（本次 grep 计数；README 称 143，差异见 Q16） | ✅ 可执行 | 根 `package.json` 脚本、`packages/*/test/` |
 
-测试：core 266 项 + plugin 143 项 = **409 项**，`tsc --noEmit` 0 错误。
+### 2.2 未迁移 / 未完成（诚实清单）
 
-### 2.2 表面与分区：真实完成度
-
-**4 个表面（插件级）——全部已挂载并验证：**
-
-| 表面 | 宿主扩展点 | 状态 |
+| 项 | 现状 | 影响 |
 |---|---|---|
-| 侧栏记忆面板 | `sidebar.panellist` + `main` | ✅ 已挂载（order 30） |
-| 会话记忆 tab | `conversation.view` | ✅ 已挂载（order 40） |
-| 右侧栏快速捕获 | `sidebarRightTabs` + `sidebar.right.pane.tab` | ✅ 已挂载 |
-| `/remember` 弹窗 | `inputTriggers` + `conversation.input.overlay` | ✅ 已挂载（order 20） |
+| 会话记忆 tab / 右侧快速捕获 / `/remember` | 仍是 v7 结构，未套 v9 三栏 | 三个表面与主面板的视觉/交互不一致 |
+| 维护作业面板 | 仍是 v7 组件（`client/panes/maintenance.ts`），v9 只做了入口与容器 | 悬停/展开样式与 v9 不一致 |
+| 桥的 Content-Type / Origin 校验 | 未实现（`bridge.ts` 目前只做回环校验 + 方法校验 + 体限长） | 列为下一轮第一优先（见 `open-questions.md` Q11） |
+| `docs/` 文档 | **本文就是补上的那一份**（此前仓库只有 README 与 perf-report 引用它） | 之前 README 的「以 docs/ 为准」无对象 |
+| `design/brief.md`（v9 契约） | 未随仓库保留，本文 [`ui.md`](ui.md) 承接其硬规则 | 界面规则此前只存在于实现与量测脚本 |
 
-**5 个分区——v3.4 补齐后已无「有路由没入口」的缺口：**
+### 2.3 已知与文档不一致处（登记在 open-questions，不在此处辩解）
 
-| 分区 | 只读展示 | 写操作 |
-|---|---|---|
-| 本项目 | ✅ | 确认 / **驳回** / 归档 / 再留 90 天 |
-| 记录流 | ✅ 吞吐 + 筛选 | 改状态 / **改内容** / 删除 / 提升 / 批量流转 |
-| 记忆 | ✅ 列表 + **检索（记账）** + 详情 | 源码编辑 / 确认 / **驳回 / 撤销驳回** / 归档 / **批量归档** / 再留 |
-| 未命中 | ✅ 五态（**按频率降序**） | 生成草稿 / 确认落库 / 删除 |
-| 总览 | ✅ 三率 + 预算账本 + **常驻构成面板** + 域统计 + 导出 + **维护作业** | 再留 90 天 / 锚点校验 / 减重 / 爬升 / 复盘 |
-
-### 2.3 v3.4 补齐记录：§2.3 的旧缺口清单已清空
-
-上一版这一节列了 4 项「有路由、无入口」，本次全部接上，并补了原本未实现的 4 项作业：
-
-| 能力 | 落地位置 | 对应测试 |
-|---|---|---|
-| 驳回推断 + 撤销驳回 | `panes/project.ts`（待处理卡）、`panes/memory.ts`（详情） | `wiring-ui.test.mjs` |
-| 全文检索（记账） | `panes/memory.ts` 改走 `search` 路由，`record: true` | core `检索记账` + 接线测试 |
-| 批量归档 | `panes/memory.ts` 多选 + `SelectionBar` | 接线测试 |
-| 未命中按频率排序 | `actions.misses()` 按 `count` 降序 | core `未命中按频率降序返回` |
-| 记录流改内容 | `panes/stream.ts` 行内编辑 → `updateInbox({ patch: { content } })` | 接线测试 |
-| 锚点校验作业（M3） | `maintenance.ts::verifyAnchors` + `verifyAnchor` 路由 + 总览面板 | core `锚点校验作业` 9 项 |
-| 减重（80 行上限出口） | `maintenance.ts::compactBody` + `compact` 路由 | core `减重` 7 项 |
-| 每周复盘（M5） | `maintenance.ts::weeklyReview` + `review` 路由 | core `每周复盘` 4 项 |
-| 自动爬升 | `maintenance.ts::planPromotions` + `promote` 路由 | core `自动爬升` 7 项 |
-| stale 降权 0.4（§11.6） | `search.ts::scoreOf` | core `stale 条目在检索里降权` |
-
-> **本次修掉的两个既有 bug**（都不在旧文档的缺口清单里，是核对代码时发现的）：
->
-> 1. **`anchor` 字段读不出来**：`serializeFrontmatter` 把对象写成块列表，解析回来是**数组**，
->    而 `readEntry` 只接受裸对象 → 判成 `null`。等于「写进去的锚点，永远读不回来」。
->    因为真实库里还没有任何条目带 anchor，这个 bug 一直没暴露。已加 `normalizeAnchor` 兼容两种形态。
-> 2. **KPI 把索引层冒充常驻前缀**：顶栏第一格取 `stats.layers.l0.tokens`（= 索引层 286），
->    而构成面板写的是 361。两个数字对不上，且按第一格优化会去删索引表，**每请求成本一分不省**。
->    现在 `residentTokens` 取 `billedTokens`，索引层单列成 `indexTokens` 一格。
-
-> **仍是缺口的**：**Web 管理端**（`packages/memory-web` 不存在）。
-> 除它以外，插件端 5 分区已无「能力有、入口无」的项。
-
-### 2.4 设计稿的真实地位
-
-> ⚠️ **2026-11-17 更新**：本节描述的 `docs/design/`（v2 / v3 静态 HTML）
-> 已随 v4 规划整体退役（见仓库根 `design/`），文件不再存在。
-> 下文保留为历史记录；现行视觉契约见 `design/direction-card.md`。
-
-`docs/design/` 下的 `web-v2.html` / `web-v3.html` / `plugin-v2.html` / `plugin-v3.html` 是**静态 HTML 设计稿**，
-与当前代码**不同源**：
-
-| 设计稿 | 与代码的关系 |
+| 冲突 | 以谁为准 |
 |---|---|
-| `plugin-v2/v3.html` | 结构参考（4 表面 + 5 分区），但配色、组件、交互均未落地 |
-| `web-v2/v3.html` | **纯设计意图**，没有任何对应实现 |
+| 能力数 30（`actions.ts` 头注释）vs **34**（`bridge.ts` ROUTES 实测） | **34**（可数出来），注释待改 |
+| 「预算 256」（根 README）vs `RESIDENT_TOKEN_BUDGET = 1024` | 两层：总预算 1024 / 置顶段 256 |
+| 「重复≥2 → observed」无常量 | 设计意图成立，实现只有 reinforced 阈值 3 → Q5 |
+| 常驻前缀「286」（根 README §信息架构）vs 361 / 索引层 286 | 286 是**索引层体积**，361 才是常驻前缀 |
 
-它们通过 `docs/design/qa.mjs` 的三档渲染检查（0 error / 0 warn），那只证明**HTML 本身没坏**，
-不证明产品实现了。旧文档把两者混为一谈。
+### 2.4 v10 目标与 v9 的差异（摘要）
+
+| 维度 | v9 | v10 |
+|---|---|---|
+| 表面 | 4 表面（1 v9 + 3 v7） | 1 工作台 + 3 投递口（R33） |
+| 左轨 | 5 个任务分区 tab | 4 工作面 + 常驻账本条 |
+| 成本 | 顶条一个数 + 库健康页三层 | 顶条一个数 + **账本抽屉**（三行，行级可关，R29） |
+| 可信度 | 状态徽标 | 徽标 + **证据链时间线**（R30） |
+| 可见性 | 空态一句话 | **三条原因 + 改正动作**（R31） |
+| 维护 | 5 个按钮（v7 面板） | **本周三件事**（≤3 卡，带影响预估，R32） |
+| 未命中 | 五态无超期出口 | 五态 + **超期退回** + dismiss（R34） |
+| 召回 | 只记 `cite`/`miss` | **召回审计**（理由/注入量/采纳三态）+ **双时间轴**（R36–R39） |
+
+完整诊断与取舍见 [`refactor-v10.md §一/§四/§七`](refactor-v10.md)。
+
+### 2.5 生成式差异是怎么来的
+
+v10 的每一处变化都对应 `refactor-v10.md §一` 的一条诊断（D1–D6），
+而每条诊断都能指到代码行号或实测报告。**这不是「换个界面」，是把已有机制接到用户能看见的动作上。**
 
 ---
 
 ## 三、三条产品主张
 
-### 主张 1 · 成本可见
+### 3.1 成本可见（R1 / R2 / R3 / R6）
 
-每条记忆显示：体积、token、所属层、被引用次数。
-顶栏第一个指标不是「笔记数」，是**常驻前缀**，并给出对比锚点：「弃用的 knowledge 为 4,120」。
+**给谁**：agent 付费（每请求），人做决策（关哪行、删哪个 skill）。所以数字必须能拆到「可关的行」（§12.5）。
 
-**三个数字必须分清（2026-11-05 实测，2026-11-06 复核）：**
+每条记忆显示体积、token、所属层、被引用次数。顶栏第一格是**常驻前缀 tokens / 请求**，
+不是「笔记数」。没有这个数字，用户永远会问「为什么不能多存一点」。
 
-| 数字 | 含义 | 付费方式 | 当前值 |
-|---|---|---|---|
-| **常驻前缀** | 两个 skill description（90 + 100）+ `<available_skills>` 目录框架（171） | **每请求付费** | **361** |
-| **索引层体积** | 所有 `layer: l0` 文件之和（135 + 151） | 仅被 `read` 时 | **286** |
-| **本项目索引** | 仅该项目 `layer: l0` 文件之和 | 仅被 `read` 时 | sz-web 151 / 无项目 0 |
+三个数字必须分清（[`README.md §3`](README.md#3-三个-token-数字必须分清混用会优化错对象)）：
+**常驻前缀**（每请求付费）/ **索引层体积**（按需加载）/ **全库 tokens**。
+混用会让人去删索引表优化一个根本不产生每请求成本的数字——这个事故真实发生过（§17.7）。
 
-> **为什么必须拆开**：按 286 去优化会去删索引表，那对每请求成本毫无影响；
-> 真正该动的是 190 tokens 的 skill description。指标混在一起就无法指导决策。
-> 详细更正记录见 §十二、§十四。
+### 3.2 可信度分级（R7–R12 / R35）
 
-### 主张 2 · 可信度分级
-
-三类严格分开，物理落在不同文件里：
+**给谁**：人拍板（这是唯一能提升可信度的角色），agent 引用（它只能读、只能提草稿）。
 
 | 层 | 装什么 | 写入条件 | 展示 |
 |---|---|---|---|
-| 事实 | 你说过的话 | 你说了才写 | 绿色标签 |
-| 原则 | 你定的规矩 | 你确认才写 | 绿色标签 |
-| **推断** | 从对话总结的模式 | **先问你，确认才落档** | 琥珀色「待确认」 |
+| 事实 | 你说过的话 | 你说了才写（G1） | 绿色 |
+| 原则 | 你定的规矩 | 你确认才写 | 绿色 |
+| **推断** | 从对话总结的模式 | **先问你，确认才落档**（G2–G4 必须带 evidence） | 琥珀「待确认」 |
 
-推断错了会显得自作聪明，所以它必须可见、可驳回、且带出处日期。
+关键机制：**自动表与人表分开**。系统凭什么自己相信（逐级、不跳级、跨会话计数），
+与人能不能用（人可直接确认任何未归档条目），是两个问题，混用会把人的判断力排在计数器后面（§17.3）。
 
-> ✅ **实际状态（v3.4）**：确认、驳回、撤销驳回三者都有 UI 入口，见待处理队列与记忆详情。
+### 3.3 到期退役（R13–R15）
 
-### 主张 3 · 到期退役
+**给谁**：人（机器只能提醒，退役必须人点头）。所以「待你处理」队列是界面入口，不是后台任务。
 
-90 天未被引用 → 标灰；134 天 → 进「待你处理」，给两个出口：归档到 `archive/`，或再留 90 天。
-每个文件的目标上限是 80 行，超了**会被标出来并进复盘清单**，系统给出压缩与拆分建议。
-
-> ⚠️ **它不是硬闸门**：超 80 行不会阻断写入、也不会拒绝保存。
-> 早先文档写「硬上限，超了必须压缩」，那是措辞过强——代码只做标记与建议，
-> 拦不拦到最后还是人的判断。这符合「人负责拍板」的产品立场，但别把它当成强制约束。
-
-> 这是唯一能防止半年后变成第二个 knowledge 的机制。
-> ✅ **v3.4 补上出口**：超限文件可在「总览 · 维护作业 · 减重」做**机械压缩**
-> （去行尾空白 / 折叠空行 / 去首尾空行）。语义摘要与拆文件仍坚持人工，系统只给建议。
+90 天未引用 → `stale` 标灰；134 天 → 进「待你处理」，给两个出口：归档，或再留 90 天。
+`stale` **不排除只降权 0.4**——待复核不等于错，排除会让用户搜不到自己确认过的东西。
 
 ---
 
-## 四、信息架构
+## 四、信息架构与检索
 
-```
-L0 常驻层（每请求 361 tokens = 两个 skill description 190 + 目录框架 171）
-   ├─ 关于我：偏好 / 原则 / 推断 / 目标 / INBOX      ← 由 description 指路，正文不在此层
-   └─ 关于项目：结构 / 模块地图 / 坑 / 版本分析 / 台账
-              ↓ 命中触发词
-L1 索引层（只在需要时加载）
-   我能查什么 + 该读哪个文件 + 记录规则
-   实测：personal/index.md 135 + work/sz-web/index.md 151 = 286 tokens
-              ↓ 命中具体条目
-L2 详情层（单文件 2–16 KB，命中才读）
-   实测：34 篇未标层（多为历史文档）+ 6 篇 l2
-```
+### 4.1 三层
 
-> **注意**：L0 装的是「索引的入口」（skill description），不是索引本身。
-> 286 是 L1 索引层的实测体积，361 才是 L0 的每请求成本。
-
-存储与索引分离（UI 读写不依赖 skill 安装位置）：
-
-```
-~/.memory-ops/                 ← 真相源，人可读、git 可管（与 ~/.dsh 同级）
-├── personal/   INBOX identity principles preferences patterns goals + index
-├── work/sz-web/  overview maps workflow issues dsh hnay meta + index
-└── .state/     events.jsonl（append-only）+ misses.json
-
-~/.dsh/skills/*-memory/SKILL.md  ← 纯索引，只有路径表（当前实际在 /Users/zeze/Desktop/dsh/skill/）
+```mermaid
+flowchart TB
+  subgraph L0["L0 常驻层 · 每个请求付费"]
+    A1["skill descriptions + 目录框架 171 + 置顶注入"]
+  end
+  subgraph L1["L1 索引层 · 按需加载"]
+    B1["我能查什么 + 该读哪个文件 + 记录规则<br/>index.md / frontmatter title / tags"]
+  end
+  subgraph L2["L2 详情层 · 命中才读"]
+    C1["单文件 2–16 KB 的正文与台账"]
+  end
+  A1 -->|"命中触发词"| B1
+  B1 -->|"命中具体条目"| C1
+  C1 -->|"被引用则更新 lastCitedAt"| A1
 ```
 
-**两域物理隔离**：工作会话不会加载个人档案；个人会话不会加载 35 篇项目文档。
+- **L0 只放索引与 description**，不放正文。放正文 = 每请求付费一次正文。
+- **L1 只在需要时加载**，决定「该读哪个文件」。
+- **L2 命中才读**，单文件 2–16 KB。
 
-### 真实数据规模（2026-11-06 实测）
+### 4.2 检索策略（R16）
 
-| 项 | 值 |
-|---|---|
-| 条目总数 | 42 篇 |
-| 工作域 sz-web | 35 篇 / 63,002 tokens |
-| 个人域 | 7 篇 / 656 tokens |
-| 超 80 行上限 | 14 篇 |
-| 最重单篇 | 临夏禁毒·系统概要设计 4,987 tokens |
+1. 先在**索引层**（`index.md`、frontmatter `title`/`tags`）匹配 → 决定该读哪个文件；
+2. 再在**详情层**正文里匹配 → 返回命中行上下文；
+3. **每次检索都记账**：命中记 `cite`，未命中记 `miss`。
+
+词项归一：小写、去空白；CJK 按子串，拉丁词按词边界。同分排序时 `stale` 降权 0.4（R14）。
+**搜到 ≠ 用到**：只有 `cite` 才计入命中率（§17.10）。
+
+### 4.3 为什么没有向量库（R16 / §十八）
+
+knowledge 用 2.4 MB sqlite + 常驻进程换检索，30 天命中率 62% 已够用；
+向量库会把常驻成本拉回老路，而且它必然引入一个常驻进程——那正是 §三 要防的东西。
 
 ---
 
-## 五、两套 UI 的分工（**Web 端未实现**）
+## 五、角色
 
-### 5.0 术语（全仓唯一口径）
-
-| 术语 | 含义 | 数量 |
-|---|---|---|
-| **表面**（surface） | 插件注册到宿主的一个独立挂载点 | **4 个** |
-| **分区**（pane） | 侧栏「记忆库」面板**内部**的子导航页签 | **5 个** |
-
-**4 个表面**：
-
-1. 侧栏记忆面板（`sidebar.panellist` + `main`）
-2. 会话记忆 tab（`conversation.view`）
-3. 右侧栏快速捕获（`sidebarRightTabs` + `sidebar.right.pane.tab`）
-4. `/remember` 弹窗（`inputTriggers` + `conversation.input.overlay`）
-
-**5 个分区**：本项目 / 记录流 / 记忆 / 未命中 / 总览。
-
-### 5.1 能力对照（按实际代码）
-
-| 能力 | Web 管理端 | DSH 插件端 |
-|---|---|---|
-| 查看范围 | ❌ 无实现 | ✅ 全部 + 「仅本项目」视图 |
-| 捕获 | ❌ 无实现 | ✅ 单行速记 + 批量捕获 |
-| 记录流管理 | ❌ 无实现 | ✅ 改状态 / 改内容 / 删除 / 提升 / 批量流转 |
-| 编辑档案 | ❌ 无实现 | ✅ 源码单模式 |
-| 统计 | ❌ 无实现 | ✅ 三率 + 预算账本 + 域统计 |
-| 推断拍板 | ❌ 无实现 | ✅ 确认 / **驳回（带理由）/ 撤销驳回** |
-| 未命中补齐 | ❌ 无实现 | ✅ 五态 + 草稿确认 + 批量生成 + **按频率排序** |
-| 归档退役 / 再留 90 天 | ❌ 无实现 | ✅ |
-| 批量归档 | ❌ 无实现 | ✅ 记忆分区多选 |
-| 导出 markdown / json | ❌ 无实现 | ✅ 浏览器端下载 |
-| 全文检索 | ❌ 无实现 | ✅ 走 `search` 路由并**记账**（命中记 cite，未命中记 miss） |
-| 锚点校验 / 减重 / 复盘 / 爬升 | ❌ 无实现 | ✅ 总览 · 维护作业（按需触发） |
-
-### 5.2 原设计原则（保留，但需按现状理解）
-
-原设计写的是「能力必须全量对等，差异只允许在空间与操作方式上」。
-**现状是单端**：只有插件端。Web 端是**待建**，不是「已完成」。
-
-原「单向漏斗」教训仍然成立：插件端只做捕获 → 用户永远停在「记了 8 条、0 条拍板」。
-所以插件端承担了全部写操作，这一点没有退让。
+| 角色 | 能做什么 | 不能做什么 | 依据 |
+|---|---|---|---|
+| **人** | 确认 / 驳回 / 归档 / 再留 90 天 / 补库 / 改 Markdown / 改置顶 | 把 `confirmed` 降回 `hypothesis`；跳过驳回静默期；手改自动口径 | R9 / R11 / R25 |
+| **agent** | `memory_recall`（记账）/ `memory_write`（草稿或条目） | 无 evidence 写 G2–G4；替人确认；改状态机；**写 `origin=G1`（R35）** | R12 / R35 / `tools.ts` |
+| **插件 host 半体** | 注册桥、工具、置顶段；读 skill 目录算成本 | 只能有一个 `memory-ops:pinned-rules` 注册点（重名抛错） | `pinned.ts:38` |
+| **插件 client 半体** | 4 个表面、5 分区、四态展示 | 自己算三率/常驻前缀（口径在 core） | R25 / `v9/view-model.ts` |
+| **维护作业** | 出计划：锚点 / 减重 / 复盘 / 爬升 / 修补；**被人触发后**按 `apply:true` 落盘（降级 stale/missing、写回减重、按自动表推进、补字段） | 自己决定何时跑；改结构；自动拆节；`apply` 之外改状态 | R26 / §11.3 |
+| **系统时钟** | 到期、静默期、验证期判定 | 读墙钟做隐式决策（调用方注入 `now()`） | `stats.ts` |
 
 ---
 
-## 六、设计系统
+## 六、对象
 
-只改了「强调色」与语义映射，其余沿用 design-craft 起始 token。
+| 对象 | 形态 | 标识 | 约束 |
+|---|---|---|---|
+| 记忆条目 | 单篇 Markdown + frontmatter v2 | 相对路径（去 `.md`、`/`→`.`），可被 `id:` 覆盖 | ≤80 行；可带锚点 |
+| INBOX 记录流 | 固定五列表格 | 行号（从 1 起，含表头偏移） | 五列顺序即契约；满 80 行写不进 |
+| 未命中记录 | `misses.json` 一项 | query + scope | 五态；`count` 与 `sessions` 分开 |
+| 事件流 | `events.jsonl` | append-only | 历史不改 |
+| 置顶条目 | 条目上的 `pinned: true` | 条目 id | 每请求付费，≤256 tokens |
+| 索引层文件 | `index.md` | 路径 | 只放「该读哪个」 |
+| `_shared` 目录 | `work/<project>/_shared/` | 分支名 | 只收 mechanism / convention |
+| 草稿 | `personal/misses/<日期>-<slug>.md` | 路径 | 人确认才落库 |
+| 锚点 | 条目 → 文件 + symbol + 12 位 sha256 | — | 只回答「文件变过没有」 |
+| **召回记录** | `events.jsonl` 里的 `recall` 事件（扩展字段）+ `adopt` 事件 | `at` + `session` | append-only；含命中理由、注入量、采纳三态（R36） |
+| **双时间轴** | 条目 frontmatter 的 `as_of` / `observed_at` | — | 新条目必填；老条目兜底标 `temporal: inferred`（R38） |
 
-| token | 值 | 用途 |
-|---|---|---|
-| `--accent` | `#1f4e79` 墨水蓝 | 交互、选中、链接 |
-| `--infer` | `#96570a` 琥珀 | **只给「推断待确认 / 未命中 / 到期」** |
-| `--ok` | `#0d6b3f` | 已确认、命中 |
-| `--danger` | `#a92a1e` | 退役、删除 |
-| 字号 | 12 / 14 / 16 / 20 / 24 | 12 只给元信息与表头 |
-| 间距 | 4 的倍数 | 容器 1280，移动端距边 16 |
-| 圆角 | 6 / 8 / 12 | 控件 / 输入 / 卡片 |
-| 阴影 | 0 处（除 slash 浮层 1 处） | 阴影只给浮层 |
-
-> **实际落地情况**：插件端样式**只用宿主主题 token**（`--dsw-alias-*`），
-> 上面这套自建 token 只存在于 HTML 设计稿里，未进入代码。
-> 这是有意的选择：插件渲染在宿主 UI 内，用宿主 token 才能跟随深浅色切换。
+目录布局见 [`data-contract.md §1`](data-contract.md#1-目录布局)。
 
 ---
 
-## 七、落地结构（实际）
+## 七、数据契约
 
-```
-packages/
-├── core/                  TS · 零运行时依赖
-│   ├── schema.ts          frontmatter + INBOX 五列（唯一契约）
-│   ├── parse.ts           md ↔ 结构体
-│   ├── store.ts           原子追加（tmp + rename + 文件锁）
-│   ├── search.ts          全文检索（子串 + 词边界），无向量库
-│   ├── privacy.ts         隐私闸门
-│   ├── actions.ts         34 条能力的唯一实现
-│   └── maintenance.ts     维护作业（修补 / 锚点 / 减重 / 复盘 / 爬升）
-└── dsh-plugin/            DSH 插件
-    ├── src/index.ts       host 入口
-    ├── src/bridge.ts      34 条 HTTP 路由
-    ├── src/tools.ts       memory_recall / memory_write
-    └── src/client/        浏览器半体（4 表面）
-        ├── panes/         5 个分区 + 维护面板
-        ├── panel.ts       侧栏面板外壳
-        ├── session-view.ts 会话记忆 tab
-        ├── capture-tab.ts 右侧栏捕获
-        └── remember.ts    /remember 弹窗
-```
-
-**为什么必须有 core**：INBOX 状态流转与统计口径一旦两端各写一份，
-三个月后数字必然对不上。组件不共享（React / Vue 无法互通），逻辑必须共享。
-
-### 数据契约（不可随意改）
+### 7.1 INBOX 五列（不可随意改）
 
 ```markdown
 | 日期 | 类型 | 内容 | 状态 | 去向 |
 ```
 
-- 类型枚举固定 5 个：`想法 计划 问题 待办 决策`
-- 状态：`open → todo → done / dropped`
-- 正文禁止裸 `|`，序列化时转义 `\|`
-- 写入原子性：`tmp + rename`，避免 agent 与 UI 同时写出现半行
-- 批量删行**从大行号往小删**，否则行号漂移
+- 类型枚举固定 5 个：`想法 计划 问题 待办 决策`。
+- 状态：按类型不同（决策/想法无 `todo`，见 R20 与 [`state-machines.md §2`](state-machines.md#2-inbox-状态机按类型分)）。
+- 正文禁止裸 `|`，序列化时转义 `\|`。
+- 批量删行**从大行号往小删**，否则行号漂移。
 
-### frontmatter v2 字段（**已解析，但多数未写入**）
+### 7.2 写入三条硬约束（R23）
 
-`confidence` / `status` / `evidence` / `anchor` / `superseded_by` / `origin` 六个字段
-core **能读能写**，但：
+1. **原子写**：`tmp + rename`，避免 agent 与 UI 同时写出现半行。
+2. **文件锁**：跨进程 `<file>.lock` 的 `O_EXCL` 独占，写前获取、写后释放；超时报 `conflict`。
+3. **只追加**：`events.jsonl` append-only；条目本身可改，但历史不改。
 
-- ✅ 实际在用：`status`、`confidence`、`evidence`、`origin`（由 `memory_write` 与状态机写入）
-- ⚠️ 有字段无逻辑：`anchor`（只读展示，**无每日 02:10 校验作业**）、`superseded_by`（无冲突消解流程）
+> 为什么不用数据库（§十八）：Markdown 真相源可读、可 git、可手改。
+> 单条一文件或 sqlite 会让「人可审」变成「人要装工具才能审」。
 
----
+### 7.3 frontmatter v2 关键字段
 
-## 八、这次实际落地了什么
+`title / date / status / layer / kind / scope / branch / tags / pinned / origin / evidence / anchor / supersededBy / refutedAt / id / as_of / observed_at / temporal`。
+手写解析器只认 `key: value`、`key: [a, b]`、`key:` + `- item` 列表——**不引入 js-yaml**（§十八）。
+逐字段语义见 [`data-contract.md §2`](data-contract.md#2-frontmatter-字段)。
 
-| 项 | 状态 |
-|---|---|
-| core（契约 / 解析 / 存储 / 检索 / 隐私 / 维护作业 / 能力层） | ✅ 已实现，252 项测试 |
-| DSH 插件 host（34 路由 + 2 工具） | ✅ 已实现，85 项测试 |
-| DSH 插件 client（4 表面 + 5 分区） | ✅ 已挂载，**部分能力未接入 UI**（§2.3） |
-| 个人域数据骨架 | ✅ `~/.memory-ops/personal/` 6 档案 + index |
-| 工作域 | ✅ `~/.memory-ops/work/sz-web/` 35 篇 |
-| **Web 管理端** | ❌ **未实现**（无代码） |
-| 设计稿（4 个 HTML） | ✅ 存在，但与代码不同源，仅作设计意图 |
+**v10 新增的两个时间字段（R38）**：
 
-**未验证项（诚实声明）**：
+| 字段 | 含义 | 允许未来？ | 缺省 |
+|---|---|---|---|
+| `as_of` | 事实**从何时起成立**（valid time） | ✅ 允许（计划、生效日、合同期） | 写入时必填（人/agent 显式给）；缺则拒写 |
+| `observed_at` | **何时得知**（observation time） | ❌ 不得晚于写入时刻 | 写入时必填；捕获通道自动填 `now` |
+| `temporal` | `explicit` / `inferred` | — | 老条目无前两者时由 `created` 兜底并标 `inferred` |
 
-- 侧栏 400px 宽下的实际观感未验证（只能结构化判定，无法看图）；
-- 弹窗在真实 GUI 里的焦点行为未验证；
-- 锚点 hash 校验对 CJK 文件名、重命名与 git 换行的行为未实测（作业已实现，边界未实测）；
-- 「80 行硬上限」与「单文件 1,200 token 建议」冲突未从根本上解决：14 篇超限，
-  机械压缩只能去空行（无损部分已用尽），剩下的需人工摘要或拆文件。
+### 7.4 身份与作用域派生（摘要）
 
----
-
-## 九、两个曾经的决策：一个已执行，一个已撤销
-
-> 本节原为「两个需要你拍板的决策」（2026-11-06）。此后 ① 已实际执行、
-> ② 经复核后判定不需要建，两者都不再阻塞。保留本节是为了记录判断依据，
-> 不要再把它当作待办清单。
-
-**① 工作域从 skill 目录搬到 `~/.memory-ops/work/sz-web/` —— 已执行（2026-11-10）**
-
-原顾虑是搬迁要改 `SKILL.md` 的路径表，而 frontmatter 属于常驻前缀，
-一改就作废当前会话缓存（实测单次 20–57 万 tokens）。
-
-实际执行时这个问题**没有发生**：搬的是**数据**（`~/.memory-ops/work/<project>/`），
-不是 skill。存储与索引本来就是分离的（见 §四），数据搬家不触碰任何 SKILL.md。
-
-执行结论见 `docs/scope-migration-record.md`：共搬动 23 条，id 全部未变，
-事件流引用 0 失效，两域隔离经四条会话视角验证。
-
-**② 建 `personal-memory` skill —— 已撤销，不再建**
-
-原判断是「个人域数据已就绪，但没有 skill 索引，agent 不会主动去读」。
-
-复核后这个前提不成立：
-
-| 事实 | 依据 |
-|---|---|
-| 插件读写**完全不依赖** skill | `bridge.ts` 取 `ctx.get('skills')` 只为**统计成本**，不参与检索 |
-| 检索走自己的路 | `memory_recall` 扫真实文件系统，与 skill 目录无关 |
-| 指路职责已有承担者 | `memory_recall` 的 tool description 本身常驻，已说明「先检索再读详情」 |
-| 导航已改为实时生成 | `navOf()` 从真实条目聚合；`index.md` 的手写导航职责已删（§20.4.11） |
-
-也就是说，skill 只是记忆系统的**可选外挂**，不是它的必要组件——
-这台 Windows 机器上一个 `*-memory` skill 都没有，`memory_recall` / `memory_write`
-照常工作。
-
-**不建的三条理由：**
-
-1. **重复付费**：tool description 已经常驻并承担指路职责，再叠一个 skill
-   等于对同一件事付两遍常驻前缀。
-2. **必然过时**：手写路径表会失效——`sz-web/index.md` 曾列 `gslx/`，
-   实际早已是 `V2.1.25-dev/`。手写导航在本仓已因此被删过两次（§20.4.11）。
-3. **与两域隔离相抵**：两个 skill 意味着「装哪个、何时装、模板怎么同步」
-   三份额外复杂度，而 `memory_recall` 用 `project` 参数一层就能按域过滤。
-
-> **若将来确实需要**（例如希望 agent 在用户没提「记忆」二字时也主动来查），
-> 正确做法是让插件从 `navOf()` 的实时结果**自动生成** `SKILL.md`，
-> 而不是手写——那样它才会跟着记忆系统走，不会过时。
-> 届时再评估常驻前缀成本。
+- `id`：`frontmatter.id` 优先，否则路径去 `.md` 后 `/`→`.`。
+- 域：`personal` → 「个人域」；`work/<project>/**` → 「工作域 · <project>」。
+- 分支：**路径优先，frontmatter 兜底**；复合值（含 `/`、`,`）视为项目级共享，不猜。
+- `unscoped`（还没落分支目录）与 `branch === null`（有意共享）**不等价**，界面必须分开显示。
+  → [`data-contract.md §3`](data-contract.md#3-作用域派生路径优先)
 
 ---
 
-## 十、下一步最值得优化的点
+## 八、能力与范围
 
-**补上「驳回」入口。**
+### 8.1 能力清单（34 条路由，读 8 / 写 26）
 
-这不是功能补齐，是修正一个逻辑断裂：状态机里有 `rejected` 态、
-有 30 天静默规则、有 `undoReject` 路由、有 5 项测试覆盖，
-但**用户在界面上找不到那个按钮**。
+| 组 | 路由 | 组 | 路由 |
+|---|---|---|---|
+| 读 | `snapshot` `overview` `inbox` `search` `detail` `misses` `health` `index` | 记忆写 | `writeBody` `setStatus` `confirm` `reject` `undoReject` `archive` `keep` `batchArchive` |
+| 记录流写 | `capture` `captureBatch` `updateInbox` `deleteInbox` `batchInboxState` `promoteInbox` | 未命中 | `missDraft` `missConfirm` `missBatchDraft` `missDelete` |
+| 维护 | `verifyAnchor` `compact` `review` `promote` `repairMeta` | 其他/诊断 | `export` `sessionMemory` `healthCheck`(GET) |
 
-后果和「单向漏斗」同构：系统设计了一套纠错机制，用户用不上，
-于是推断要么被确认（错的也留下），要么被无视（永远停在待确认）。
+> **口径**：路由数以 `bridge.ts:58` 的 `ROUTES` 键数为准（34）。`actions.ts` 头注释写的「30 条」
+> 是旧数，已登记 [`open-questions.md` Q2](open-questions.md)。逐条参数见 [`api.md`](api.md)。
 
----
+### 8.3 v10 新增能力（+10 条路由，34 → 44）
 
-## 十一、v3 打磨：信任与失效的仪表（2026-11-05 设计）
+| 路由 | 回答的问题 | 对应变化 | 规则 | 批次 |
+|---|---|---|---|---|
+| `bill` | 这 457 tokens 由哪三行组成，关掉哪行省多少 | S2 账本 | R29 | v10.0 |
+| `evidence` | 这条为什么被相信（事件时间线 + 计数来源） | S3 证据链 | R30 | v10.0 |
+| `whyNotVisible` | 我明明记得，为什么看不到 | S4 解释器 | R31 | v10.0 |
+| `rhythm` | 这周该做哪三件，各能省多少 | S5 节律 | R32 | v10.0 |
+| `missExpire` | 验证期超期了怎么处置 | S6 输入侧闭合 | R34 | v10.0 |
+| `missDismiss` | 用户判断「不需要」的软删（不删计数） | S6 输入侧闭合 | R34 | v10.0 |
+| `recallLog` | 最近召回记录：命中了什么、注入多少、是否采纳 | **S7 召回审计** | R36 | v10.1 |
+| `recallDetail` | 某次召回的逐条命中：理由 / 分数 / 注入量 / 采纳 | S7 | R37 | v10.1 |
+| `recallAdopt` | 人手动标「采纳 / 没用到」 | S7 | R37 | v10.1 |
+| `whyNotRecalled` | 这条为什么没被捡回来（四类原因） | S7 + 双时间轴 | R39 | v10.1 |
 
-> 动因：骨架（Markdown 真相源、成本可见、两域隔离、到期退役）是对的，
-> 但一条记忆「凭什么可信、什么时候会失效、失效后谁处理」这条闭环缺失。
+> 旧 34 条**一条不删**（v10.0 / v10.1 期间兼容旧界面）。新增路由只读或只做显式动作，不做隐式写。
+> `search` 增加两个参数（`at` 时点、`includeTemporalFiltered`），不新增路由。
 
-### 11.1 一句话
+agent 侧只暴露 2 个工具：`memory_recall` / `memory_write`（见 [`api.md §3`](api.md#3-agent-工具)）。
 
-**用户要判断的不是「记了多少」，而是「哪条能信、哪条过期了、哪个问题还没被记住」。**
-
-### 11.2 吸收了 7 项机制
-
-| 机制 | 落法 | 实现状态 |
-|---|---|---|
-| 证据必填 | frontmatter `evidence[]` + 详情页证据链 | ✅ 已实现 |
-| 置信度状态机 | `status` / `confidence`；队列徽标 + 详情 stepper | ✅ 已实现 |
-| 驳回静默 | 驳回后 30 天不再注入，可撤销 | ✅ 待处理队列与详情都有入口 |
-| 锚点失效 | `anchor{path,symbol,hash}` → stale 降权 | ⚠️ 字段与展示有，**校验作业无** |
-| 四道闸门 | 写入来源记 `origin` | ✅ 已实现（G2/G3/G4 强制 evidence） |
-| 隐私闸门 | 密钥 / 私钥 / 身份证 / 内网 IP 正则 | ✅ 已实现（捕获与改正文两处） |
-| 预算与三率 | 三段预算硬顶 + 命中/确认/过期率 | ✅ 口径已实现；检索走 `search` 记账后不再恒为 null |
-
-> **命中率为什么是 null**：它依赖 `recall` 事件，而唯一的检索入口
-> `search` 路由未被 UI 调用（记忆分区用客户端过滤）。所以 30 天内没有 recall 事件，
-> 分母为 0 → 返回 `null`。这是**诚实的结果**，不是 bug。
-
-### 11.3 明确不吸收的四件事
+### 8.2 明确不做
 
 | 拒绝 | 理由 |
 |---|---|
-| 向量检索 / embedding 常驻进程 | 检索已是子串 + 索引表，够用；向量库会把常驻成本拉回老路 |
-| `storageDomain` per-record 存储 | Markdown 真相源是产品根基：可读、可 git、可手改 |
-| 自动提取并直接写库 | 只生成草稿，人确认才落。**G2 每日 50 条 / 单会话 15 条熔断未实现**（只有「只进 INBOX」的语义约束，没有计数拦截） |
-| 新增第五个表面 | 4 表面 + 5 分区是已实现的稳定结构，不扩张导航 |
+| 向量检索 / embedding 常驻进程 | 子串 + 词边界够用，向量库把常驻成本拉回老路 |
+| per-record 存储（单条一文件） | 人可审变成「要装工具才能审」 |
+| 自动提取并直接写库 | 只生成草稿，人确认才落；挡掉无法审计的臆想 |
+| 引入 js-yaml / 数据库 | Markdown 必须裸眼可审、git 可管 |
+| 常驻定时器 | 破「零常驻成本」，维护改按需触发 |
+| 客户端缓存层 / 整树 memo | 收益小于 stale 风险（`perf-report.md` §3.2） |
+| 多用户与权限体系 | 单用户本地库；桥只有回环校验，无角色概念 |
 
-### 11.4 数据契约 v2（向后兼容）
+---
 
-frontmatter 新增可选字段：`confidence` / `status` / `refuted_reason` / `evidence[]` /
-`anchor{}` / `superseded_by` / `origin`。
+## 九、规则矩阵（R1–R35）
 
-统计口径从事件流派生，新增 `.state/events.jsonl`（append-only）：
+> **读法**：R1–R28 的「代码落点」是**现有实现**（v9 可执行）；R29–R39 的落点标 `v10 ·` 的是**设计目标**，
+> 尚未实现。R34 / R35 已按确认单 SR1 / SR7 **批准**（2026-11），不再是待确认项。
+> 实现后把 `v10 ·` 换成真实文件路径。任何「目标是已实现」的写法都是缺陷。
 
-```json
-{"at":"2026-11-04T15:32:07+08:00","session":"web","kind":"recall","ids":["work.sz-web.issues.fake-empty"],"query":"面板空白"}
-{"at":"2026-11-04T15:32:41+08:00","session":"web","kind":"cite","ids":["work.sz-web.issues.fake-empty"]}
-{"at":"2026-11-02T09:24:00+08:00","session":"web","kind":"miss","query":"grep read"}
-```
-
-三率定义（写进 `store.summarize`，两端共用）：
-
-| 指标 | 口径 | 目标 | 当前 |
+| 编号 | 规则 | 阈值 / 常量 | 代码落点 |
 |---|---|---|---|
-| 命中率 | 30 天内 `cite` 条目数 ÷ `recall` 条目数 | > 60% | **0%**（recall 有、cite 从未产出；v3.5 已修，见 §17.10③） |
-| 确认率 | 30 天内 `confirmed` ÷ (`confirmed` + `rejected`) | > 70% | null（无确认/驳回记录） |
-| 过期率 | 自然月内 (`stale` + `archived`) ÷ 总条目 | 逐月下降 | 0% |
+| **R1** | 第一指标是常驻前缀 tokens/请求 = skill descriptions + 框架 171 + 置顶注入 | 框架 171 | `core/actions/constants.ts`、`read.ts` overview |
+| **R2** | 三个 token 数字分列，各自带 billing 与超预算建议，不得互相冒充 | L0 1024 / L1 2048 | `read.ts` budget |
+| **R3** | 置顶段 ≤256；超预算跳过整条并写明跳过数，不截断半句；全放不下时至少留一条（**标题截到 40 字**，与通用截断 `TRUNCATE_CHARS=46` 不是同一常量） | 256 / 40 | `pinned.ts:121-160` |
+| **R4** | 置顶默认只注入个人域；工作域默认不注入 | `includeWork=false` | `pinned.ts:96` |
+| **R5** | 置顶排除 `rejected`，保留 `stale` | — | `pinned.ts:96-112` |
+| **R6** | 单文件 80 行硬上限；1200 tokens 只提示不自动拆 | 80 / 1200 | `schema.ts:153-156` |
+| **R7** | 七态置信基线 0.3/0.5/0.7/0.9/0/0.4/0 | `STATE_CONFIDENCE` | `schema.ts:77` |
+| **R8** | 自动迁移逐级不跳级；仅 hypothesis/observed 可自动推进；confirmed 不许被自动回改 | `STATE_TRANSITIONS` | `schema.ts:97`、`:283` |
+| **R9** | 人可对任何未归档未驳回条目直接确认；不能把 confirmed 降回 hypothesis | `HUMAN_STATE_TRANSITIONS` | `schema.ts:131` |
+| **R10** | 自动 `reinforced` 需跨会话引用 ≥3 次且无反驳 | 3 | `schema.ts:277` |
+| **R11** | 驳回 30 天静默；撤销驳回走 `undoReject`，落到 `reinforced`（0.7，不是原态） | 30 天 | `schema.ts:259`、`needsDecision`、`actions/memory.ts` undoReject |
+| **R12** | G1–G4 四闸门，仅 G1 可无 evidence | `ORIGIN_NEEDS_EVIDENCE` | `schema.ts:145` |
+| **R13** | 90 天 → stale；134 天 → retire，出口：归档 / 再留 90 天 | 90 / 134 | `schema.ts:254`、`expiryOf` |
+| **R14** | stale 不排除只降权 0.4，仍可检索 | 0.4 | `schema.ts:268` |
+| **R15** | 「待你处理」= hypothesis + observed + 静默期 rejected + stale | — | `needsDecision` |
+| **R16** | 索引层定位 + 详情层正文；每次检索记账（cite / miss）；搜到≠用到 | — | `search.ts`、`stats.ts:113` |
+| **R17** | 作用域二维单向：子读父、父不读子；分支前缀继承、反向不成立；`_shared`/`*` 全分支；识别失败默认 show | `-` / show | `scope.ts` |
+| **R18** | `_shared` 只收 mechanism/convention；architecture/mapping/contract 拒写；unscoped 留项目根标黄 | — | `schema.ts:191`、`errors.ts:105` |
+| **R19** | 项目解析 exact→prefix、长别名优先、remote 优先；失败必须给 reason 与 knownProjects | — | `project.ts` |
+| **R20** | INBOX 五列固定、5 类型；决策/想法无 todo；非法状态要回该类型支持哪些状态 | `KIND_STATES` | `schema.ts:48`、`inbox.ts` |
+| **R21** | 未命中五态；草稿必须人确认；验证期 7 天；期内命中 ≥3 转 verified | 7 / 3 | `schema.ts:286`、`store.ts:383` |
+| **R22** | 未命中排序三档（frequency/recent/breadth）实现只有一处，UI 不自排 | 默认 frequency | `misses.ts` |
+| **R23** | Markdown 唯一真相；原子写 + 文件锁 + append-only；删行从大往小 | — | `store.ts` 头 |
+| **R24** | 隐私闸门 9 类模式，拒写 + 审计（首尾各 6 字）+ 脱敏文本可重存 | 9 类 | `privacy.ts` |
+| **R25** | 能力与口径只有一份实现（core）；三率口径写死一处；分母 0 返回 null | — | `actions.ts` 头、`stats.ts` |
+| **R26** | 维护按需触发、无常驻定时器；默认 `apply:false` 只出计划，`apply:true` 才落盘；拆节永远只建议 | `apply` 缺省 false | `maintenance.ts` 头、`actions.ts` 维护签名 |
+| **R27** | 失败 7 类 kind；UI 按 kind 展示；blocked 必须带 masked | 7 类 | `errors.ts` |
+| **R28** | 读不到 ≠ 没有：resident.state 三态；`—` 只表示算不出来 | — | `read.ts` overview、`view-model.ts` |
+| **R29** | 账本可拆到行，每行给「tokens / 被引用次数 / 关掉省多少」；置顶注入是**唯一**可由本产品直接关闭的行；框架行不可关 | 三行 | v10 `bill`（§12.5） |
+| **R30** | 每条记忆必须能回答「为什么相信它」：来源 / 证据 / 引用计数 / 复核时间四要素在界面上可读；缺一显示「未取证」 | — | v10 `evidence` |
+| **R31** | 看不到必须给三种原因之一（分支不匹配 / 父子未声明 / 未归类）+ 改正动作，**禁止只显示空** | 三种 | v10 `whyNotVisible` |
+| **R32** | 节律页至多 3 件，每件带影响预估与一键动作；没有就写「这周不用管」，不许凑数 | 3 | v10 `rhythm` |
+| **R33** | 入口只投递不管理：投递口只调同一动作并回执深链，不得各自实现写路径与回执 | — | v10 `register.ts` |
+| **R34** | 验证期必须有出口：超 7 天未达 3 次命中 → 退回 `should-fill` 且保留计数；`dismiss` 不删计数（**已批准 SR1**） | 7 天 | v10 `missExpire` |
+| **R35** | **G1 只属于人**：用户直述通道（捕获 / 手改 Markdown）才可写 `origin=G1`；agent 工具 `memory_write` 传 `G1` 一律拒收（缺省按 G2，必须带 evidence）（**已批准 SR7**） | — | v10 `tools.ts` 校验 |
+| **R36** | 每次召回必须留痕（append-only）：query / terms / 作用域 / 时点 t / 命中明细（id · reason · score · 注入 tokens）/ 注入合计；被时间轴排除的 id 一并记录。**不只记 cite** | — | v10 `recallLog` |
+| **R37** | 每条命中必须带 **reason**（index / body / pinned / explicit）与 **score**；**采纳三态** `cited`（客观 cite）/ `human`（人工判断，带 `used: true\|false`）/ `unobserved`（未观测到，≠ 没用到） | 三态 | v10 `recallDetail` / `recallAdopt` |
+| **R38** | 每条记忆**必带双时间轴**：`as_of`（事实成立，可未来）+ `observed_at`（得知，≤ 写入时刻）；检索默认只返回 `as_of ≤ t` 且 `observed_at ≤ t`；老条目缺字段按 `created` 兜底并标 `temporal: inferred`，由 `repairMeta` 逐步补齐 | — | v10 `temporal` |
+| **R39** | **未召回必可解释**：四类原因之一——`not-matched` / `temporal-filtered` / `scope-filtered` / `state-excluded`，每类给改正动作；禁止只显示「没有结果」 | 四类 | v10 `whyNotRecalled` |
 
-状态迁移（唯一合法路径）：
+---
 
-```
-hypothesis ──跨会话重复≥2──> observed ──重复≥3且无反驳──> reinforced ──人确认──> confirmed ──> archived
-   任意态 ──人驳回──> rejected（30 天静默，可撤销）
-   任意态 ──锚点失效 / 90 天未命中──> stale（降权 0.4，仍可检索）──复核通过──> confirmed
-```
+## 十、状态
 
-> ✅ **v3.4 已实现自动爬升**：`planPromotions` 按「≥3 个**不同会话**引用」出计划，
-> 默认 dry-run，人点一下才落库；最多爬到 `reinforced`，`confirmed` 与 `rejected` 永不自动改。
-
-### 11.5 界面变化（v3 vs v2）——**设计意图，非现状**
-
-**Web 端（4 视图）**：❌ 全部未实现。
-
-**DSH 插件端（4 表面 + 5 分区）**：
-
-| 位置 | v3 设计 | 实际 |
+| 状态机 | 全集 | 详见 |
 |---|---|---|
-| 本项目 | KPI 加命中率；卡片带置信度与锚点状态；降级条 | ✅ 已实现 |
-| 记录流 | 吞吐 3 格 + 状态/类型筛选 + 行内改状态、提升、删除 | ✅ 已实现 |
-| 记忆 | 状态 chips；列表标「待复核」；详情含锚点与证据链 | ✅ 已实现 |
-| 未命中 | 五态带 + 草稿确认 + 批量生成 | ✅ 已实现 |
-| 总览 | 三率 + 预算账本 + 待处理 + 域统计 + 导出 | ✅ 已实现 |
-| 总览 · 常驻前缀构成 | 点开看构成（两栏） | ✅ 已接入（并修正了 KPI 口径） |
-| 会话记忆 tab | 注入/引用/未命中 + 为什么注入 | ✅ 已实现 |
-| 快速捕获 | 隐私闸门拦截 + 撤销 | ✅ 已实现 |
-| `/remember` | 弹窗输入 + 撤销 | ✅ 已实现（§十三） |
+| 可信度 | hypothesis / observed / reinforced / confirmed / rejected / stale / archived | [`state-machines.md §1`](state-machines.md#1-可信度状态机) |
+| INBOX（按类型） | open / todo / done / dropped（决策·想法无 todo） | [`state-machines.md §2`](state-machines.md#2-inbox-状态机按类型分) |
+| 未命中 | observing / should-fill / drafting / verifying / verified | [`state-machines.md §3`](state-machines.md#3-未命中流水线r16r21r22) |
+| 到期分级 | fresh / stale / retire / unknown | [`state-machines.md §4`](state-machines.md#4-到期分级r13) |
+| 锚点校验 | fresh / stale / missing / unverifiable | [`state-machines.md §5`](state-machines.md#5-锚点校验结论) |
+| 失败分类 | not-found / invalid-state / blocked / conflict / invalid-input / io / unknown | [`state-machines.md §6`](state-machines.md#6-失败分类r27) |
+| 召回采纳 | cited / human / unobserved（三态，**不设 0/1 布尔**） | [`state-machines.md §8`](state-machines.md#8-召回采纳三态) |
+| 时间轴过滤 | visible / temporal-filtered（asOf 未生效 | observedAt 当时未知） | [`state-machines.md §9`](state-machines.md#9-时点可见性) |
 
-### 11.6 状态矩阵（v3 新增）
+---
 
-| 区域 | 状态 | 处理方式 | 实现 |
+## 十一、状态机与维护
+
+### 11.1 唯一合法路径
+
+```mermaid
+flowchart TB
+  H["hypothesis"] -->|"跨会话重复≥2"| O["observed"]
+  O -->|"跨会话重复≥3 且无反驳（R10）"| R["reinforced"]
+  R -->|"人确认（R9）"| C["confirmed"]
+  H -->|"人可直接确认（R9）"| C
+  O -->|"人可直接确认（R9）"| C
+  C -->|"人驳回（R11）"| RJ["rejected · 30 天静默"]
+  RJ -->|"撤销 undoReject（R11）"| R
+  C -->|"锚点失效 / 90 天未引用（R13）"| S["stale · 降权 0.4（R14）"]
+  S -->|"复核通过"| C
+  S -->|"134 天（R13）"| AR["archived"]
+  C -->|"归档"| AR
+  AR -->|"恢复"| C
+```
+
+完整泳道图见 [`flows/memory-lifecycle.mmd`](flows/memory-lifecycle.mmd)。
+
+### 11.2 隐私闸门与锚点
+
+- **隐私闸门（R24）**：捕获与写入前一律检测；命中即**拒写并留审计**，给出脱敏后的建议文本。
+  检测口径保守优先：宁可误报不漏报（云厂商密钥前缀、PEM 私钥、大陆身份证、内网 IP、`password=`/`token=`/`secret=` 赋值）。
+  审计只留首尾各 6 字——留痕但不留原文。
+- **锚点**：条目可带 `anchor: {path, symbol, hash}`。校验只回答两件独立的事：
+  「这个文件自我写下之后变过没有」（整文件 sha256 前 12 位）与「符号还在不在」。
+  为什么取整文件指纹而不是片段哈希：片段哈希对缩进/换行/注释敏感，一次格式化会把全库记忆打成 stale，
+  那种告警很快会被无视。校验默认只出报告；`apply: true` 时把 `stale` / `missing` 降级为 `stale`，
+  `unverifiable` 保持原状（读不到不是证据）。
+
+### 11.3 维护作业（R26）
+
+三件「本该定时跑、但改成按需触发」的事。**不做常驻定时器**的理由与拒绝 embedding 常驻进程同源：
+定时器要一直活着、要能后台写盘、要在插件卸载时干净退出，换来的只是「不用手动点一下」。
+
+| 作业 | 回答的问题 | 默认（`apply: false`） | 显式执行（`apply: true`） |
 |---|---|---|---|
-| 记忆条目 | `stale` 待复核 | 总览队列 + 详情琥珀条；检索降权 0.4 | ✅ 展示与降权均已实现 |
-| 推断条目 | `rejected` 静默中 | 库健康显示；可撤销 | ✅ 显示与撤销都有入口 |
-| 未命中 | 草稿待确认 / 验证期内 | 草稿必须人点确认；7 天倒计时 | ✅ 已实现 |
-| 工作域 | 读取失败 | 降级为「退回全部记忆」 | ✅ 已实现 |
-| 捕获 | 隐私命中 | 拒写 + 红条解释 + 脱敏后重存 | ✅ 已实现 |
+| `verifyAnchor` | 我引用的代码符号还在吗 | 每条：fresh / stale / missing / unverifiable + 依据 | 仅 `stale` / `missing` 的条目迁到 `stale`；`unverifiable` **不降级**（缺数据不是证据）；不可迁移的进 `failed` |
+| `compact` | 超 80 行的文件怎么减重 | 机械减重结果（只做不改语义的三件事）+ 拆节建议 | 把减重结果写回正文；**拆节仍只建议** |
+| `review` | 这周记忆库发生了什么 | 周复盘，**以行动项结尾**（否则会变成没人看的周报） | 无（纯读） |
+| `promote` | 该把哪条升上去 | 爬升候选清单 | 按自动表推进 `hypothesis/observed → observed/reinforced` |
+| `repairMeta` | 老条目缺字段怎么办 | 待补 frontmatter 清单 | 写回缺失字段（不猜语义，只补结构性字段） |
 
-### 11.7 实施路线与验收
+「只出计划」= **默认行为**（`apply` 缺省 `false`），不是「永远不能执行」：
+每条维护作业都要求调用方显式传 `apply: true` 才会写盘，而界面把它绑在一个二次确认的按钮上。
+拆节（`splitSuggestionsOf`）**没有** apply 通道——拆分是不可逆的结构变更，永远只建议。
 
-| 里程碑 | 内容 | 状态 |
-|---|---|---|
-| M1 契约 | frontmatter v2 + `events.jsonl` + 三率单测 | ✅ 已实现 |
-| M2 证据与状态 | `memory_write` 强制 evidence；驳回静默；UI 徽标与 stepper | ⚠️ 驳回 UI 缺 |
-| M3 锚点 | contentHash 校验 + 作业 + 待复核队列 | ✅ 校验作业已实现（**按需触发，无常驻定时器**，见 §十七） |
-| M4 未命中流水线 | 聚类 → 草稿 → 确认 → 7 天验证窗口 | ⚠️ 无聚类（同一 query 合并计数） |
-| M5 巩固与账本 | 减重 / 每周复盘 + 预算账本 | ✅ 均已实现（按需触发，见 §十七） |
+### 11.4 自动爬升（R8 / R10）
+
+口径：跨会话重复 ≥2 → `observed`；≥3 且无反驳 → `reinforced`。
+三个刻意限制：
+
+1. 只从 `hypothesis` / `observed` 起跳（`AUTO_PROMOTABLE_STATES`），`confirmed` 是人的板；
+2. **必须来自不同会话**——同一会话里问三次不等于被反复验证；
+3. 永远不许跳级。
+
+**阈值落定（Q5）**：observed 的判据 = **同一条被 ≥2 个不同会话引用**；reinforced = ≥3 且无反驳。
+代码目前只有 reinforced 的常量（`REINFORCE_MIN_SESSIONS = 3`），**observed 常量尚未实现**——
+实现时补 `OBSERVE_MIN_SESSIONS = 2` 与单测（待办 T6）；在此之前 observed 只能由人显式推进或维护计划推进。
+
+### 11.5 未命中流水线（系统的输入侧，R16 / R21 / R22）
+
+「命中率是结果，未命中才是输入」。五态：`observing → should-fill → drafting → verifying → verified`。
+
+- 草稿**必须人点确认才落库**——自动写库会产生无法审计的臆想。
+- 验证期 7 天，期内同一 query 命中 ≥3 次 → `verified`（不再提示）。
+- 排序三档（`frequency` 默认 / `recent` / `breadth`）实现只有一处（core），UI 不得自行排序：
+  早先固定按频率、注释写着「排序口径只该有一处」——那条原则对，但结论错了：
+  **口径应该可切换，实现应该只有一处**。
+- 每项记 `count`（问过几次）与 `sessions`（几个会话在问）两个数：前者可能只是一次困惑，
+  后者才说明是共性问题。
+
+泳道图见 [`flows/miss-pipeline.mmd`](flows/miss-pipeline.mmd)。
+
+### 11.6 stale 的降权（R14）
+
+`stale` 在检索里乘 0.4 权重，仍可检索。为什么是降权不是排除：
+待复核不等于错，排除会让用户搜不到自己确认过的东西——那比搜到一条过期条目更糟。
+
+### 11.7 维护里程碑编号
+
+代码注释里出现的两个编号：**M3 = 锚点校验**、**M5 = 每周复盘**。
+M1/M2/M4 未在代码或本文出现，不臆造；新增里程碑先在此登记再引用。
+
+### 11.8 双时间轴与召回审计（v10 · R36–R39）
+
+**要解决的问题**：一条记忆没被用到，人们通常只想到「不相关」。实际有三种，而第三种最难自查——
+**它在那一刻本就不该可见**：事实还没生效（`asOf` 在未来），或者你那时还不知道它（`observedAt` 晚于提问时刻）。
+
+```mermaid
+flowchart TB
+  subgraph ENTRY["一条记忆（R38）"]
+    E1["asOf：事实何时成立（可未来）"]
+    E2["observedAt：何时得知（≤ now）"]
+    E3{"两字段齐?"}
+    E4["写入即拒：kind=invalid-input（新条目）"]
+    E5["老条目：以 created 兜底，标 temporal=inferred"]
+  end
+
+  subgraph QUERY["在时点 t 检索"]
+    Q1["t = now（默认）或显式历史时点"]
+    Q2{"asOf ≤ t ?"}
+    Q3{"observedAt ≤ t ?"}
+    Q4["可见并参与打分"]
+    Q5["temporal-filtered（asOf 未生效）"]
+    Q6["temporal-filtered（当时还未知）"]
+  end
+
+  subgraph EXPLAIN["未召回的四类解释（R39）"]
+    X1["not-matched：词项未命中"]
+    X2["temporal-filtered：时间轴排除"]
+    X3["scope-filtered：分支 / 父子 / 未归类"]
+    X4["state-excluded：rejected / archived"]
+    X5["每条给改正动作：换词 / 改 asOf / 换作用域 / 改状态"]
+  end
+
+  E1 --> E3
+  E2 --> E3
+  E3 -->|"缺"| E4
+  E3 -->|"老数据"| E5
+  E3 -->|"齐"| Q2
+  Q1 --> Q2
+  Q2 -->|"否"| Q5
+  Q2 -->|"是"| Q3
+  Q3 -->|"否"| Q6
+  Q3 -->|"是"| Q4
+  Q5 --> X2
+  Q6 --> X2
+  X1 --> X5
+  X2 --> X5
+  X3 --> X5
+  X4 --> X5
+```
+
+**三条硬约束**：
+
+1. **不新增存储**：召回记录写进 `events.jsonl`（`recall` 事件扩展字段 + `adopt` 事件），
+   append-only 天然满足可审计；不建第二张表、不建第二个库（§十八）。
+2. **采纳不猜**：三态 `cited` / `human` / `unobserved`。没有观测到不等于没用到——
+   把「未观测」写成「没采纳」是造假数据（R28 同源：`—` 不是 0）。**窗口已定 24h**：
+   会话内出现 `cite` 即 `cited`；会话结束 24h 内无 `cite` → `unobserved`（QT12）；窗口长度写进事件，日后可重算。
+3. **`asOf` 允许未来**：计划、生效日、合同期天然有「还没生效」的阶段；
+   用「禁止未来」来简化过滤，会把真实场景排除掉。
+
+**召回记录字段**（`recall` 事件扩展，见 [`data-contract.md §5`](data-contract.md#5-事件流stateeventsjsonl)）：
+
+| 字段 | 说明 |
+|---|---|
+| `t` | 本次检索的**时点**（默认 now；显式历史回放时不同） |
+| `terms[]` | 归一化词项 |
+| `hits[]` | 每条 `{ id, path, reason, score, tokens }`；`tokens` = 注入量 |
+| `filtered[]` | 被时间轴排除的 `{ id, axis: 'asOf' \| 'observedAt' }` |
+| `injected` | 本次注入合计 tokens |
+| `adopt` | 由后续 `adopt` 事件回填：`cited` / `human` / `unobserved` |
+
+**为什么这构不成第二个知识库**：召回记录只增不改、只被读来回答「用过什么/为什么没用」，
+不参与检索打分，也不产生新的检索能力。它是**审计日志**，不是知识。
 
 ---
 
-## 十二、v3.1 口径更正：常驻前缀不是 286，是 361（2026-11-05）
+## 十二、成本口径
 
-### 12.1 错在哪
+```mermaid
+flowchart TB
+  subgraph PER["每请求付费 · per-request"]
+    P1["skill descriptions"]
+    P2["目录框架 171"]
+    P3["置顶注入 ≤256（R3）"]
+  end
+  subgraph ONCE["按需付费 · on-demand"]
+    O1["L1 索引层文件（本机实测 286）"]
+  end
+  subgraph NEV["不直接付费"]
+    N1["L2 详情层正文"]
+    N2["全库 tokens"]
+  end
+  P1 --> K["residentTokens（预算 1024）"]
+  P2 --> K
+  P3 --> K
+  K -.->|"对比但不合并"| I["indexTokens"]
+  O1 --> I
+  I -.->|"对比但不合并"| T["totalTokens"]
+  N1 --> T
+  N2 --> T
+```
 
-| 写法 | 出处 | 错因 |
-|---|---|---|
-| 「常驻前缀 286 tokens / 请求」 | 旧版 §三 | 把 `layer: l0` 索引文件的 token 之和当成了每请求开销 |
-| 「L0 常驻层（每请求 286 tokens，只放两个 skill description）」 | 旧版 §四 | 一句话混了两个事实 |
+**四个数的关系**（R1/R2）：
 
-实测拆解：
-
-| 项 | tokens | 付费方式 |
-|---|---|---|
-| `personal-memory` skill description | 90 | 每请求付费 |
-| `sz-web-memory` skill description | 100 | 每请求付费 |
-| `<available_skills>` 目录框架 | 171 | 每请求付费（固定） |
-| `personal/index.md`（layer: l0） | 135 | 仅被 read 时 |
-| `work/sz-web/index.md`（layer: l0） | 151 | 仅被 read 时 |
-| **每请求合计** | **361** | |
-| **索引文件合计** | **286** | |
-
-**286 恰好等于两个索引文件之和**——这就是那个数字的来源，它量的是「索引层体积」。
-
-### 12.2 为什么值得单独记
-
-因为**它会让人优化错东西**。按 286 去压缩，会去删索引表里的行；但索引文件不在每请求
-前缀里，删了只影响检索定位精度，一分钱不省。
-
-### 12.3 术语定稿
-
-| 术语 | 定义 | 当前值 |
-|---|---|---|
-| **常驻前缀** | skill description 之和 + 目录框架 | **361** |
-| **索引层体积** | 所有 `layer: l0` 文件之和 | **286** |
-| **本项目索引** | 仅该项目 `layer: l0` 文件之和 | 项目相关 |
-
-### 12.4 落地
-
-- core 导出 `SKILL_CATALOG_FRAME_TOKENS = 171`，让框架开销可复算
-- host 从 `ctx.skills.list()` 取真实 description（含宿主 500 字符截断规则）
-- ⚠️ 插件端「常驻前缀构成面板」**数据已返回但组件未注册**（§2.3）
-
----
-
-## 十三、v3.2 `/remember` 改为弹窗输入（2026-11-05）
-
-### 13.1 动因
-
-用户实测反馈：**输入 `/remember 内容` 回车后，界面上没有任何变化**。
-输入框被清空、屏幕无提示、也不知道到底存没存。
-
-这不是交互风格问题，是**可用性缺陷**：命令类交互必须给出可见的接手动作。
-一个「做完了但看起来什么都没发生」的命令，比一个报错的命令更糟。
-
-### 13.2 改法（照 `dsh-context` 的 `/context`）
-
-| 步骤 | 做法 |
-|---|---|
-| 1. 交出发送权 | `onPick` / `matchEnter` 返回 `'handled'`，输入框清空 |
-| 2. 置开状态 | per-session store 置为 `open` |
-| 3. 渲染接手 | `conversation.input.overlay` 槽位里的对话框订阅该 store |
-
-三种进入方式都落到同一个弹窗：
-
-| 输入 | 行为 |
-|---|---|
-| 菜单里选 `/remember` | 打开弹窗，空内容 |
-| 裸回车 `/remember` | 打开弹窗，空内容 |
-| 回车 `/remember 内容` | 打开弹窗，**预填**内容，仍让用户确认 |
-
-### 13.3 反馈闭环
-
-存成功后弹窗关闭 + 浮层留提示（5 秒消失）：`已存入 personal/INBOX.md  [撤销] [×]`
-
-- 撤销按**内容匹配最近一条**，不记行号——行号会因并发捕获漂移
-- 隐私拦截时**不关闭弹窗**，框内解释原因并给「填入脱敏文本」按钮
-
-### 13.4 上线后故障：回车被当普通消息发出去（同日修复）
-
-两处接线 bug，都不在业务逻辑里：
-
-| # | Bug | 后果 | 修法 |
+| 数 | 公式 | 本机基准 | 备注 |
 |---|---|---|---|
-| 1 | `'handled'` 包成了 `{kind:'handled'}` | 宿主不认识，落回默认发送路径 | 返回字符串字面量本身 |
-| 2 | `ctx.get('inputTriggers')` 在 apply 时取值 | 服务延迟提供，此时 `undefined`，注册被静默跳过 | 改 `ctx.inject(['inputTriggers'], ...)` |
+| `residentTokens` | 框架 171 + catalog + **当前置顶注入（≤256）** | 457（示例：171+190+96）；**361 是不含置顶的底价** | 无置顶时 = 361；`perf-report.md` 夹具 652 含置顶 |
+| 预算 | `RESIDENT_TOKEN_BUDGET` | 1024 | 常驻前缀总预算 |
+| 置顶段预算 | `PINNED_MAX_TOKENS` | 256 | 仅置顶段 |
+| `indexTokens` | 所有 `layer: l0` 文件之和 | 286 | 索引层，按需 |
+| `totalTokens` | 所有条目之和 | 随库变 | 全库 |
 
-`PickOutcome` 是 `{claim} | {insert} | {text} | 'handled' | undefined`——
-`'handled'` 是**字符串字面量**，不是可扩展对象。
+> 361 与 286 都是**本机实测快照**，不是常量。换机器装不同 skill 即变。
+> 文档写公式，数字只作基准示例（[`open-questions.md` Q4](open-questions.md)）。
 
-### 13.5 为什么 12 项纯函数测试没拦住
+### 12.5 账单（Bill）：从「三个数字」到「可关的行」（v10 · R29）
 
-因为它们测的是「解析对不对、store 通知几次」，而故障出在**注册是否接上宿主**。
+v9 只告诉你「常驻前缀 361」。v10 把它拆成三行，每行回答四个问题：
 
-补了 `test/wiring.test.mjs`（9 项）：用假 ctx 把 `registerRemember` 真跑一遍。
-并做了反向验证——分别把两个 bug 改回去，测试分别红 3 项 / 8 项。
+| 行 | tokens（本机） | 被引用次数（30 天） | 关掉省多少 | 能不能关 |
+|---|---|---|---|---|
+| 框架 `<available_skills>` | 171 | — | 0（关掉就没了目录） | ❌ 不可关 |
+| skill descriptions | 190 | — | 删 skill / 缩短 description 才降 | ⚠️ 可减 |
+| 置顶注入 | **当前 96（预算 256）** | 每条各自计数（R16） | 关掉某条置顶 = 该条 token 立即消失 | ✅ **唯一可关** |
 
-> **教训**：插件类代码的默认失败模式是**静默不生效**，不是抛异常。
-> 所以「注册接线」必须单独测。
+**三条硬约束**：
+
+1. 账单只拆 `residentTokens`，**不引入第二个「主要成本数字」**——顶条第一格永远是它；
+2. 被引用次数把 R1 与 R16 接起来：一条置顶规则 30 天 0 引用，说明它可能不该占预算，
+   这是「置顶是唯一推送通道」第一次有反馈回路；
+3. 「每千次请求 ≈ tokens」只是换算展示，**不做月度账单**——请求量不可知、单价随模型变，
+   给了就是假精确（[`refactor-v10.md §七`](refactor-v10.md#七取舍与被拒绝的方案)）。
+
+账单在界面上是**常驻**的：顶条第一行 + 任意页可拉出的抽屉（一个数字 + 「其中 96 当前可关」）。
+**注意**：361 是「不含置顶」的底价，账单三行之和（示例 171+190+96=457）才是 `residentTokens`——
+把 256 当成「可关量」会让三行之和永远对不上顶条（这一点 critic 抓到过，已修）。
+它不藏在库健康页里——那是 v9 的错。
 
 ---
 
-## 十四、v3.3 口径修正：项目视图的索引 ≠ 全库索引（2026-11-05）
+## 十三、指标
 
-### 14.1 错在哪
+三率 + 未命中验证率的口径与目标见 [`README.md §6`](README.md#6-三率口径写死在-corestorestatsts两端共用)。
+两条纪律：
 
-用户看到「本项目」分区也有「常驻前缀」一格，问：这个和总览的一样吗？
-**用户是对的，代码是错的。** `snapshot` 用全量 entries 算 stats，
-项目过滤只作用于条目列表、不作用于统计：
+1. **口径只有一处实现**：`store/stats.ts` 的 `summarize` 是纯函数，入参显式、零 IO，任何口径改动被单测锁住。
+2. **分母 0 → `null`**：`—` 表示算不出来，`0` 表示真的是零（R25/R28）。
 
-| 场景 | 修复前 | 实际 |
-|---|---|---|
-| 本项目 = sz-web | 286（全库） | 151 |
-| 本项目 = 无记忆的项目 | **286** | **0** |
+`counts.stale` 只数 `stale`，`expireRate` 的分子含 `archived`——两个同名不同义的口径，
+不允许「顺手统一」（`stats.ts:127-135` 明示）。
 
-第二种最糟：界面同时出现「0 条记忆」和「286 tokens」，画面自相矛盾。
+---
 
-### 14.2 三层数字，各有归属
+## 十四、一致性与单一实现
 
-| 数字 | 含义 | 在哪看 | 当前值 |
+### 14.1 为什么必须有 core（R25）
+
+INBOX 状态流转与统计口径一旦两端各写一份，三个月后数字必然对不上。
+组件不共享（React / Vue 无法互通），逻辑必须共享。所以：
+
+- 能力层只有一份实现（`core/src/actions.ts` 组合根 + 领域模块），host 桥与 agent 工具都调它；
+- 三率只有一处（`store/stats.ts`）；路径与身份派生只有一处（`store/paths.ts`）。
+
+### 14.2 依赖方向
+
+```
+schema.ts（纯常量与判定） ← parse.ts ← store（paths/io/types/stats） ← actions（read/inbox/memory/misses） ← bridge/tools
+```
+
+`core` 零运行时依赖；store 的子模块彼此不循环；`actions.ts` 只做组合根。
+
+### 14.3 「口径分叉」是本项目最常见的事故类型
+
+「口径分叉」的共同形态是：**两处各算一份，三个月后对不上**。
+已登记的类型包括：三率、常驻前缀、未命中排序、INBOX 类型×状态校验、INBOX 行号定位。
+新增任何计算前先问：这是不是口径？是，就回到 core，不要放在组件里。
+
+### 14.4 遇到新口径时的动作
+
+1. 在 `core` 里实现一次（纯函数优先，入参显式、零 IO）；
+2. 加单测锁住口径，注释写明「为什么不是另一个算法」；
+3. 组件只消费结果，不重算；若必须复刻（例如浏览器包体积原因），
+   加一条测试同时跑两份实现并断言相等（`test/v9-view.test.mjs` 就是这么盯 `estimateTokens` 的）。
+
+---
+
+## 十五、交互表面（v10）
+
+**1 个工作台 + 3 个投递口**（v9 是 4 个都能管理的表面）。硬规则与逐页职责见 [`ui.md`](ui.md)。
+
+| # | 表面 | 扩展点 | 角色 | 版本 |
+|---|---|---|---|---|
+| 1 | **工作台**（唯一能管理的地方） | `sidebar.panellist` + `main` | 4 工作面 + 账本条 + 检视栏 | v10 |
+| 2 | 会话内嵌条 | `conversation.view` | **只读摘要**：本会话相关 3 条 + 「去工作台」 | v10（替代 v7 tab） |
+| 3 | 输入框命令 | `inputTriggers.registerSource` + overlay | **只投递**：一句话记账，回执 + 深链（R33） | v10 |
+| 4 | 右键/快速捕获 | `sidebarRightTabs` + `sidebar.right.pane.tab` | **只投递**：选中文本 → 记一条 | v10 |
+
+**为什么收掉「4 个表面都能管理」**（[`refactor-v10.md §四 S1`](refactor-v10.md)）：
+三个 v7 表面是双版本的根源，每加一条能力要在两种结构里各实现一次回执与四态；
+而用户 80% 的操作最终都要回到工作台。投递口保留，管理收拢——少一处口径，多一层刻意摩擦。
+
+**R33 的判据**：投递口只能调同一个投递动作 + 回执深链，**不得出现第二处可编辑列表**。
+
+> 表内「v10」= 目标形态，**尚未实现**（现状见 §2.1「v9 已落地」与 §2.2「未迁移」）。
+
+---
+
+## 十六、错误与四态
+
+### 16.1 七类失败（R27）
+
+`not-found` / `invalid-state` / `blocked` / `conflict` / `invalid-input` / `io` / `unknown`。
+UI 依 `kind` 决定展示，**不解析 error 字符串**；`blocked` 必须带 `masked`（脱敏文本），
+`conflict` 提示「稍后重试」，`invalid-state` 要提示合法路径而不仅是「非法」。
+分类靠**错误信息模式匹配**，集中在一个函数里——改造 throw 点风险大收益低（`errors.ts` 头）。
+
+### 16.2 读到的三态（R28）
+
+`ok`（数字可信）/ `empty`（读到了但确实为空）/ `error`（没读到）。
+不区分三态时，「读不到」会伪装成「没有」——用户会以为 171 就是全部，或者以为记忆库坏了。
+
+### 16.3 四态可达
+
+空 / 载 / 错 / 成在界面上必须都能出现且能区分。载态**骨架与占位语义已定义**（`ui.md §8`：
+保留上一次读数并标「刷新中」，不得把顶条清成 `—`），实现待做（Q9）。
+载 / 错的区分判据：`—` = 读不到或算不出；「刷新中」= 有旧值、正在刷新。
+
+---
+
+## 十七、事故记录
+
+> 每条都能在代码注释里找到出处。写在这里是为了「别再犯同样的错」，不是为了追责。
+
+| # | 事故形态 | 教训 | 出处 |
 |---|---|---|---|
-| 常驻前缀 | skill description + 框架，**每请求付费** | 总览 | 361 |
-| 全库索引层 | 所有 l0 文件，**按需加载** | 总览 | 286 |
-| 本项目索引 | 仅该项目 l0 文件，**按需加载** | 本项目 | sz-web 151 / 无项目 0 |
-
-为什么项目视图不显示「每请求付费」：**skill description 是会话级的，不是项目级的**。
-
-### 14.3 落地
-
-- `stats` 按过滤后的 entries 计算
-- `queue` 同样跟着过滤（原来也是全量，同一类错误）
-- 新增 `statsScope: 'all' | 'scoped'`
-- 新增 `projectIndex`：列出本项目 l0 文件，让数字可追溯
-- 本项目那一格改名「**本项目索引**」
-
-### 14.4 教训
-
-这类 bug 的共同特征：**过滤只作用了一半**。列表过滤了、统计没过滤；
-数据过滤了、队列没过滤。而且它一直没被发现，是因为**总数看起来是对的**——
-全量 286 确实等于 135 + 151。所以测试要断言「两个项目各自的数字」。
+| 17.1 | 把 cwd 末段当项目名 → 库里有数据却渲染「当前项目还没有相关记忆」 | 失败要**可解释**：成功说凭什么，失败说试过什么（失败看起来像成功最危险） | `project.ts` 头 |
+| 17.2 | 34 个能力共用一个 `guard()`，任何异常都压成同一段字符串 | 错误必须分类，否则 UI 无法驱动 warn/err 语义 | `errors.ts` 头 |
+| 17.3 | 用自动表校验人的「确认」，`hypothesis → confirmed` 每次被拒；两个入口，其中一个还不显示错误 | 自动表与人表必须分开；人的判断力不能排在计数器后面 | `schema.ts:107-130` |
+| 17.4 | 锚点序列化成数组、读取只认对象 → 写进去的锚点读不出来，校验全失效 | 序列化round-trip 必须被测试覆盖 | `paths.ts` `normalizeAnchor` |
+| 17.5 | `_shared` 当垃圾桶：23 条记忆全挂「所有分支可见」，老分支读到它没有的架构结论 | 准入按「是否随版本变化」判定，写入时强校验，不靠人记得 | `schema.ts:161-193` |
+| 17.6 | 扁平 `issues/` 让子模块与分支串味，读到别人的结论被当成事实 | 读错比读不到危险，作用域要二维且单向 | `scope.ts` 头 |
+| 17.7 | 顶栏第一格显示「索引层 286」，卡片却挂「361」；按它优化去删索引表，一分钱每请求成本没省 | 三个 token 数字不可混用 | `read.ts` overview |
+| 17.8 | 只给 `resident.state` 分了三态，没推广到全部能力 | 三态洞察要推广：读不到 ≠ 没有 | `errors.ts:17` 引用 |
+| 17.9 | `overview` 把异步 `skills.list()` 同步当数组用，异常被吞 → 常驻前缀恒等于 171 | 异步接口的失败不能静默降级成「一个数」 | `bridge.ts:61-77` |
+| 17.10 | 命中率用「搜到」计数 → 虚高到接近 100%；cite 可能引用不在 recall 集合的条目 → 比值 >1 | 只在 `cite` 时算命中，并 `Math.min(1, …)` 封顶 | `stats.ts:113-121` |
+| 17.11 | 每个分区各自取数 → 顶条显示 8、中栏显示 5（不同时刻的数据） | 一次取齐、一处刷新 | `perf-report.md §3.1` |
 
 ---
 
-## 十五、文档与代码的对账记录（2026-11-06）
+## 十八、不做什么（反设计清单）
 
-本次重写的依据：逐项核对仓库代码，而非沿用历史描述。
-
-### 15.1 已纠正的错误陈述
-
-| 旧陈述 | 实际情况 |
-|---|---|
-| 「memory-core / Web 工程 / 插件工程：**已完成并运行**」 | Web 工程**不存在**（无 `packages/memory-web`） |
-| 「Web 端原型 v2：完成，三档 0 error」 | 设计稿存在，但那是 HTML 静态稿，与代码不同源 |
-| 「插件端能力补齐：路由 7→30 条」 | 实际 29 条（28 POST + 1 GET） |
-| 「推断拍板：确认 / 驳回，**同等**」 | 驳回**无 UI 入口** |
-| 「全文检索：同等，并同样记账未命中」 | UI 用客户端 filter，**不记账** |
-| 「v3 契约落地：**未开始**」 | 已实现（frontmatter v2 解析 + events.jsonl 三率） |
-| 「工作域迁移：已完成，已落到 `~/.memory-ops/work/sz-web/`」 | 数据确实在，但 skill 索引仍指向 `/Users/zeze/Desktop/dsh/skill/` |
-
-### 15.2 本次新增的诚实标注
-
-- §2 全节：真实完成度总表
-- §2.3：已实现但未接入 UI 的能力清单
-- §11.2 / §11.5 / §11.7：逐项标注 ✅ / ⚠️ / ❌
-- §12.4：构成面板「数据有、组件未接入」
-
-### 15.3 维护约定
-
-1. **文档写「已完成」必须能指向具体文件或测试**，否则写「设计意图」；
-2. 设计稿状态与代码状态**分两栏写**，不得混用；
-3. 每次改文档前先跑一遍 `pnpm test` 与 `pnpm typecheck`，用真实数字；
-4. 口径变更单开一节记录「错在哪、为什么值得记」，不静默改数字。
+| 拒绝 | 理由 | 若违反会失去什么 |
+|---|---|---|
+| 向量检索 | 常驻成本 | 第一指标失效 |
+| 单条一文件 | 人可审 | 用户必须装工具才能看自己的记忆 |
+| 自动提取直接写库 | 可审计性 | 无法分辨哪条是人的判断 |
+| js-yaml / 数据库 | 裸眼可审 | Markdown 变成「需要环境才能读」 |
+| 常驻定时器 | 零常驻成本 | 「不做第二个 knowledge」的根据没了 |
+| 客户端缓存层 | 改完看不到更难查 | 数据新鲜度不可预期 |
+| 多用户/权限 | 单用户本地库 | 引入账户体系 = 换产品 |
+| 删除条目（仅归档） | 可追溯 | 历史断开，锚点失效无法复核（**已定：不做删除**，QT6） |
 
 ---
 
-## 十六、文档归属迁移（2026-11-06）
+## 十九、验收要点
 
-### 16.1 动因
-
-文档此前放在 `dsh-workspace/memory-ops-docs/`，**不在任何 git 仓库里**。
-这带来两个直接后果：
-
-1. 文档改动无迹可查——这正是它长期与代码脱节、还挂着「Web 端已完成」的根因之一；
-2. 文档与代码物理分离，改代码的人看不到文档，改文档的人不核对代码。
-
-### 16.2 迁移内容
-
-全部文档与设计资产迁入 `memory-ops/docs/`，此后**只以仓库 `docs/` 为准**：
-
-| 内容 | 原位置 | 新位置 |
+| # | 验收项 | 回指 |
 |---|---|---|
-| 一页总结 | `memory-ops-docs/README.md` | `docs/README.md` |
-| 完整设计说明 | `memory-ops-docs/product.md` | `docs/product.md` |
-| 4 份 HTML 设计稿 | `memory-ops-docs/*.html` | `docs/design/` |
-| QA 脚本 | `memory-ops-docs/qa.mjs` 等 | `docs/design/` |
-| 设计稿截图 | `memory-ops-docs/shots*/` | `docs/design/screenshots/{v2,v3}/` |
-
-### 16.3 迁移时修的东西
-
-搬迁不是纯拷贝——有 3 处因路径变化必须同步调整：
-
-| 文件 | 调整 |
-|---|---|
-| `docs/design/qa.mjs` | 截图默认输出 `shots-v3` → `screenshots/v3`；用法注释同步 |
-| `docs/product.md` | 设计稿引用加 `docs/design/` 前缀 |
-| `docs/README.md` | 同上；文件树重写为新的 `docs/` 结构 |
-
-迁移后实测 `qa.mjs` 在新的 `docs/design/` 下可正常运行（三档 0 error）。
-
-### 16.4 旧目录处置
-
-`memory-ops-docs/` 清空，只留 `MOVED.md` 说明新位置并写明「请勿在此新建或修改」。
-保留一个空壳而不是直接删除目录，是因为其他会话或脚本可能仍在引用这个路径，
-留个明确的墓碑比让它凭空消失更安全。
-
-### 16.5 此后约定
-
-1. 产品文档只改 `docs/product.md` 与 `docs/README.md`；
-2. 设计稿只改 `docs/design/`，且必须与「代码状态」分栏描述；
-3. 仓库根 `README.md` 只作门面，**不承载产品状态**，一律指向 `docs/`；
-4. **产品文档与使用手册分开写**：`product.md` 讲「为什么这样设计」，`manual.md` 讲「界面上点哪里」。
-   用户卡住时该改的是 manual，不是往 product 里塞操作步骤。
+| A1 | 顶栏第一格 = `residentTokens`；`indexTokens` 与全库 tokens 单列；三者不相等时不合并 | R1/R2 |
+| A2 | skill description 加长 200 tokens → `residentTokens` 上升；只加长 L1 文件 → 不变 | R1/R2 |
+| A3 | 置顶超 256 → 段落出现「另有 N 条未注入」，被跳过条目整条缺失 | R3 |
+| A4 | 工作域条目 `pinned: true` 未开 `includeWork` 时不出现 | R4 |
+| A5 | 置顶条目改 `rejected` 后下一请求不注入；改 `stale` 仍注入 | R5 |
+| A6 | 82 行文件 → 标超限；减重后按「内容行」口径降 1 行 | R6 |
+| A7 | 七态徽标置信度与 `STATE_CONFIDENCE` 逐一对齐 | R7 |
+| A8 | `hypothesis` 自动迁 `confirmed` → `invalid-state`；人迁 → 成功 | R8/R9 |
+| A9 | 同会话引用 3 次不进 `reinforced`；3 个会话各 1 次进入 | R10 |
+| A10 | 驳回 30 天内进「待你处理」，31 天后消失；撤销驳回 → `reinforced`（0.7） | R11/R15 |
+| A11 | `memory_write` origin=G2 无 evidence → 拒写 | R12 |
+| A12 | `lastCitedAt` 91 天前 → 标灰；134 天前 → 进「待你处理」并给两个出口 | R13 |
+| A13 | `stale` 仍可检索，同分时排在后位 | R14 |
+| A14 | 命中写 `cite`、未命中写 `miss`；一次 recall 记一次 | R16 |
+| A15 | 主仓条目在子模块可见；子模块条目在主仓不可见；分支前缀单向 | R17 |
+| A16 | `architecture` 写进 `_shared` → 拒写且 kind=`invalid-input` | R18 |
+| A17 | 错误 cwd 打开面板 → 显示别名与推荐，不是「没有记忆」 | R19 |
+| A18 | 决策类型点「开始」→ 拒并列出 open/done/dropped | R20 |
+| A19 | 未确认草稿不在正式条目；确认后验证期 7 天，命中 3 次转 verified | R21 |
+| A20 | 三档排序结果各不相同且与 count/sessions 一致 | R22 |
+| A21 | 并发写同一文件 → 后到者 `conflict`，无半行 | R23/R27 |
+| A22 | 含 `sk-` 密钥的捕获 → 拒写、审计首尾 6 字、给脱敏入口 | R24 |
+| A23 | 0 引用 → 命中率 `—`；有 recall 无 cite → `0%` | R25/R28 |
+| A24 | `apply:false` 时四种锚点结论皆出且无条目被改；`apply:true` 只把 stale/missing 降级，`unverifiable` 不动 | R26 |
+| A25 | skill 服务不可用 → `resident.state = error`，顶栏 `—` 而不是 171 | R28/R2 |
+| A26 | 账本三行之和 = 顶条 `residentTokens`；关掉一条置顶后两者同时下降 | R29 |
+| A27 | 任一条目详情可见「来源 / 证据 / 引用计数 / 复核时间」四要素；缺一显示「未取证」而非空白 | R30 |
+| A28 | 分支不匹配时库页给三种原因之一 + 改正按钮；父子未声明给「声明 parent」入口（需人确认） | R31 |
+| A29 | 无到期 / 无锚点失效 / 无积压时节律页显示「这周不用管」，不出现填充卡 | R32 |
+| A30 | 三个投递口写入后都回执「已投递 + 去工作台」，且全站不存在第二处可编辑列表 | R33 |
+| A31 | 验证期超 7 天未达 3 次命中 → 退回 `should-fill` 且 `count`/`sessions` 保留；dismiss 后 30 天不再提示 | R34 |
+| A32 | agent 调 `memory_write` 传 `origin=G1` → 拒收（kind=`invalid-input`）；人通道捕获后条目 `origin=G1`；agent 缺省写入为 G2 且无 evidence 被拒 | R35 |
+| A33 | 一次 `memory_recall` 后 `recallLog` 出现一条：query / terms / 作用域 / t / 命中明细 / 注入合计齐全，且**不可编辑**（append-only） | R36 |
+| A34 | `recallDetail` 的每条命中都带 `reason`（index/body/pinned/explicit）与 `score`；无 `reason` 的命中不出现（不许「凭空命中」） | R37 |
+| A35 | 新写入条目缺 `as_of` 或 `observed_at` → 拒写 `invalid-input`；老条目在详情里显示 `temporal: inferred` 与兜底来源 | R38 |
+| A36 | 以 `at = 过去时点` 检索：只返回 `as_of ≤ at` 且 `observed_at ≤ at`；被排除条目在 `whyNotRecalled` 里标 `temporal-filtered` 并指出是 `asOf` 还是 `observedAt` | R38/R39 |
+| A37 | `whyNotRecalled` 四类原因齐全、每类给出改正动作；召回记录里 `cited` / `human` / `unobserved` 三态可区分 | R37/R39 |
 
 ---
 
-## 十七、v3.4 缺口补齐（2026-11-06）
+## 二十、已落定的口径（QT 全部按推荐批准，2026-11）
 
-> 动因：§2.3 那张「有路由、没入口」的表挂了两个版本。它不会让任何测试变红——
-> 逻辑是对的，只是没人调用。这类缺陷能安静地活很久，所以本次既补功能，也补**接线测试**。
+本文不再保留「待确认」列表；下列值已生效，来源是 `confirmation.md` 的 QT1–QT15。
 
-### 17.1 为什么不给维护作业加定时器
-
-文档原先写的是「每日 02:10 作业」「每日减重 / 每周复盘」。本次落地改成**按需触发**，
-理由与 §11.3 拒绝 embedding 常驻进程是同一条：
-
-| 定时器要求 | 代价 |
-|---|---|
-| 进程要一直活着 | 与「零常驻成本」主张冲突 |
-| 后台写盘 | 用户不看的时候库在变，与「只追加、可审」冲突 |
-| 插件卸载要干净退出 | 多一条生命周期路径要维护 |
-
-换来的是什么？只是「省掉手动点一下」。**不值得。**
-
-所以四项作业都是纯函数 + 路由 + 按钮：什么时候跑由人决定，跑之前先看预览。
-
-### 17.2 四项作业的边界
-
-| 作业 | 做什么 | **明确不做**（写下来防以后「顺手」加上） |
+| 口径 | 落定值 | 落点 |
 |---|---|---|
-| 锚点校验 | 比对 `anchor.hash` 与文件当前指纹、检查 `anchor.symbol` 是否还在 | 不自动改内容；`unverifiable` 不降级（缺数据不是证据） |
-| 减重 | 去行尾空白 / 折叠连续空行 / 去首尾空行 | 不删重复行、不摘要正文、不自动拆文件（拆分会改路径 = 改记忆的 id） |
-| 每周复盘 | 窗口内事件计数 + 行动项排序 | 只读，不改库 |
-| 自动爬升 | ≥3 个**不同会话**引用 → 升一级 | 最多到 `reinforced`；`confirmed` 与 `rejected` 永不自动改；默认 dry-run |
-
-> **「不同会话」才是规则本体**：同一会话里问三次，是被同一次困惑驱动的，
-> 不构成独立验证。去掉这个限制，这条规则就退化成「计数」。
-
-### 17.3 实测结果（真实库 `~/.memory-ops`，42 条目）
-
-跑一遍四项作业的真实输出：
-
-| 指标 | 值 | 怎么读 |
-|---|---|---|
-| 常驻前缀（每请求） | 171 | 无 skill 注入时只剩目录框架；注入两个 skill 后应为 361 |
-| 索引层体积 | 314 | 与上者**不是同一个数**，这正是 §12 要拆开的原因 |
-| 超限文件 | 14 篇 | 与 §四 的计数一致 |
-| 减重可省 | **0 行** | ⚠️ 已在真实库执行过一次压缩，无损空间已用尽 |
-| 可爬升 | 0 条 | 无跨会话引用记录，规则正确拒绝 |
-| 带锚点条目 | 0 / 42 | 锚点功能从未被真实数据用上，所以 §17.4 那个 bug 一直没暴露 |
-
-> **「0 行」这个数字值得单独记**：
->
-> 首次在真实库跑时能省 13 行（13 篇共 13 行）；执行过一次 apply 之后，可无损失空间已用尽，
-> 再跑就是 0。这诚实地说明**「一键减重」不是万灵药**——14 篇各有 100–250 行，
-> 机械压缩只能去掉空行和行尾空格，剩下的必须人工摘要或拆文件。
->
-> 如果这里某天显示「省了 800 行」，那才是出事了：说明它在删真内容。
-
-### 17.4 顺带修掉的两个既有 bug
-
-**① `anchor` 字段写进去读不出来**
-
-`serializeFrontmatter` 把对象写成块列表，`parseFrontmatter` 解析回来是**数组**；
-而 `readEntry` 的判断是 `!Array.isArray(meta.anchor)`，于是**永远是 `null`**。
-
-后果：锚点字段能写、能存、读不回来 → 展示与校验全部空转。
-因为真实库 0 篇带 anchor，这个 bug 从 v3 潜伏到现在。
-修法：`normalizeAnchor` 同时接受数组与裸对象（数组取第一项）。
-
-**② KPI 把索引层冒充常驻前缀**
-
-`overview.kpi.residentTokens` 取的是 `stats.layers.l0.tokens`（索引层 286），
-而构成面板里写的是 `billedTokens`（每请求 361）。同一屏两个数字对不上。
-
-按错的那个去优化会去删索引表，而索引表**不在每请求前缀里**——一分钱省不下来。
-这正是 §12 专门记录过的坑，代码却还踩在上面。
-修法：`residentTokens` 改取 `billedTokens`，索引层单列 `indexTokens` 一格，UI 两格并排。
-
-### 17.5 接线测试（防回潮）
-
-新增 `packages/dsh-plugin/test/wiring-ui.test.mjs`（15 项）：
-静态扫描 client 源码，断言 §2.3 那 8 项能力**每一项都有调用点**（`call(...)` 或 `useBridge(...)`）。
-
-它测的不是行为，是「有没有人调用它」——而这恰好是单测永远覆盖不到的那一层。
-
-反向验证（照 §13.5 的做法）：把待处理队列的驳回按钮改成调 `keep`，测试立刻红在
-「驳回入口在待处理队列与记忆详情两处都有」；还原后复绿。
-
-### 17.6 数量对账
-
-| 项 | 之前 | 现在 |
-|---|---|---|
-| core 测试 | 72 | **136** |
-| plugin 测试 | 38 | **77** |
-| 合计 | 110 | **213** |
-| host 路由 | 29 | **34** |
-| core 源文件 | 6 | **7**（+ `maintenance.ts`） |
-
-### 17.7 数据契约与现实脱节的修复（续）
-
-§17.4 修的是两个代码 bug。但用户反馈「不知道怎么用」之后，核对真实库发现**更严重的一层**：
-
-**42 篇记忆里，34 篇没有 frontmatter、7 篇 `status` 是非法值 `active`。**
-
-这不是代码 bug，是**数据契约与真实数据脱节**。后果是一串静默失效：
-
-| 缺失字段 | 失效后果 |
-|---|---|
-| `status` | 读成 `active`（不在枚举内）→ `needsDecision()` 全部返回 false → **待你处理队列永远 0 条** |
-| `layer` | 读成空串 → 预算账本 L0/L1/L2 三段全错 |
-| `updated` | 读成空 → `expiryOf()` 拿不到基准 → 永远不提示到期退役 |
-
-用户看到的现象是「插件装了、数据也在、但什么都不工作」。
-**这不是用户不会用，是产品让他无从判断。**
-
-落地：新增 `repairMeta` 能力（core `planRepair` 纯函数 + 路由 + 总览面板「修补」页签）。
-
-三条硬规矩写进了实现：
-
-1. **绝不改正文**——只写 frontmatter。实测 42 篇正文逐字节比对，0 篇有差异；
-   ⚠️ 但**当时没验证 frontmatter 里的块列表**——§17.10 的 ② 就是补上这一维度：
-   正文没变，标签却被毁。这条教训是「验证要比对自己以为改动的范围更宽」；
-2. **绝不覆盖已有值**——只补空洞。唯一例外是非法 `status`（如 `active`），
-   因为「保留非空值」会把脏值原样留下，修补完还在坏；
-3. **不刷新 `updated`**——为此新增 `store.mergeMeta`（区别于 `patchMeta` 的强刷时间戳）。
-   刷日期会伪造「刚更新过」，把 134 天退役倒计时偷偷清零。
-
-修补后真实库状态：42 篇元数据完整、待拍板 **2** 条、确认率 **100%**、层统计 L0/L1/L2 = 2/3/37。
-
-### 17.8 三处「看不明白」的界面修复（用户实测反馈）
-
-用户装好后截图反馈三个问题。前两个是真 bug，第三个是设计缺失。
-
-**① 「记忆」页签是空的，但库里有 42 篇**
-
-`MemoryList` 把 `project` 直接传给了 snapshot，于是「记忆」和「本项目」
-显示同一份东西——当前项目（memory-ops）确实没有专属记忆，两页都是 0 条。
-
-这不是用户不会用，是**两页职责重叠**。修法：`Memory` 默认**全库**，
-顶部加「全部记忆 / 仅本项目」下拉 + 域筛选下拉。
-分工定死：「本项目」回答「这项目有什么」，「记忆」回答「我到底存了什么」。
-
-> 这条同时推翻了 manual.md 初版的说法（当时写「记忆是全库列表」而代码不是）。
-> 文档写错比代码写错更糟——用户会按文档去点，然后怀疑自己。
-
-**② 常驻前缀展开后只有一个 171**
-
-根因不是 UI，是宿主这一侧读不到 skill：
-
-```ts
-skills.list({ modelInvocableOnly: true })   // ← 本地 skill 不写这个标记，全被滤掉
-```
-
-`modelInvocableOnly` 把未声明该标记的 skill 全部滤掉，而 `/Users/zeze/Desktop/dsh/skill/`
-下 5 个 skill 都没写。于是 catalog 恒为 0，`billedTokens` 只剩框架 171。
-
-修法两处：
-1. 去掉 `modelInvocableOnly`，改按「有 description」过滤；
-2. 新增三态 `resident.state`（`ok` / `empty` / `error`）+ `skillsError` 原因串。
-   **「读不到」不许伪装成「没有」**——否则用户会以为 171 就是全部，而真实值是 225。
-
-**③ 预算账本看不懂、域统计不能下钻**
-
-- 预算：原来只给「L0 常驻层 316 / 1024」，且**这个 316 是索引文件之和，
-  而 KPI 的常驻前缀是 171**——同屏两个 L0 数字对不上。
-  现在每段都带 `billing`（每请求 / 按需）+ `note` + `advice`，
-  并把「索引文件合计」单列为 `L0*` 行，明确写「这数字大不代表贵」。
-- 域统计：原来只给「sz-web 35 篇 / 63,030 tokens」，无法验证也无法下钻。
-  现在每个域带 `entries`（按 tokens 降序），点域展开即见每一篇。
-
-**新增测试（5 项）**锁住口径一致性：
-- `预算账本 L0 与 KPI 常驻前缀必须是同一个数`
-- `每一段预算都带 billing 与 advice`
-- `域统计带明细，按体积降序`
-- `skill 读取失败时 resident.state 为 error 并带原因`
-- `读到 skill 时 state 为 ok，一个都没有时为 empty`
-
-### 17.9 白屏事故：Hook 顺序被条件分支穿过（2026-11-06）
-
-**现象**：左侧点开「记忆库」，整个面板一片空白。
-
-**根因**：给「记忆」页签加域筛选时，把 `useState` 写在了 `if (phase === 'loading') return ...` **之后**：
-
-```ts
-const { phase, data } = useBridge(...)
-if (phase === 'loading') return Skeleton(...)   // ← 首帧从这里返回
-const [domainFilter, setDomainFilter] = useState('')  // ← 首帧被跳过
-```
-
-首帧走 loading 分支时这个 hook 被跳过；数据到达后再渲染，hook 数量从 6 变 7，
-React 检测到顺序不一致 → 抛错 → 整片白屏。
-
-**为什么三道防线都没拦住**：
-
-| 防线 | 为什么失效 |
-|---|---|
-| `tsc --noEmit` | 语法完全合法，类型也对 |
-| 单元测试 | 组件从未被渲染，只测了纯函数与路由 |
-| 我之前的接线测试 | 只检查「有没有调用点」，不检查调用位置 |
-
-**修法**：所有 hook 提到所有 early return 之前。
-
-**新增测试**：`wiring-ui.test.mjs` 增加「Hook 顺序（白屏防线）」，按花括号配平解析每个
-组件的函数体，断言**没有任何 hook 出现在 early return 之后**。
-
-反向验证：把 `domainFilter` 挪回 early return 之后，测试立刻红在
-`panes/memory.ts · MemoryList · 第 114 行：domainFilter 写在 early return 之后，会导致白屏`；
-还原后复绿。
-
-> **教训**：插件类代码的默认失败模式是「静默不生效」（§13.5），
-> 但 **Hook 顺序违规是它的反面——不是静默，是整片炸掉**。
-> 两种都需要专门的接线测试，而它们都测不出业务逻辑。
-
-### 17.10 独立审计发现的 3 个高严重度问题（2026-11-06）
-
-派了一个只读审计任务做交叉核对，它找出了我自己审查时漏掉的三处：
-
-**① `stream.ts` 的 return 是逗号表达式 → 记录流丢掉 4 块 UI**
-
-用 TypeScript AST 解析：return 表达式有 4 个操作数，只有最后一个被返回。
-
-| 操作数 | 内容 | 后果 |
-|---|---|---|
-| #0 | 吞吐 3 格 + 两个筛选下拉 | 求值后丢弃 |
-| #1 | toast | 丢弃 |
-| #2 | 批量操作条 | 丢弃 |
-| #3 | 列表 | **只有这个被返回** |
-
-根因是我上一轮给记录流加「改内容」时多写了一个右括号：内层 div 提前闭合，
-后面的块变成逗号表达式的操作数。
-
-**为什么三道防线全没拦住**：`tsc` 完全合法（逗号表达式是合法 JS），
-单测只测纯函数，接线测试只查「有没有调用点」。旁证是 `onOpenMemory`
-参数从未被使用——TS 的未使用参数检查能提示，但项目没开 `noUnusedParameters`。
-
-修法：修正括号，用 AST 验证 7 个实参各自归位（吞吐 / 筛选 / toast / 批量条 / 列表 / 空态）。
-
-**② frontmatter 写回会静默毁掉手写块列表**
-
-`parse.ts` 要求 `- item` 缩进 ≥2 才认作块列表项。两个后果：
-
-```
-输入  tags:
-  - 前端
-  - 性能   → 写回  tags:
-  - value: 前端 性能   （合并成一个对象）
-输入  tags:
-- a
-- b              → 写回  tags: []            （全部丢失）
-```
-
-第一条是因为「标量项被包成 `{ value: ... }`，下一个标量项又被当成续行拼进去」。
-第二条是因为零缩进（YAML 合法）根本不进块列表分支。
-
-影响面很大：`mergeMeta` / `patchMeta` / `writeBody` 全走这条路，
-**`repairMeta` 的 apply 会重写整段 frontmatter**。而 §17.7 写的是
-「明确 42 篇正文逐字节比对 0 篇有差异 + 绝不覆盖已有值」——正文确实没变，
-但 **frontmatter 里的标签会被毁**，这是当时没验证到的维度。
-
-修法：零缩进也认块列表；标量项不再进「续行」分支；
-新增 5 项测试（含往返稳定性断言）。反向验证：恢复旧逻辑，测试精确红在「零缩进块列表」。
-
-**③ 命中率永远算不出正确值：`cite` 全仓无生产写入点**
-
-`hitRate = cite 去重数 ÷ recall 去重数`，但唯一记账调用 `actions.search` 写的是 `kind: 'recall'`。
-`kind: 'cite'` 只出现在测试里，真实库 events.jsonl 实测 0 条 cite。
-所以命中率恒为 **0**（不是 null）——§11.2 那句「0% 不是算不出」本身就是错的。
-
-修法：给 `memory_recall` 加 `cite: string[]` 参数，模型**真正用过某条记忆后回填**，
-此时才记 cite。为什么不搜到就记：搜到 ≠ 用到，若搜到就算命中，
-命中率会虚高到接近 100%，这个指标就失去了意义。
-
-### 17.11 同一轮审计的中危修复
-
-| 问题 | 后果 | 修法 |
-|---|---|---|
-| `last_cited` 只读不写 | `expiryOf()` 永远退回 `updatedAt`，**90 天未被引用机制从未生效** | `recordCite` 在 `kind==='cite'` 时写回 |
-| `stillOverLimit` 口径混用 | 用含 frontmatter 的 `entry.lines` 减正文行数，提前判「合规」 | 统一为正文口径 |
-| `index` / `captureBatch` 无 UI 入口 | 与 §5.1「✅ 批量捕获」矛盾 | 捕获面板多行时自动走 `captureBatch` |
-| 接线测试断言弱 | `search` 只匹配类型名 `SearchView`，不是真实调用点 | 改跨行正则 + 新增路由全表测试 |
-| 9 处未使用符号 | 噪音 | 全部清理 |
-
-> **路由全表测试**：除三个写明理由的内部能力（`index` / `setStatus` / `healthCheck`）
-> 之外，每条路由都必须有 UI 调用点。新出现没入口的路由会直接红。
-> 反向验证：加一条孤儿路由，两条测试同时精确失败。
-
-### 17.12 把「靠人记得查」变成 CI 级检查
-
-前面的教训都是同一个形状：**缺陷语法合法、单测覆盖不到、只有人工审查能发现**。
-而这种保护依赖「谁记得去查」——不可持续。
-
-所以补两层机器检查。
-
-#### 一、更严格的编译器选项
-
-两个包的 tsconfig 开启：
-
-```jsonc
-"noUnusedLocals": true,
-"noUnusedParameters": true
-```
-
-不是洁癖。实测的几次事故里，「有参数但从未接线」恰好是最有价值的旁证：
-
-| 未使用的符号 | 它暗示的真实缺陷 |
-|---|---|
-| `stream.ts` 的 `onOpenMemory` | return 已变成逗号表达式，4 块 UI 被丢弃 |
-| `ProjectPane` 的 `sessionId` | 参数一路传下来但没人用，调用方还写 `sessionId: undefined` |
-
-开启后立刻清出 10 处（core 6 + plugin 4），全部是真实噪音。
-
-#### 二、AST 级静态审计 `scripts/audit.mjs`
-
-`tsc` 看不见「合法但语义错误」的代码，所以用 TypeScript 自己的解析器做语义检查：
-
-| 规则 | 抓什么 | 反向验证 |
-|---|---|---|
-| `comma-return` | `return a, b, c` 只返回最后一个 | 复现后精确报出 #0~#3 的行号范围 |
-| `hook-order` | 组件体里的 hook 写在 early return 之后 | 复现后精确报出「第 114 行写在 early return（第 89 行）之后」 |
-| `frontmatter-list` | 块列表解析退化（写回会毁用户标签） | 复现后报出「期望 ["a","b"] 实际 []」 |
-| `doc-numbers` | 文档里的测试数与实际不符 | 改成 99 项立刻报错 |
-
-**每条规则都做过反向验证**——一个从不失败的检查等于没有检查。
-
-#### 三、两个设计教训写进了脚本
-
-**① 不许静默跳过。**
-
-frontmatter 检查最初写成 `catch { return }`（动态 import 失败就跳过）。
-这意味着它可能在本机从未执行过——而它本该拦住那个数据损坏 bug。
-现在加载失败会直接判失败。
-
-**② 规则空转必须被发现。**
-
-新增覆盖度自检：每条规则必须报告「我检查了几个目标」，
-任何一个为 0 就直接失败。
-
-```
-覆盖度：comma-return=162 hook-order=35 create-element=539 frontmatter=2 doc-numbers=2
-```
-
-反向验证：把 frontmatter 用例置空，立刻报「frontmatter 这条检查没有检查到任何目标」。
-
-**③ 文档数字必须真跑测试，不能数 `it(`。**
-
-第一版数 `it(` 字面量，plugin 算出 59 而实际 67——
-`wiring-ui.test.mjs` 有 9 条用例在 for 循环里动态注册，静态文本根本不出现。
-用低估的数字去校验文档，会制造假告警。现在真跑一次测试取运行器报告。
-
-#### 接入
-
-```bash
-pnpm run static-audit     # 单独跑
-pnpm run check            # typecheck → static-audit → test（全链路 5.7s）
-```
-
-CI 在「类型检查」与「单元测试」之间插入这一步。
-命名注意：叫 `static-audit` 而不是 `audit`，避免与 pnpm 内置的依赖漏洞扫描同名——
-那个命令在当前 registry 下还会直接报错，同名会造成误导。
-
-### 17.13 用户使用手册独立成文
-
-用户原话：「**产品文档是产品文档，应该有一个用户使用手册**」。
-
-于是新增 `docs/manual.md`，只回答「界面上点哪里」，不重复设计立场。
-约定写进 §16.5：用户卡住时改 `manual.md`，不要往 `product.md` 里塞操作步骤。
-
-手册里每个可执行指令（healthCheck curl、插件软链路径、构建命令、备份命令）都实测过。
-
-### 17.14 GUI 真机验证：从「推断」到「看见」（2026-11-06）
-
-前面所有「界面能工作」的结论都是推断——数据层正确 + 结构正确 ≠ 看起来正确。
-实测的白屏事故就是反例：数据全对、类型全绿，界面一片空白。
-
-**为什么做不到截图验证（三层原因叠加）**
-
-| 层 | 问题 |
-|---|---|
-| 浏览器 | GUI 的 URL **不带 token**，直接访问返回 401 |
-| 进程 | `desktop` profile 被 Electron 独占，无法自己启动 |
-| 信息 | token 只在 `dsh web` 启动瞬间打印一次，之后不再输出 |
-
-**解法**
-
-`web` profile 是独立的、可自由启动的。把它做成专用验证环境：
-
-```bash
-dsh --profile web --port 18080 --no-open
-# 输出：dsh web: http://127.0.0.1:18080/?token=XXXX
-node scripts/shot.mjs --url '<上一步的完整 URL>' --out shots --name home
-```
-
-**关键坑**：光把插件装进 `~/.dsh/profiles/web` 的 dependencies **不够**，
-还必须列进 `dsh.profile.bundles`，否则宿主不会加载它（桥会返回 `not found`）。
-两个都要做。
-
-**产物与用法**
-
-| 文件 | 用途 |
-|---|---|
-| `scripts/shot.mjs` | 截取运行中的 GUI（支持 `--click` 切分区、`--full` 整页） |
-| `~/.dsh/profiles/web` | 验证环境（已装插件；原状备份在 `web.bak-144638`） |
-
-> **为什么这个环境要保留**：它让 UI 回归从此可做。没有它，
-> 每次改完界面我只能说「结构上应该对」——这不叫验证。
-
-**本轮实测结果**（截图见 /tmp/shots2）
-
-| 分区 | DOM 特征 | 结论 |
-|---|---|---|
-| 记录流 | `captureBox=1` | 常驻「记一条」入口已生效 |
-| 记忆 | `chips=6` | 状态药丸带计数 |
-| 未命中 | `band=5` | 五态计数条 |
-
-### 17.15 设计稿对齐的完成度
-
-审计逐块比对了 `plugin-v3.html`（979 行）与实现，缺口分三批修完：
-
-| 批次 | 内容 | 状态 |
-|---|---|---|
-| 纯 UI | 记录流捕获入口、状态药丸、五态计数条、引用次数、章节分组、导出四按钮 | ✅ |
-| 数据层 | miss 的 sessions / verifyAt / draftPath / hits，条目的 citeCount | ✅ |
-| 视觉件 | chip / band / tag / anchor-note / bulk / recent-row / types / quote | ✅ |
-
-**仍与设计稿不同的地方（有意保留）**
-
-| 项 | 设计稿 | 实现 | 理由 |
-|---|---|---|---|
-| 记忆搜索框 | 「搜索标题与正文」纯过滤 | 走 `search` 路由并记账 | 不记账就没有命中率（§17.10③） |
-| `/remember` | 命令行内联流程 | 居中弹窗 | §13 已验证：内联形态「回车后毫无反应」 |
-| 未命中排序 | 三个排序下拉 | core 固定按频率降序 | 排序口径只该有一处，避免两端分叉 |
-| 预算账本 | 紧凑 3 行（KB 混单位） | 可展开卡片（统一 token） | 单位混用正是 §12 要消除的歧义 |
-
-> 这些差异不是遗漏，是**有理由的偏离**，且理由都指向某个已记录的教训。
+| 两层预算 | 常驻前缀总预算 1024 / 置顶段 256 | §12 |
+| 三率是否进门禁 | **不进门禁**，只作观察目标（命中率 >60% / 确认率 >70% 记录在 `README.md §6`） | §13 |
+| `missRate` | 不设目标，只展示 | §13 |
+| 验证期出口 | 超 7 天未达 3 次 → 退回 `should-fill`（R34） | §11.5 |
+| 维护 `apply` | 默认 `false`，`true` 才落盘；拆节永远只建议（R26） | §11.3 |
+| 删除条目 | **不做**；只归档（R13 的两个出口保持不变） | §十八 |
+| 数字写法 | 公式 + 本机实测括注（361 = 不含置顶的底价） | `README.md §3` |
+| 路由计数 | 以 `bridge.ts` ROUTES 为准：v9 = 34，v10 = 44 | §8.1 |
+| 三率/能力数的旧口径 | 以代码实测为准，注释与 README 待改（`impact.md §4`） | — |
+| 视图分支 | 不补「删除」分支（因为不做删除）；撤销分支已补 | `flows/memory-lifecycle.mmd` |
+| 四件套 | 不升级；UI 设计另行承接（`ui.md §0`） | — |
+| 锚点降级 | `verifyAnchor({apply:true})` 保留自动降级，界面二次确认并列受影响条目 | §11.2 / `ui.md §7` |
+| 采纳窗口 | 24h（会话内 `cite` 即 `cited`；24h 内无 `cite` → `unobserved`） | `state-machines.md §8` |
+| `asOf` 未来 | 允许；检索按 `t` 过滤（R38） | §11.8 |
+| 老数据兜底 | `created` 兜底 + `temporal: inferred`，由 `repairMeta` 逐步补齐 | §七 / `data-contract.md §2` |
+| 召回保留 | 事件流永久 append-only；界面展示最近 **50** 次 | `ui.md §12` / `api.md §2.7` |
+
+**唯一仍开放的**：本文件与代码的差异（`open-questions.md §3` 的实测项 + §4 的数字冲突）——
+它们不是待拍板口径，是待验证事实。
 
 ---
 
-## 十八、v3.6：四个「看起来正常」的缺陷（2026-11-06）
+## 二十一、置顶条目：唯一的「推送」通道
 
-> 动因：用户三条反馈——「不知道怎么开始用」「记录 tab 和本项目都是空的」「总览点确认无效」。
-> 三条都不是新需求，是**已有功能坏了**，而且坏法一致：**失败被渲染成了合理状态**。
+记忆库一直是**拉取**模型：`memory_recall` 由模型主动调用，命中才注入。
+但有一类条目——「思考与回答一律使用中文」——它的价值恰恰在于**不依赖模型想起来去查**：
+实测 promote 之后 11 个会话、3 次 recall，命中它的只有 2 次。靠检索生效的原则，等于没有生效。
 
-### 18.1 缺陷一：假空态换了个入口复发
+所以 `pinned: true` 的个人域条目走另一条路：注册成 system prompt 段落，每个请求都在。
+**这是推送，代价是每请求都付费，因此必须有硬预算。**
 
-| 项 | 内容 |
-|---|---|
-| 现象 | 在 `V2.1.25-dev` / `submodule/sz-web-dzh-gslx` 下打开，本项目与会话 tab 均为空 |
-| 根因 | 客户端拿 **cwd 末段**当项目名（`V2.1.25-dev`、`sz-web-dzh-gslx`），而库里项目叫 `sz-web`。`snapshot` 严格按 `entry.project === <末段>` 过滤 → 0 条 |
-| 为什么难发现 | v3 修过一次「拿不到 cwd」，这次是「拿到了却猜错名字」。两次都表现为同一个假空态 |
-| 修法 | 新增 `core/src/project.ts`：cwd 原样送 core，按 `work/<project>/index.md` 的 **项目名 + aliases** 解析（精确 > 前缀，同层长别名优先）。返回带 `matchedBy` / `matchedAlias` / `reason` |
-| 判据 | 解析成功可说「由别名 V2.1.25-dev 推断」；失败必须说「cwd 里没出现已知项目名（已知：sz-web）」 |
+### 21.1 四条硬约束
 
-**关键决策：别名属于数据，不属于代码。** 分支目录叫什么，只有用户知道；
-把它写进 `index.md` 的 frontmatter，才是「人可审、可 git 管」。
+1. **只放个人域**（默认）：工作域置顶按分支变化，塞进所有会话就是 `_shared` 老坑的重演
+   （一个分支的架构结论套到另一个分支上就是错的）。要跨分支生效，写进个人域。
+2. **预算 256，超了跳过整条**，不截断正文——半句话的原则比没有原则更危险；
+   跳过的条数必须写进段落（静默丢弃会让人以为全都注入了）。
+3. **排除 `rejected`，保留 `stale`**：被驳回的条目已不再被信任，注入它就是让模型照错的做；
+   待复核不等于已证伪，拿掉一条仍在用的原则，代价比多付几十 token 大。
+4. **单一注册点**：段落名 `memory-ops:pinned-rules` 全局只能注册一次（重名抛错）；
+   排序值 10 = 「先知道你是谁(0) → 再知道必须守什么(10) → 最后才是能调什么(1000)」。
+   名字与文案改动不进入模型可见文本，但会作废 KV cache，所以措辞固定。
 
-**空态标题不再撒谎。** 早先恒为「当前项目还没有相关记忆」，即使真实原因是「没认出项目」。
-现在三种标题分开：`<项目> 还没有相关记忆` / `没认出当前项目` / `没拿到当前目录`，
-且降级条里直接给出修法（加一行 `aliases`）。
+### 21.2 按会话冻结（策略 A）
 
-### 18.2 缺陷二：状态机用错表，确认按钮必然失败
+宿主同步求值段落 `text`，而 `store.scan()` 是 async，所以必须先缓存（`pinned-cache.ts`）：
+同步读内存、异步刷新。每个会话在**第一次组装时快照一次**，之后本轮对话内不再变——
+会话中途改置顶，新会话生效、老会话保持一致（避免 KV cache 作废，实测单次 20–57 万 tokens）。
 
-| 项 | 内容 |
-|---|---|
-| 现象 | 总览点「确认」完全没反应；进详情再点，报 `非法状态迁移：hypothesis → confirmed` |
-| 根因 | 有两张表（自动爬升 / 人拍板），`setStatus` 用了**自动表**。而队列里最常见的就是 hypothesis |
-| 为什么是设计错误 | 「人确认」不该被要求先让机器自动爬两级。observed/reinforced 是**无人看管时的信任机制**，不是人的前置条件 |
-| 修法 | `schema.ts` 拆出 `HUMAN_STATE_TRANSITIONS` + `canHumanTransition`；`setStatus` 改用它。自动表保持严格，`promote` 作业继续用它 |
-| 仍然拒绝 | 人不能把 `confirmed` 降回 `hypothesis`（伪造历史），驳回的 30 天静默也不能跳过 |
+**冷启动不能冻结空串**：进程刚起、首次 scan 未回来时 `text` 为空，此时若冻结空串，
+该会话永远拿不到内容。所以只有「已经读到过快照」才允许冻结；未就绪时返回空串并继续后台读。
 
-**总览静默是第二个独立缺陷。** 每个按钮都是 `void call(...).then(reload)`：
-成功靠列表消失暗示，**失败零提示**。于是「确认失败」在界面上表现为「确认无效」，
-用户合理地怀疑整套系统坏了。现在每个动作都出结果条，红色那条直接带宿主原文。
+### 21.3 与总览的关系
 
-### 18.3 缺陷三：会话 tab 的「为什么注入」永远为空
-
-| 项 | 内容 |
-|---|---|
-| 现象 | 上面写「本次注入 3」，下面「为什么注入」却写「本会话还没有检索记录」 |
-| 根因 | ① 统计的是**全库**最近 200 条事件，没按 sessionId 过滤；② `reasons` 只在传 `query` 时生成，而会话 tab 从不传 query |
-| 修法 | 按 sessionId 过滤事件；原因从 **recall 事件本身**派生（哪次检索、命中哪个词、多少 tokens、什么时候）；`recalled` 与 `injected` 分开（次数 ≠ 条目数） |
-| 额外收益 | 项目解析失败时，这一栏也会说清「没认出项目」而不是空着 |
-
-### 18.4 缺陷四：`skills.list()` 是异步的，却被当数组用
-
-| 项 | 内容 |
-|---|---|
-| 现象 | 常驻前缀恒显示 **171**（只有框架），从来没到过 361 |
-| 根因 | 宿主签名是 `list(options): Promise<SkillSummary[]>`。插件同步调用后直接 `.filter` → `TypeError: all.filter is not a function` → 被 catch 成「读不到 skill」 |
-| 为什么难发现 | 数字**有值**（171 是合理的框架开销），所以没人怀疑它错。错误被渲染成了合理 |
-| 修法 | `listSkills` 改 async，bridge 的 `overview` 路由 `await` 它；启动探测加 `.catch` 明确记日志 |
-| 回归测试 | `host.test.mjs` 新增两条：async skills 必须计入 catalog（`billed = catalog + 171`）；抛错时 `state=error` 而不是「没有 skill」 |
-
-### 18.5 这一轮的共同教训
-
-**四个缺陷全都不是「功能没写」，而是「失败伪装成了正常」。**
-
-| 伪装形态 | 用户看到的 | 真实情况 |
-|---|---|---|
-| 猜错项目名 → 过滤成空 | 「本项目没有记忆」 | 35 篇都在 |
-| 静默 catch 掉 TypeError | 「171 tokens」 | 应该是 361 |
-| 失败不打日志 → UI 只 reload | 「点了没反应」 | 报了非法迁移 |
-| 用不存在的 query 反推原因 | 「本会话没有检索记录」 | 有 3 次注入 |
-
-对应的通用防线，已写进测试而不是只写进文档：
-
-1. **三态必须分开**：`resolved` / `unknown` / `noData` 各自有文案，不许合并成一个空态
-2. **失败必须可见**：写操作一律出结果条，带宿主原文（`wiring-ui` 禁止裸 `void call`）
-3. **异步服务必须 `await`**：假 ctx 要能注入真服务，否则那条路径永远跑不到
-4. **数字要么对、要么明说算不出**：`null` 与 `0` 不许混用（沿用 v3 口径）
-
-### 18.6 验证方式
-
-| 手段 | 覆盖 |
-|---|---|
-| `pnpm run check` | 149 + 84 = **233 项**，typecheck 0 错误，静态审计 0 问题 |
-| 真机渲染（真实组件 + 真实 core 数据 → 无头 Chrome） | 本项目 / 未认出 / 无 cwd / 会话 tab / 总览失败反馈 五张截图 |
-| 构建产物 + 真 HTTP 桥 | `lib/index.js` 起桥，`snapshot` 认别名、`confirm`/`reject`/`undoReject` 均 200 |
-| 真实库副本 | `/tmp/mo-verify`：`V2.1.25-dev → sz-web，35 条` |
-
-> 「真机渲染」这一栏值得单独说：之前的验证都停在「DOM 特征存在」，
-> 而这次四个缺陷里有三个是**画面正确、数字错误**，DOM 检查全都会通过。
-> 只有把真实数据喂给真实组件再截图，才看得出「171 不该是 171」。
-
----
-
-## 十九、跨表面跳转：「去未命中工作台」点了没反应（2026-11-10）
-
-### 19.1 现象与根因
-
-会话记忆 tab 上那颗「去未命中工作台」按钮，点下去**完全没有反应**。
-
-根因是**接线断了**，不是逻辑错：`SessionMemoryView` 读 `props.onGotoMisses`，
-而 `registerSessionView` 注入的只有 `{ ctx }` → 执行 `undefined?.()`，静默返回。
-
-这是本仓第 N 次同类缺陷（§13.1「回车后毫无反应」、§17 的 `stream.ts` 逗号表达式、
-§18.2 的总览静默）：**可选调用符 `?.()` 会把「没人接线」伪装成「什么都不用做」**。
-
-### 19.2 为什么不是补一行 prop 就完事
-
-就算把回调传进去，跳转也到不了位——两个表面是**两棵独立的 React 树**：
-
-| 表面 | 宿主扩展点 | 分区状态 |
-|---|---|---|
-| 会话记忆 tab | `conversation.view` | 无 |
-| 侧栏记忆面板 | `sidebar.panellist` + `main` | `MemoryOpsPage` 里的局部 `useState` |
-
-另一个表面碰不到那个 `useState`，而且**面板很可能压根没被打开**。
-所以拆成两件事落地：
-
-1. `requestPane(pane)` 写下待处理请求（模块级单例，面板没挂载也不丢）；
-2. `gotoPane(ctx, pane)` 再用宿主 `layout.selectPanel(PANEL_ID)` 把主面板拉起来。
-
-面板侧用 `usePaneRequest()` 订阅、在 effect 里 `consumePaneRequest()` 消费，
-避免渲染期做副作用导致重复跳转。
-
-### 19.3 拿宿主服务的两条路
-
-`ctx.get('layout')` 在服务未就绪时会返回 undefined —— 这个坑 `remember.ts` 已经踩过一次
-（§8.1：注册被静默跳过）。所以 `registerSessionView` 里两条路都铺：
-
-- 优先 `ctx.inject(['layout'], …)` 等**服务就绪**后拿实例，随 disposer 清理；
-- 拿不到就退回 `ctx.get`；
-- 两条都失败时 `gotoPane` 返回 `false`，**由组件明确提示「打不开记忆面板」**，不再静默。
-
-> 关键设计：`gotoPane` **先写请求再尝试切面板**。
-> 即使 `selectPanel` 失败（主面板未注册），请求仍保留——面板下次被打开时依然落在正确分区。
-> 返回 `false` 只表示「现在没切过去」，不表示「这个操作丢了」。
-
-### 19.4 验证
-
-`wiring-ui.test.mjs` 新增 5 条（当时全量升至 89 项，此后继续增加，现共 90 项）：
-
-| 断言的 | 挡住的回潮 |
-|---|---|
-| `registerSessionView` 的 inject 必须给 `onGotoMisses` | 退回「只注入 `{ ctx }`」 |
-| 不许出现 `onGotoMisses?.()` | 可选调用再次把「没传」变成静默 |
-| 面板必须 `usePaneRequest` + `consumePaneRequest` | 请求写下来没人读 |
-| `gotoPane` 真的写请求 + 调 `selectPanel('memory-ops')` | 空实现冒充跳转 |
-| 没有 layout 服务时返回 `false`，且请求仍保留 | 假装成功 |
-
-> 这类缺陷的通用防线只有一条：**「按钮背后到底有没有实现」必须能被静态断言**。
-> 纯函数测试全绿、`tsc` 全绿（`?.()` 合法），只有这种断言能拦住。
-
----
-
-## 二十、记忆作用域：主仓 / 子模块 / 分支
-
-### 20.1 问题：一维 `project` 挡不住两类串味
-
-原模型的 `project` 只有路径第二段，于是 `work/sz-web/` 里 35 条记忆对任何场景都可见。
-真实后果不是「读不到」，而是**读到别人的结论并当成事实用**：
-
-| 串味 | 证据（迁移前实测） |
-|---|---|
-| 子模块之间 | `issues/` 下 15 条中 12 条是 `gslz-*` / `gslx-*` 定制专属，与主仓平台缺陷并列 |
-| 主仓读子模块 | 无任何隔离机制，`project === 'sz-web'` 即全部可见 |
-| 分支之间 | 35 条中 33 条无 `branch` 字段，V2.1.24 与 V2.1.25 完全共享 |
-
-**为什么这比空态更危险**：空态会被察觉并追问；串味会被直接采信。
-
-### 20.2 模型：二维，统一按分支建目录（单线项目不留特例）
-
-```
-work/<project>/<branch>/<分类>/条目.md   分支专属
-work/<project>/_shared/条目.md          该项目全分支共享（有意）
-work/<project>/index.md                 项目索引与声明处
-```
-
-**单线项目（如 memory-ops，只有 main）也用同一结构**：`work/memory-ops/main/issues/x.md`。
-
-为什么不给单线项目一个「flat 模式」跳过分支维度：两套目录规则意味着每个读取方
-都要先判断「这个项目属于哪一类」，而分类一旦判错，表现是**静默读错**
-（把别人的记忆当自己的），不是读不到。统一成一套结构，判错的可能只剩
-「项目名认错」一种。代价只是多一层目录，而这一层恰好自解释。
-
-**分支必须由项目声明**：`work/<project>/index.md` 的 `branches:` 字段。
-因为路径第三段可能是分支（`V2.1.25-dev`）也可能是分类目录（`issues`），
-字符串分不出来；且 `main` / `dev` 这类非版本号分支名无法凭形状识别。
-声明缺失时退回版本号形态兜底（兼容存量），但**非版本号分支名必须声明**——
-未声明时会被判为「未落分支」，这是 `isUnscopedEntry` 的判据。
-
-可见性（`scope.ts` → `isEntryVisible`）：
-
-| 会话视角 | 可读主仓 | 可读子模块 | 可读兄弟 |
-|---|---|---|---|
-| 主仓 `sz-web` | ✅ | ❌ | — |
-| 子模块 `sz-web-dzh-gslx` | ✅（父链） | ✅ 自己 | ❌ |
-
-**父子关系显式声明**在 `work/<project>/index.md` 的 `parent:` 字段。
-不靠 `sz-web-dzh-*` 命名前缀去猜——命名是外部约定，不是库内事实；
-本仓库已为「猜名字」付过一次代价（§18.1 / `project.ts` 事故注释）。
-
-### 20.3 分支相容与失败语义
-
-`branchMatches`：精确相等，或条目分支是会话分支的「前缀 + `-`」。
-`V2.1.25-dev` 覆盖 `V2.1.25-dev-6594-6649`（特性分支继承主线结论），
-反向不成立（特性分支的临时结论不许上浮）。
-
-分支识别 **git 优先**（`rev-parse --abbrev-ref HEAD`），失败才退回目录名，
-且结果必须标明来源 `git` / `path`。detached HEAD 返回 `HEAD`，按失败处理，
-不产出 `branch: 'HEAD'` 这种既查不到也不算错的值。
-
-> `UNKNOWN_BRANCH_POLICY` 默认 `'show'`（识别不出分支仍展示 + 挂提示）。
-> 理由见 §18.1 的同一原则：**把「不知道」渲染成「没有」比不精确更危险**。
-> 若判定「宁可空也不串」，改成 `'hide'`，只此一处开关。
-
-### 20.4 迁移前的两个真缺陷（已修）
-
-**缺陷一：子模块被解析成主仓。** 主仓 `index.md` 的 `aliases` 登记了子模块名
-`sz-web-dzh-gslx`（历史笔误），于是子模块 cwd 同时命中「主仓别名」与「自己的项目名」，
-**同分**，原实现依赖数组顺序 → 归给主仓 → 规则④从入口就失效。
-修法：`resolveProject` 排序改为 `项目名 > 别名 > 前缀` 分层，不依赖顺序。
-
-**缺陷二：老扁平布局被当成分支。** 若把 `work/<project>/` 的第三段一律当分支，
-`issues/` 会变成 `branch: 'issues'`，于是所有 issues 记忆只有「issues 分支」可见——
-一次结构误认就能让大半记忆全场不可见。修法：`looksLikeBranch` 只认版本号形态
-（`V2.1.25-dev`）或 `index.md` 显式声明的分支名，其余按共享处理。
-
-### 20.4.5 未落分支 ≠ 有意共享（`unscoped` 标记）
-
-`branch: null` 有两种来源，可见性相同但意图相反：
-
-| 来源 | 含义 | 该不该出现在迁移待办里 |
-|---|---|---|
-| `_shared/` 目录 | 有意让所有分支共享 | 否，是设计 |
-| 项目根或老分类目录 | 还没归类到分支 | **是，是缺陷** |
-
-若两者混成一个 null，「还有多少条没迁移」永远算不出来，迁移就永远做不完。
-所以 `MemoryEntry` 带 `unscoped` 字段，由 `isUnscopedEntry(path, declared)` 判定。
-
-> 实现坑：`isUnscopedEntry` **必须收到项目的 `branches:` 声明**，否则
-> `main` 这类非版本号分支名会被误判为「未落分支」。真实踩到过：
-> memory-ops 的 `main/architecture/x.md` 已被正确解析为 `branch: main`，
-> 但函数未收到声明、走了形态兜底，仍报「待迁移」——两处结论打架。
-
-### 20.4.6 `_shared` 只装机制性知识（防「共享层变垃圾桶」）
-
-**真问题**：把项目级共享层当垃圾桶用，`sz-web` 的 23 条记忆全挂在「所有分支可见」，
-等于让 `V2.0.19-dev` 读到了它根本没有的架构结论。
-`V2.1.25-dev` 比老分支多出的东西，套回去就是错的——这是**严重误用**，不是不精确。
-
-准入标准只有一条：**这条知识随不随版本变化**。
-
-| 准入 | `kind` | 例子 |
-|---|---|---|
-| ✅ 可共享 | `mechanism` | git submodule 怎么修、codegraph 怎么建、dzhpatch 怎么处理 |
-| ✅ 可共享 | `convention` | 命名规范、存放规范、协作规则 |
-| ❌ 不可共享 | `architecture` / `mapping` / `contract` | 模块地图、项目梳理、某版本的 API 契约 |
-| ❌ 不可共享 | `unscoped` | **分支待定**，留在项目根等人工判定 |
-
-`store.branchPathOf` 在写入时强校验：往 `_shared` 写 `architecture` 会直接抛错，
-不靠人记得。写错一个「看起来通用」的架构文档，代价是全场读到错结论。
-
-### 20.4.7 待定 ≠ 有意共享
-
-两者可见性相同（都对全分支可见），但意图相反：
-
-| 状态 | 位置 | 该不该催办 |
-|---|---|---|
-| 有意共享 | `work/<project>/_shared/` | 否，是设计 |
-| 分支待定 | `work/<project>/<分类>/`（项目根） | **是，必须催办** |
-
-混成一个状态，「还有多少条没定分支」永远算不出来，迁移就永远做不完。
-界面用 `unscoped` 字段标黄，并显示「待定 N 条」。
-
-### 20.4.8 一个假清零：`unscoped` 判据写错后缀
-
-**现象**：界面显示「待定 0 条」，实际有 11 条记忆没落分支。
-gslx 的 8 条「临夏定制」直接摊在 `work/sz-web-dzh-gslx/` 下，全部漏报。
-
-**根因**：`isUnscopedEntry` 写成 `third.endsWith('.md')` → 把所有躺在项目根的文件
-都当成项目索引 `index.md`。判据必须是**精确文件名**，不是后缀。
-
-**为什么危险**：这是本仓库第三次栽在「失败看起来像成功」上（§18.1 假空态、
-§18.2 静默失败、本次假清零）。前两次错在渲染，这次错在**统计**——
-一个假的 0 比一个错的数字更糟，它会让待办永久消失。
-
-修完当场暴露 11 条真实待办，全部归位。
-
-### 20.4.9 校验写了但没接线（比没写更危险）
-
-**事故**：`_shared` 准入校验写在 `branchPathOf` 里，而它**只被测试调用**。
-真正的写入函数 `createEntry` 压根没接它。
-
-后果：45 项测试全绿、我上一轮还挺自信地说「写错直接抛错，不靠人记得」——
-**那句话当时是假的**。任何真的往 `_shared` 写 architecture 的调用都不会被拦。
-
-**为什么会这样**：测试测的是 `branchPathOf` 自身，不是「写入路径被拦住」。
-函数正确 ≠ 机制生效。
-
-**修法**：
-1. 校验下沉进 `createEntry`（真正的写入必经之路），不指望调用方自觉
-2. 测试改成调 `createEntry` 并断言 `rejects`
-3. **反向验证**：临时注释掉校验，确认测试变红 4 项 —— 否则不知道测试有没有牙
-
-**巡检（`pnpm run scope-audit`）是兜底，不是主防线**。它管三种主防线够不着的情况：
-校验上线前的存量、人手改文件绕过 API、判定标准变化后的旧数据。
-报出的每条都带**具体修法**（该搬去哪、缺什么字段），不是抽象警告。
-
-> 同类教训：巡检本身也会退化成「永远输出 ✅ 的装饰品」。
-> 所以它也有测试，且用例都造真实违规库断言抓到；还有一条「完全合规时零发现」
-> 防止它永远报错。两个方向都要钉住。
-
-### 20.4.10 `aliases` / `branches` 两个字段已废弃
-
-**决策**：字段全删，改用目录结构 + git remote。
-
-| 字段 | 原来干什么 | 为什么能删 |
-|---|---|---|
-| `branches` | 声明哪些目录名是分支 | 与目录结构**完全冗余**；且两处维护必然不同步（建了目录忘了改声明 → 该分支判不出） |
-| `aliases` | 登记「哪些目录名属于我」 | 承担的其实是两件已独立的事：分支归属（走目录结构）、仓库身份（走 git remote，改名不失效） |
-
-**替代方案：`git remote` 认项目。** remote URL 是仓库固有身份，
-`…/zhongxing/V2.1.25-dev` 的 remote 仍是 `sz-web.git`——目录叫什么、开几个分支副本都不影响。
-这比别名可靠：别名漏一条就变空态，remote 不会。
-
-识别顺序：`git remote 仓库名` → 路径精确 → 路径前缀。
-remote 会说谎的两种情况都兜住了：不是 git 仓库（退回路径）、仓库名 ≠ 项目名
-（`memory-ops` 的 remote 是 `memory-ops-dsh`，退回路径并提示「库里没有同名项目」）。
-
-**删字段当场暴露的回归**：`work/memory-ops/main/…` 被判成「未落分支」——
-因为 `looksLikeBranch` 只认版本号形态，`main` 不在其中。
-修法：内置 `COMMON_BRANCH_NAMES`（main/master/dev/develop/trunk/release）。
-两类分支名性质不同，不能一刀切：
-
-| 类别 | 例子 | 识别方式 |
-|---|---|---|
-| 通用名 | main / master / dev | 内置，无需任何声明 |
-| 项目特有 | V2.1.25-dev / feature-x | 版本号形态，或项目声明 |
-
-删字段的正确做法是**静默忽略旧值**：老库里的 `aliases` 照旧躺在文件里，
-解析时不读、不报错。让老库直接崩，比读不到更糟。
-
-### 20.4.11 `index.md` 回归纯说明：parent 也删了
-
-`index.md` 曾同时承担三件事：声明（`parent`）、导航（手写目录表）、
-索引层（`layer: l0`）。**只有第三件是它的正当职责**。
-
-| 职责 | 处置 | 理由 |
-|---|---|---|
-| `parent:` 父子关系 | **删** | 机器本来就知道：向上找第一个「自己是已知项目检出」的目录 |
-| 手写目录导航表 | **删** | 必然过时：`sz-web/index.md` 曾列 `gslx/`，实际早已是 `V2.1.25-dev/` |
-| `layer: l0` 索引标记 | 保留 | 它标记「这是索引类文件」，与文件是否是唯一载体无关 |
-
-**父项目推断**（`inferParentProject`）：从 cwd 逐级向上，每层读 `git remote`，
-遇到的第一个已知项目即父项目，最多 5 层。
-
-为什么不能靠路径字符串：`…/zhongxing/V2.1.25-dev/submodule/sz-web-dzh-gslx`
-里**没有任何 `sz-web` 字样**（父目录叫 `V2.1.25-dev`），字符串匹配必然失效。
-
-为什么只认最近一层：子模块标准布局是 `<父仓根>/submodule/<子模块>`，
-父仓根与子模块之间隔着 `submodule/`，只查直接父目录会扑空。
-
-**导航改为实时生成**：`snapshot.nav` 从真实条目聚合
-（目录 → 条目数 / token / 类型），结构由数据决定，
-目录里没条目就不会出现，不会像手写表那样列出早已不存在的目录。
-
-> 又一次同型缺陷：`inferParentProject` 函数测了 4 项全绿，
-> 但把 `resolveScope` 里的接线注释掉后**测试全绿**——和 `_shared` 准入那次一模一样。
-> 补了两条断言 `resolveScope` 输出的集成测试，再临时禁用接线验证会变红（2 项）。
-> **函数正确 ≠ 接线生效**，这个教训出现三次了。
-
-### 20.4.12 隐藏目录：`.dsh` ↔ 项目 `dsh`
-
-**真场景**：DSH 的运行时目录是 `~/.dsh`（`sessions` / `cache` / `profiles` 都在里面），
-它的记忆项目叫 `dsh`。路径分段是 `.dsh`，与项目名 `dsh` **永远不相等**，
-于是在 `~/.dsh` 或 `~/.dsh/sessions` 下开会话认不出项目 → 假空态。
-
-这是通用形态，不止 `.dsh`：`.config`、`.vscode`、`.memory-ops` 同理。
-修法：分段归一化时去掉**前导点**再比，比给每个项目手写别名可靠。
-
-> 只去前导点，不动中间的点：`v2.1.25-dev` 这类版本名里的点必须保留。
-> 隐藏目录精确匹配给略低的分，同分时优先非隐藏目录（更具体）。
-
-### 20.4.13 导航按目录聚合，不是文件清单
-
-**真缺陷**：`dsh/main/` 下没有子目录时，导航把每个文件列成一条——
-导航退化成文件清单。导航要回答「去哪找」（几层目录、各有多少条），
-不是「有哪些文件」（那是检索该做的）。
-
-修法：分类层必须是目录，文件名不参与聚合。
-
-### 20.4.14 记录流状态按类型区分（决策没有「进行中」）
-
-**真困扰**：记一条**决策**，界面也给出「开始」按钮。点完状态变 `todo`，
-但系统没记录任何新事实——只是把标签从 `open` 换成 `todo`。
-这个状态是借来的待办模板，不承载信息。
-
-**根因**：5 种类型共用 `open → todo → done / dropped`，而它们的生命周期不同。
-
-| 类型 | 状态 | 理由 |
-|---|---|---|
-| 待办 / 计划 | open → todo → done / dropped | 「开始做」是真实动作 |
-| 问题 | open → todo → done / dropped | 排查有过程，可标「在查」 |
-| **决策** | open → done / dropped | 定了就是定了 |
-| **想法** | open → done / dropped | 只有「采纳/搁置」 |
-
-修法：`KIND_STATES` 定义在 `schema.ts`，`updateInbox` 按**当前行的类型**校验，
-被拒时说清「可用哪些状态」而不是只报「非法」。UI 用同一个 `statesOfKind`
-决定「开始」按钮是否出现——不在界面另写一份类型表。
-
-**「进行中」补上了出口**：这个数字原先只存在后端 `throughput.todo`，界面看不到，
-于是用户点了「开始」之后没有任何反馈。现在它出现在吞吐 KPI 里，
-并且**进入 todo 会记一条 `inbox-start` 事件**——状态只说现在，
-事件才能回答「开了头多久没结」。
-
-> 为什么不加表格列：INBOX 是 5 列固定契约，加列会让所有存量行错位。
-> 而"什么时候开始"天然是**事件**而不是状态。
-
-> ⚠ 测试方式踩坑：`actions.*` 走 `guard`，失败**返回 `{ ok: false, error }` 而不抛**。
-> 头一次用 `try/catch` 测这个，于是「拒绝成功」被当成了「通过」——
-> 差点把缺陷写成正确。断言返回值，不要假设它会抛。
-
-### 20.5 验证
-
-`scope.test.ts` 26 项 + `project.test.ts` 3 项 + `scope-migrate.test.ts` 5 项回归。本轮 core 与 plugin 当时共 337 项全绿。
-
-| 断言的 | 挡住的回潮 |
-|---|---|
-| 子模块可读父、主仓不可读子、兄弟互不可见 | 退化成「全部可见」 |
-| 主线覆盖特性分支，反向不覆盖 | 特性分支结论上浮污染主线 |
-| 前缀必须带 `-` | `V2.1.2` 吃掉 `V2.1.25` |
-| 项目名整层压过别名 | 子模块再被主仓别名抢走 |
-| `issues/` 不派生 branch | 老布局记忆全场不可见 |
-| detached HEAD 不产出 `BRANCH=HEAD` | 垃圾分支名进库 |
-| 父链带环保护 | `parent` 写错导致死循环 |
-
-### 20.6 存量迁移（已执行）
-
-`packages/core/scripts/scope-migrate.ts` 默认**只读 dry-run**，逐条给出归属建议、
-依据、置信度与疑点；确认后 `--apply` 执行，`--rollback` 整批还原。
-执行结论记录在 `docs/scope-migration-record.md`。
-
-> 迁移报告是**过程产物**（含本机路径、且每次跑都会变），故不入库。
-> 入库的只有执行结论与可复用的脚本。
-
-**为什么不自动搬**：「这条属于 gslx 还是主仓」是业务判断。实测中，
-`maps/sz-web-模块地图快照` 因「定制」列写了 18 次 wlmq 差点被判给 wlmq，
-而它实际是主仓 135 个模块的清单；`issues/因事因案save…` 标题毫无子模块痕迹，
-正文却明写 `sz-web-dzh-gslz packages/modules/src/data-screen`。
-两类判错的代价相反（丢主仓知识 / 泄漏定制细节），必须人来拍板。
-
----
-
-## 二十一、置顶条目注入：补上「推送」通道（2026-11-20）
-
-### 21.1 问题：原则只有被检索才存在
-
-用户提出：「记忆库里有一条『所有会话的思考过程和结果全都使用中文』，为什么没有生效」。
-
-查证结果是**它从来没有机会生效**，而不是写错了：
-
-| 事实 | 证据 |
-|---|---|
-| 条目是 L2 详情层 | `personal/principles.md` 的 frontmatter `layer: l2` |
-| 插件只注册了两个入口 | `index.ts` 里 `ctx.inject(['webServer'])` 与 `ctx.inject(['tools'])`，没有 system prompt 注入 |
-| 生效依赖模型自己想起来查 | `memory_recall` 是**拉取**模型；实测 promote 后 11 个会话、3 次 recall，命中它 2 次 |
-| 本会话 system prompt 里一个字都没有 | 解压 session 日志：`includes('AGENTS') === false` |
-
-§九 撤销「建 personal-memory skill」时留过一句话：「若将来确实需要（例如希望 agent
-在用户没提『记忆』二字时也主动来查），正确做法是让插件自动生成 SKILL.md」。
-本次选择的是**比 skill 更省**的那条：直接把置顶条目注册成系统提示词段落。
-
-### 21.2 通道：`systemPrompt.section()`
-
-```ts
-ctx.inject(['systemPrompt'], (ctx) => ctx.systemPrompt.section({
-  name: 'memory-ops:pinned-rules',
-  order: 10,                       // persona(0) 之后、工具引导(1000) 之前
-  text: () => cache.renderFor(sessionId),
-  interpolate: false,
-}))
-```
-
-### 21.3 四条硬约束（读 `system-prompt/src/index.ts` 得出，不是猜的）
-
-| # | 约束 | 后果 |
-|---|---|---|
-| 1 | `section.text` 只接受**同步**返回值（`index.ts:669` 无 `await`） | `store.scan()` 是 async，必须另建同步缓存 |
-| 2 | 变量插值是**严格**的：未注册的 `{{x}}` 会让整次组装抛错 | 记忆正文是任意 Markdown，**必须 `interpolate: false`**，否则一条含 `{{` 的记忆能炸掉全部请求 |
-| 3 | `AssembleContext.agent` 只有 `id`（`dispatch.ts:174`） | 组装期拿不到 cwd，**不能按项目判断该不该注入** |
-| 4 | 组装发生在 `agent/pre-step` 之前 | 想「本步改、本步生效」做不到 |
-
-约束 3 直接决定了 21.4 的取舍。
-
-### 21.4 两个决定
-
-**① 只注入个人域。** 工作域置顶条目按分支变化；跨会话注入就是 `_shared`
-那个坑的重演（`schema.ts` 的 `SHARED_BRANCH`：一个分支的架构结论套到另一个
-分支上就是错的）。配置项 `injectWorkPinned` 默认 false，要跨分支就写进个人域。
-
-**② 按会话冻结（策略 A）。** 系统提示词一变，当前会话 KV cache 作废（实测单次
-20–57 万 tokens）。因此每个会话在第一次组装时快照一次，之后不变：
-
-| | 会话中途改置顶 | 代价 |
-|---|---|---|
-| A（采用） | 新会话生效，老会话保持前后一致 | 改完要新开会话才看到 |
-| B（未采用） | 立即生效 | 每次改条目作废一次会话缓存 |
-
-A 也更符合语义：同一轮对话里规则悄悄换掉，模型前几步的依据就再也对不上了。
-
-### 21.5 两个必须显式处理的边界
-
-| 边界 | 错误做法 | 现在的做法 |
-|---|---|---|
-| 冷启动时首扫未回 | 返回 `''` 并**冻结** | 只返回 `''` 不冻结 —— 冻结了那个会话永远拿不到内容 |
-| 超预算 | 静默丢弃多余条目 | 跳过并写进段落：`另有 N 条置顶条目超出 256 tokens 预算未注入` |
-
-### 21.6 记账：常驻前缀多了一个桶
-
-原来 `billedTokens = catalog + frame`。多出一段注入却不计入，顶栏那个数字就会
-**低于真实付费量**——正是 §十二 修过的同类错误。现在：
-
-```
-const 常驻前缀 = catalog（skill description）
-               + frame（<available_skills> 框架 171）
-               + injected（置顶条目，唯一由用户直接控制大小的每请求成本）
-```
-
-`injected` 单列而不并进 catalog：只有单独一格，「取消一条置顶能省多少」才可回答。
-
-实测（本机，一条原则）：`0 + 171 + 58 = 229`。
-
-### 21.7 未做的事
-
-- **不自动挨个条目注入**：只有 `pinned: true` 才进。全量注入就是第二个重型知识库。
-- **不做 `agent/pre-step` 钩子**：按会话冻结之后，它带来的只是「本步改本步生效」，
-  而那正是策略 A 主动放弃的语义。
-- **不改写 `memory_recall`**：拉取通道不变，两者并存。
+置顶段自身的 token 估算并入 `residentTokens`（`bridge.ts` 的 `pinnedTokens`）。
+报低了比不报更有害——那个数字是产品第一指标。

@@ -1,0 +1,13 @@
+flowchart TB
+  H["hypothesis"] -->|"跨会话重复≥2"| O["observed"]
+  O -->|"跨会话重复≥3 且无反驳（R10）"| R["reinforced"]
+  R -->|"人确认（R9）"| C["confirmed"]
+  H -->|"人可直接确认（R9）"| C
+  O -->|"人可直接确认（R9）"| C
+  C -->|"人驳回（R11）"| RJ["rejected · 30 天静默"]
+  RJ -->|"撤销 undoReject（R11）"| R
+  C -->|"锚点失效 / 90 天未引用（R13）"| S["stale · 降权 0.4（R14）"]
+  S -->|"复核通过"| C
+  S -->|"134 天（R13）"| AR["archived"]
+  C -->|"归档"| AR
+  AR -->|"恢复"| C

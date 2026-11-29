@@ -1,0 +1,21 @@
+flowchart TB
+  subgraph PER["每请求付费 · per-request"]
+    P1["skill descriptions"]
+    P2["目录框架 171"]
+    P3["置顶注入 ≤256（R3）"]
+  end
+  subgraph ONCE["按需付费 · on-demand"]
+    O1["L1 索引层文件（本机实测 286）"]
+  end
+  subgraph NEV["不直接付费"]
+    N1["L2 详情层正文"]
+    N2["全库 tokens"]
+  end
+  P1 --> K["residentTokens（预算 1024）"]
+  P2 --> K
+  P3 --> K
+  K -.->|"对比但不合并"| I["indexTokens"]
+  O1 --> I
+  I -.->|"对比但不合并"| T["totalTokens"]
+  N1 --> T
+  N2 --> T

@@ -1,0 +1,101 @@
+/* tokens.css — 方向 E · 编目室（Catalog Room）
+ *
+ * 三层：primitive → semantic → component。
+ * 这是本方向里**唯一**允许出现字面色值的文件（tools/lint-anti-slop.ps1 的
+ * literal-hex-color 规则对 tokens.css 例外，因为令牌必须是真值）。
+ * 对比度按 WCAG 2.2 公式核算，实测记录见 design/brief-e.md §9。
+ */
+
+:root {
+  /* ---------- primitive · 纸与墨 ---------- */
+  --p-bone: #e7e7dc;        /* 房间地面：骨白偏灰绿，全站底 */
+  --p-bone-2: #dcdccb;      /* 打孔透出的底色 */
+  --p-sheet: #f5f4ea;       /* 抽屉内部纸面 */
+  --p-paper: #fbfaf1;       /* 阅览台的卡 / 账页 */
+  --p-wash: #ecebda;        /* hover 洗色 */
+  --p-wash-2: #e2e1ce;      /* active 洗色 */
+  --p-ink: #191a12;         /* 字与结构线 */
+  --p-ink-2: #4a4c3e;       /* 次级字 */
+  --p-ink-3: #5e6152;       /* 元信息（对纸面 5.7:1） */
+  --p-line: #c9cab6;        /* 发丝线 */
+  --p-line-2: #9a9c88;      /* 强线 / 控件边 */
+  --p-seal: #a03a20;        /* 印章朱：只给「要你拍板」 */
+  --p-ok: #235b3c;          /* 已确认 */
+  --p-danger: #7a1f12;      /* 驳回 / 超期 / 破坏性 */
+  --p-ring: #1d4e89;        /* focus ring：全站唯一 */
+
+  /* ---------- semantic ---------- */
+  --surface: var(--p-bone);
+  --surface-inset: var(--p-sheet);
+  --surface-paper: var(--p-paper);
+  --surface-hole: var(--p-bone-2);
+
+  --fg: var(--p-ink);
+  --fg-soft: var(--p-ink-2);
+  --fg-meta: var(--p-ink-3);
+
+  --line: var(--p-line);
+  --line-strong: var(--p-line-2);
+
+  --attention: var(--p-seal);
+  --positive: var(--p-ok);
+  --danger: var(--p-danger);
+  --ring: var(--p-ring);
+
+  --wash: var(--p-wash);
+  --wash-2: var(--p-wash-2);
+
+  /* ---------- type ---------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
+    "Source Han Sans SC", "Noto Sans SC", "Segoe UI", sans-serif;
+  --font-serif: "Songti SC", "SimSun", "Source Han Serif SC", "Noto Serif SC",
+    "Georgia", serif;
+
+  --t0: 46px;               /* 全页唯一最大：本页要你动手的件数 */
+  --fs-1: 26px;             /* 三率读数 */
+  --fs-2: 17px;             /* 卡面标题 */
+  --fs-3: 14px;             /* 正文 */
+  --fs-4: 12px;             /* 元信息、标签 */
+
+  --lh-1: 1.15;
+  --lh-2: 1.45;
+  --lh-3: 1.7;
+
+  --track-latin: 0.04em;    /* 只用于拉丁标签，中文永不加字距 */
+
+  /* ---------- space：4px 基准网格 ---------- */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* ---------- shape ---------- */
+  --r-0: 0;
+  --r-1: 2px;               /* 控件：唯一圆角 */
+  --chamfer: 14px;          /* 选中卡右上切角：全站唯一 */
+  --hair: 1px;
+  --focus-w: 2px;
+  --focus-offset: 2px;
+
+  /* ---------- component ---------- */
+  --tab-w: 148px;
+  --band-h: 96px;
+  --btn-h: 34px;
+  --btn-minw: 64px;
+  --row-h: 60px;
+  --ledger-w: 420px;
+  --stamp-w: 84px;
+  --tabtick: 6px;           /* 抽屉标签墨条：一件 = 6px */
+
+  /* 组件数据令牌：由渲染层写入（style="--tab-n: 3"），缺省 0 */
+  --tab-n: 0;
+
+  /* ---------- motion ---------- */
+  --m-1: 90ms;
+  --m-2: 160ms;
+  --m-3: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}

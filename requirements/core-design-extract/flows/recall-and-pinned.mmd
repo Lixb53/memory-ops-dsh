@@ -1,0 +1,61 @@
+# 一次取用：拉取 recall + 推送 pinned · 主路径 + 异常分支
+# 规则：R1 第一指标 / R2 三数字分列 / R3 置顶预算 256 / R4 只注入个人域 / R5 排除 rejected
+#       R14 stale 降权 / R16 每次检索记账 / R17 作用域可见性 / R22 count 与 sessions 分开
+flowchart TB
+  subgraph REQ["每个请求 · 组装系统提示词"]
+    Q1{"个人域有 pinned:true?（R4）"}
+    Q2["渲染置顶段：标题 + 条目行 + 结语"]
+    Q3{"置顶段超 256 tokens?（R3）"}
+    Q4["写「另有 N 条未注入」，不截断半句（R3）"]
+    Q5["计入常驻前缀 residentTokens（R1）"]
+    Q6["排除 rejected，保留 stale（R5）"]
+  end
+
+  subgraph RECALL["一次 memory_recall"]
+    R1N["模型发起检索（R16）"]
+    R2N{"作用域可见?（R17）"}
+    R3N["索引层匹配 index / title / tags"]
+    R4N{"有命中?"}
+    R5N["详情层读正文片段，同分按 stale 0.4 降权（R14）"]
+    R6N["记 cite 事件（R16）"]
+    R7N["记 miss 事件（R16）"]
+    R8N{"该 query 已有 miss?"}
+  end
+
+  subgraph COST["成本账本 · 三格"]
+    C1["常驻前缀 per-request"]
+    C2["索引层体积 on-demand"]
+    C3["全库 tokens"]
+  end
+
+  subgraph BAD["空态与失败 · 读不到不等于没有（R28）"]
+    E1["skill 目录 error：显示 —"]
+    E2["skill 目录 empty：171 只是框架"]
+    E3["条目读不到：提示可能已被删除或改名"]
+  end
+
+  Q1 -->|有| Q6
+  Q1 -->|无| Q5
+  Q6 --> Q2
+  Q2 --> Q3
+  Q3 -->|是| Q4
+  Q4 --> Q5
+  Q3 -->|否| Q5
+  Q5 --> C1
+  C1 --> C2
+  C2 --> C3
+  R1N --> R2N
+  R2N -->|否| X1["不计入结果，但记账口径不变"]
+  R2N -->|是| R3N
+  R3N --> R4N
+  R4N -->|是| R5N
+  R5N --> R6N
+  R6N --> C1
+  R4N -->|否| R7N
+  R7N --> R8N
+  R8N -->|是| X2["count+1 且 sessions 去重累计（R22）"]
+  X2 --> X3["进未命中流水线"]
+  R8N -->|否| X3
+  R5N -.读不到.-> E3
+  Q1 -.宿主未提供 skill 服务.-> E2
+  E2 -.持续失败.-> E1

@@ -1,0 +1,132 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>方向6 档案详情</title><link rel="stylesheet" href="common.css">
+<style>
+.screen{--bg:#FBFAF7;--panel:#FFFFFF;--line:#E8E2D6;--ink:#16130F;--muted:#7A7266;
+  --accent:#7A5C2E;--on-accent:#fff;--accent-weak:rgba(122,92,46,.10);
+  --ok:#2E8B62;--ok-weak:rgba(46,139,98,.13);--warn:#B8860B;--warn-weak:rgba(184,134,11,.15);
+  --blue:#3E6DA6;--blue-weak:rgba(62,109,166,.11);--bad:#A8452F;--bad-weak:rgba(168,69,47,.11)}
+.topbar{background:#fff}
+.zone{flex:1;display:flex;overflow:hidden}
+.listcol{width:290px;flex:0 0 290px;border-right:1px solid var(--line);display:flex;flex-direction:column;background:#fff}
+.lc-h{padding:12px 14px;border-bottom:1px solid var(--line)}
+.lc-h .nm{font-weight:700;font-size:13px}
+.lc-h .searchbox{width:100%;margin-top:9px}
+.li2{padding:11px 14px;border-bottom:1px solid #F2EDE3;display:flex;gap:9px;cursor:pointer}
+.li2.on{background:var(--accent-weak);border-left:3px solid var(--accent);padding-left:11px}
+.li2 .txt .t{font-size:12.5px;font-weight:600;line-height:1.35}
+.li2 .txt .m{font-size:10.5px;color:var(--muted);margin-top:4px}
+.detail{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:18px 20px;gap:13px}
+.dhead .t{font-size:20px;font-weight:800;line-height:1.3}
+.dhead .meta{display:flex;gap:8px;align-items:center;margin-top:9px}
+.content{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px;line-height:1.7}
+.tw{background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 16px}
+.tw .sec-title{margin-bottom:11px}
+.axis{margin-bottom:12px}
+.axis .lab{font-size:11px;color:var(--muted);margin-bottom:5px;display:flex;justify-content:space-between}
+.axis .track{height:12px;border-radius:6px;background:#F1ECE2;position:relative;overflow:hidden}
+.axis .track i{position:absolute;top:0;height:100%;border-radius:6px}
+.axis .track .mk{position:absolute;top:-2px;width:2px;height:16px;background:var(--ink)}
+.evi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px 16px;flex:1;overflow:hidden;display:flex;flex-direction:column}
+.evi-h{padding:11px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;display:flex;justify-content:space-between}
+.evi-b{overflow:hidden;padding:8px 0 8px 4px;position:relative}
+.ev{display:flex;gap:11px;padding:7px 0;position:relative}
+.ev .rail{width:2px;background:var(--line);position:absolute;left:5px;top:14px;bottom:-8px}
+.ev:last-child .rail{display:none}
+.ev .kd{width:12px;height:12px;border-radius:50%;border:2px solid var(--accent);background:#fff;margin-top:2px;flex:0 0 auto;z-index:1}
+.ev .bd{flex:1}
+.ev .bd .r1{font-size:12px;font-weight:600}
+.ev .bd .r2{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5}
+.actor{font-size:9.5px;padding:1px 6px;border-radius:4px;font-weight:700;margin-right:6px}
+.a-human{background:var(--ok-weak);color:var(--ok)}
+.a-agent{background:var(--blue-weak);color:var(--blue)}
+.a-sys{background:var(--warn-weak);color:var(--warn)}
+.stats{width:282px;flex:0 0 282px;border-left:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;background:#fff}
+.sbox{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.sbox .label{font-size:11px;color:var(--muted)}
+.sbox .big{font-size:22px;font-weight:800;margin:3px 0}
+.chart{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:8px}
+.chart i{flex:1;background:var(--accent);border-radius:2px 2px 0 0;opacity:.75}
+.vis li{font-size:11px;color:var(--muted);margin:5px 0;padding-left:14px;position:relative;line-height:1.5}
+.vis li::before{content:"·";position:absolute;left:4px;color:var(--accent);font-weight:800}
+.vis li b{color:var(--ok)}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.acts .btn{padding:9px 0;justify-content:center}
+</style></head><body>
+<div class="screen">
+  <div class="topbar">
+    <div class="brand"><span class="mark"></span>记忆库</div>
+    <div class="nav"><a>今天</a><a>待办</a><a class="on">库</a><a>节律</a></div>
+    <div class="grow"></div>
+    <div class="searchbox">⌕ 搜索记忆 / 命令</div>
+    <div class="avatar">我</div>
+  </div>
+
+  <div class="zone">
+    <!-- 左：库列表 -->
+    <div class="listcol">
+      <div class="lc-h"><div class="nm">库 · 273 条</div><div class="searchbox">⌕ 搜条目</div></div>
+      <div class="li2 on"><span class="dot" style="background:var(--ok);margin-top:5px"></span><div class="txt"><div class="t">回复与思考一律用中文</div><div class="m">原则 · 常驻推送 · 引用 28 次</div></div></div>
+      <div class="li2"><span class="dot" style="background:var(--ok);margin-top:5px"></span><div class="txt"><div class="t">发布前必须更新 changelog</div><div class="m">事实 · 项目 A · 引用 12 次</div></div></div>
+      <div class="li2"><span class="dot" style="background:var(--warn);margin-top:5px"></span><div class="txt"><div class="t">偏好先写结论再展开</div><div class="m">推断 · 待确认 · 3 会话</div></div></div>
+      <div class="li2"><span class="dot" style="background:var(--blue);margin-top:5px"></span><div class="txt"><div class="t">接口设计：统一错误码枚举</div><div class="m">原则 · 项目 B · 引用 8 次</div></div></div>
+      <div class="li2"><span class="dot" style="background:#9A9284;margin-top:5px"></span><div class="txt"><div class="t">旧架构：用 Redux 管全局状态</div><div class="m">已标灰 · 待复核</div></div></div>
+    </div>
+
+    <!-- 中：详情 -->
+    <div class="detail">
+      <div class="dhead">
+        <div class="t">回复与思考一律用中文</div>
+        <div class="meta"><span class="badge b-pr">原则</span><span class="badge b-fact">已确认</span><span class="badge b-gray">常驻推送</span><span class="muted" style="font-size:11px">个人档案 · 引用 28 次</span></div>
+      </div>
+      <div class="content">在本次会话及以后的所有会话中，回答和内部思考都使用简体中文；专有名词、代码标识符与引用原文保持原样。</div>
+
+      <div class="tw">
+        <div class="sec-title">双时间轴 · 检索默认只返回「事实已成立且已得知」</div>
+        <div class="axis"><div class="lab"><span>事实时间：这件事从何时成立</span><span>2024-10-12 → 长期有效</span></div>
+          <div class="track"><i style="left:14%;width:72%;background:var(--accent)"></i><span class="mk" style="left:14%"></span><span class="mk" style="left:64%;background:var(--ok)"></span></div></div>
+        <div class="axis" style="margin-bottom:0"><div class="lab"><span>得知时间：我们何时知道它</span><span>2024-10-12</span></div>
+          <div class="track"><i style="left:14%;width:72%;background:var(--blue);opacity:.55"></i><span class="mk" style="left:14%"></span></div></div>
+        <div class="muted" style="font-size:10.5px;margin-top:8px">绿色＝今天 · 检索游标要在两条线都覆盖的区间内，它才可见。</div>
+      </div>
+
+      <div class="evi">
+        <div class="evi-h">证据链 · 为什么相信它 <span class="muted" style="font-size:10.5px;font-weight:400">只能追加，不可编辑</span></div>
+        <div class="evi-b">
+          <div class="ev"><i class="rail"></i><span class="kd"></span><div class="bd"><div class="r1"><span class="actor a-human">人</span>你亲口说：「以后回答都用中文」</div><div class="r2">2024-10-12 · 事实闸门：只有人直述才记为事实</div></div></div>
+          <div class="ev"><i class="rail"></i><span class="kd"></span><div class="bd"><div class="r1"><span class="actor a-sys">系统</span>被 4 个会话引用（计数来源：S-1202 / S-1288 / S-1330 / S-1401）</div><div class="r2">2024-11-03 · 搜到 ≠ 用到，仅被真正引用才计数</div></div></div>
+          <div class="ev"><i class="rail"></i><span class="kd"></span><div class="bd"><div class="r1"><span class="actor a-sys">系统</span>自动升级：假设 → 强化（跨会话反复引用且无反驳）</div><div class="r2">2024-12-01 · 系统只能逐级爬升，不跳级</div></div></div>
+          <div class="ev"><i class="rail"></i><span class="kd"></span><div class="bd"><div class="r1"><span class="actor a-human">人</span>你确认并写入常驻：「对，这条要一直生效」</div><div class="r2">2024-12-05 · 人的判断不被计数器约束</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：统计与操作 -->
+    <div class="stats">
+      <div class="sbox">
+        <div class="label">近 8 周被引用</div>
+        <div class="big">28 <small style="font-size:12px;color:var(--muted)">次</small></div>
+        <div class="chart"><i style="height:40%"></i><i style="height:65%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:70%"></i><i style="height:60%"></i></div>
+      </div>
+      <div class="sbox">
+        <div class="label">成本</div>
+        <div class="big">410 <small style="font-size:12px;color:var(--muted)">tok / 请求</small></div>
+        <div class="tinybar" style="height:8px;margin-top:8px"><i style="width:70%;background:var(--accent)"></i></div>
+        <div class="muted" style="font-size:10.5px;margin-top:6px">属「常驻推送」：每个请求都要付，关掉可省。</div>
+      </div>
+      <div class="sbox">
+        <div class="label" style="margin-bottom:6px">可见性诊断 · 为什么某些时候看不到</div>
+        <ul class="vis">
+          <li>分支：当前 <b>已匹配</b></li>
+          <li>父子关系：<b>已声明</b></li>
+          <li>归类：<b>已归类</b></li>
+          <li style="color:var(--bad)">时间轴：2024-10-12 前不可见（尚未得知）</li>
+        </ul>
+      </div>
+      <div class="acts">
+        <button class="btn pri">确认（写入常驻）</button>
+        <button class="btn">驳回</button>
+        <button class="btn">归档</button>
+      </div>
+    </div>
+  </div>
+</div></body></html>

@@ -1,0 +1,31 @@
+flowchart TB
+  subgraph VIEW["库页 / 检索"]
+    A1["结果为空，或某条缺失"]
+  end
+  subgraph DIAG["三条诊断（R31）"]
+    B1{"条目分支与会话分支<br/>互不为前缀?"}
+    B2{"条目属于 work/A，<br/>会话在 work/B，<br/>A 未声明 parent?"}
+    B3{"条目不在任何<br/>分支目录?"}
+  end
+  subgraph FIX["改正动作"]
+    C1["在会话分支下新建"]
+    C2["移到 _shared（仅 mechanism / convention，R18）"]
+    C3["在 work/A/index.md 声明 parent（需人确认，R26）"]
+    C4["归到某分支 → 同时进节律待办（R32）"]
+  end
+  subgraph OUT["界面"]
+    D1["显示原因 + 改正按钮，不显示「没有记忆」"]
+    D2["未归类条目在库页标黄，计入节律"]
+  end
+  A1 --> B1
+  B1 -->|"是"| C1
+  C1 --> C2
+  A1 --> B2
+  B2 -->|"是"| C3
+  A1 --> B3
+  B3 -->|"是"| C4
+  C1 --> D1
+  C2 --> D1
+  C3 --> D1
+  C4 --> D2
+  D2 --> D1

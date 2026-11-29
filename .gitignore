@@ -6,6 +6,7 @@ dist/
 *.tsbuildinfo
 coverage/
 .turbo/
+.codegraph
 
 # 构建产物默认不入库……
 lib/
