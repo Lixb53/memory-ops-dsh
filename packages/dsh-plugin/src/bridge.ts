@@ -113,6 +113,34 @@ export const ROUTES: Readonly<Record<string, RouteSpec>> = {
   // —— 其他 ——
   export: { method: 'POST', run: (a, b) => a.export(b as never) },
   sessionMemory: { method: 'POST', run: (a, b) => a.sessionMemory(b as never) },
+  // —— v10（10 条，只增不改；34 → 44）——
+  bill: {
+    method: 'POST',
+    /**
+     * 账本必须和总览读到同一次「skill description + 置顶注入」。
+     * 因此和 overview 一样走 env，而不是让客户端自己拼数字（R25 单一实现）。
+     */
+    run: async (a, _b, env) => {
+      const descriptions = (await env.listSkills?.()) ?? []
+      await env.pinnedReady?.()
+      return a.bill({
+        skillDescriptions: descriptions,
+        pinnedTokens: env.pinnedTokens?.() ?? 0,
+      })
+    },
+  },
+  evidence: { method: 'POST', run: (a, b) => a.evidence(b as never) },
+  whyNotVisible: { method: 'POST', run: (a, b) => a.whyNotVisible(b as never) },
+  rhythm: { method: 'POST', run: (a, _b) => a.rhythm() },
+  missExpire: { method: 'POST', run: (a, b) => a.missExpire(b as never) },
+  missDismiss: { method: 'POST', run: (a, b) => a.missDismiss(b as never) },
+  recallLog: { method: 'POST', run: (a, b) => a.recallLog(b as never) },
+  recallDetail: { method: 'POST', run: (a, b) => a.recallDetail(b as never) },
+  recallAdopt: { method: 'POST', run: (a, b) => a.recallAdopt(b as never) },
+  whyNotRecalled: { method: 'POST', run: (a, b) => a.whyNotRecalled(b as never) },
+  /* 账本的唯一开关 + 可见性改正（结构变更要求 apply:true） */
+  setPinned: { method: 'POST', run: (a, b) => a.setPinned(b as never) },
+  declareParent: { method: 'POST', run: (a, b) => a.declareParent(b as never) },
   // —— 诊断 ——
   healthCheck: {
     method: 'GET',

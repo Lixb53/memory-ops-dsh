@@ -151,13 +151,14 @@ describe('UI 接线：product.md §2.3 的缺口不许回潮', () => {
 describe('项目上下文（假空态的三个入口）', () => {
   it('取数入口都送 cwd，不由客户端猜项目名', async () => {
     const sources = await clientSource()
-    const panel = sources.find(item => item.file.endsWith('client/panel.ts'))
-    assert.ok(panel !== undefined, '找不到 panel.ts')
-    assert.match(panel.text, /useWorkbenchData/, '面板必须走统一的取数入口（cwd 在那一层进请求）')
+    const panel = sources.find(item => item.file.endsWith('client/v10/workbench.ts'))
+    assert.ok(panel !== undefined, '找不到 v10/workbench.ts')
 
-    const data = await v9('data.ts')
-    assert.match(data, /useSessionProject/, '数据层必须用会话 cwd')
-    assert.match(data, /scopeBody/, '请求体必须由 scopeBody 生成（cwd 优先）')
+    const data = sources.find(item => item.file.endsWith('client/v10/data.ts'))
+    assert.ok(data !== undefined, '找不到 v10/data.ts')
+    assert.match(data.text, /useWorkbenchData/, '面板必须走统一的取数入口（cwd 在那一层进请求）')
+    assert.match(data.text, /useSessionProject/, '数据层必须用会话 cwd')
+    assert.match(data.text, /scopeBody/, '请求体必须由 scopeBody 生成（cwd 优先）')
   })
 
   it('scopeBody 优先 cwd，其次兜底项目名，最后才空对象', async () => {
@@ -190,13 +191,15 @@ describe('动作反馈（点了要有反应，失败要说话）', () => {
     const stage = await v9('stage.ts')
     assert.match(stage, /mo-notice-bar/, '回执必须有一条常驻落点')
     assert.match(stage, /InlineDone\(\{ ok: notice\.ok/, '回执要渲染成功/失败与撤销')
-    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'panel.ts'), 'utf8')
-    assert.match(panel, /notice,\s*\n\s*statusLeft/, '面板必须把 notice 传给外壳')
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    assert.match(panel, /className: 'mo10-notice'/, '回执必须有一条常驻落点')
+    assert.match(panel, /notice\.text/, '回执要渲染成功/失败文本')
+    assert.match(panel, /notice\.undo/, '回执要渲染撤销入口')
   })
 
   it('run() 是唯一写出口：pending / 回执 / 重取三件事由它统一', async () => {
-    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'panel.ts'), 'utf8')
-    assert.match(panel, /const run = useCallback/, 'run 必须是稳定引用（否则每次渲染换函数）')
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    assert.match(panel, /const run(: Run)? = useCallback/, 'run 必须是稳定引用（否则每次渲染换函数）')
     assert.match(panel, /data\.reloadAll\(\)/, '成功后必须重取全部数据')
     assert.match(panel, /setNotice\(\{ ok: false/, '失败必须落回执')
   })
@@ -482,9 +485,12 @@ describe('跨表面跳转：会话 tab 的「去待办」必须真的跳', () =>
   })
 
   it('面板必须消费分区请求（否则请求写下来也没人读）', async () => {
-    const text = await fsp.readFile(path.join(CLIENT_DIR, 'panel.ts'), 'utf8')
+    const text = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
     assert.match(text, /usePaneRequest/, '面板要订阅待处理的跳转请求')
     assert.match(text, /consumePaneRequest/, '面板要消费请求并切换分区')
+    /* 旧分区名到 v10 工作面的映射必须存在，否则会话 tab 的「去待办」会落空。 */
+    assert.match(text, /memory: 'library'/, '旧 memory 分区必须映射到库')
+    assert.match(text, /health: 'rhythm'/, '旧 health 分区必须映射到节律')
   })
 
   it('gotoPane 真的写请求并调用 layout.selectPanel', async () => {

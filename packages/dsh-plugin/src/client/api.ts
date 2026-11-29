@@ -56,6 +56,10 @@ export interface EntryView {
   domain: string
   domainLabel: string
   project: string | null
+  /** 分支作用域；null = 项目级 / _shared / 未落分支。 */
+  branch: string | null
+  /** 是否还没落到分支目录（区分「有意共享」与「未归类」）。 */
+  unscoped: boolean
   layer: string
   status: string
   confidence: number | null
@@ -67,6 +71,11 @@ export interface EntryView {
   overLineLimit: boolean
   pinned: boolean
   updatedAt: string
+  createdAt: string
+  /** 双时间轴：事实成立时间（可未来）/ 得知时间（v10 R38）。 */
+  asOf: string
+  observedAt: string
+  lastCitedAt: string | null
   origin: string
   evidence: { session?: string; excerpt?: string; gate?: string }[]
   anchor: Record<string, string> | null
@@ -465,4 +474,178 @@ export interface RepairView {
   applied: boolean
   written: { path: string; fields: string[] }[]
   failed: { path: string; error?: string }[]
+}
+
+// ============================================================
+// v10（10 条，只增不改）：账本 / 证据链 / 可见性 / 节律 / 召回审计
+// ============================================================
+
+/** 账本一行（R29）。 */
+export interface BillRowView {
+  id: 'frame' | 'catalog' | 'pinned' | string
+  name: string
+  tokens: number
+  /** 30 天被引用次数；null = 这一行不适用（不是 0）。 */
+  cites: number | null
+  /** 唯一可由本产品直接关闭的行只有置顶注入。 */
+  closable: boolean
+  note: string
+  detail: string
+}
+
+export interface BillView {
+  rows: BillRowView[]
+  total: number
+  budget: number
+  pinnedBudget: number
+  pinnedCount: number
+  /** 置顶逐条明细：账本的「按行关闭」落到具体条目。 */
+  pinnedEntries: { id: string; path: string; title: string; tokens: number; cites: number }[]
+  closableTokens: number
+  closableRows: number
+  generatedAt: string
+}
+
+/** 关闭 / 打开一条置顶（账本唯一开关）。 */
+export interface SetPinnedView {
+  path: string
+  id: string
+  pinned: boolean
+  savedTokens: number
+}
+
+/** 声明父项目（结构变更，必须 apply:true）。 */
+export interface DeclareParentView {
+  project: string
+  parent: string
+  path: string
+  applied: boolean
+  created?: boolean
+  previous?: string | null
+}
+
+/** 证据链上的一条事件（R30）。 */
+export interface EvidenceItemView {
+  at: string
+  actor: 'human' | 'agent' | 'system'
+  kind: string
+  text: string
+  note?: string
+}
+
+export interface EvidenceView {
+  id: string
+  path: string
+  title: string
+  status: string
+  origin: string
+  timeline: EvidenceItemView[]
+  completeness: { origin: boolean; evidence: boolean; cited: boolean; reviewed: boolean }
+  cites: number
+  sessions: string[]
+  /** 「凭什么待确认」一句话。 */
+  basis: string
+  missing: string[]
+}
+
+/** 可见性解释（R31）。 */
+export interface WhyNotVisibleReasonView {
+  code: 'branch-mismatch' | 'parent-undeclared' | 'unscoped' | string
+  title: string
+  detail: string
+  fix: { kind: string; label: string; payload?: Record<string, string> }
+}
+
+export interface WhyNotVisibleView {
+  path: string | null
+  visible: boolean
+  reasons: WhyNotVisibleReasonView[]
+  scope: { project: string | null; branch: string | null } | null
+  unscopedCount: number
+  target?: { id: string; title: string; branch: string | null; project: string | null }
+}
+
+/** 节律卡（R32）。 */
+export interface RhythmCardView {
+  id: string
+  tag: string
+  source: 'retire' | 'anchor' | 'miss' | string
+  title: string
+  impact: { entries: number; tokens: number | null; summary: string }
+  costOfInaction: string
+  action: { kind: string; label: string; paths?: string[]; queries?: string[] }
+}
+
+export interface RhythmView {
+  cards: RhythmCardView[]
+  empty: boolean
+  generatedAt: string
+}
+
+export interface MissExpireView {
+  targets: { query: string; count: number; sessions: number; verifyAt: string | null }[]
+  applied: boolean
+  changed: string[]
+  failed: { query: string; error?: string }[]
+  verifyDays: number
+}
+
+export interface MissDismissView {
+  query: string
+  dismissedUntil: string
+  count: number
+}
+
+/** 采纳三态（R37）：cited 客观 / human 人判断 / unobserved 未观测。 */
+export interface RecallAdoptionView {
+  cited: number
+  human: number
+  unobserved: number
+}
+
+export interface RecallRecordView {
+  at: string
+  session: string
+  query: string
+  t: string
+  hits: number
+  injectedTokens: number | null
+  /** null = 没有采纳观测数据（未观测 ≠ 没用到）。 */
+  adoption: RecallAdoptionView | null
+  excluded: number
+}
+
+export interface RecallLogView {
+  records: RecallRecordView[]
+  total: number
+  note: string
+}
+
+export interface RecallHitView {
+  id: string
+  reason: 'index' | 'body' | 'pinned' | 'explicit'
+  score: number
+  tokens: number
+}
+
+export interface RecallDetailView {
+  found: boolean
+  reason?: string
+  at?: string
+  session?: string
+  query?: string
+  t?: string
+  injectedTokens?: number | null
+  hits: (RecallHitView & { adoption: 'cited' | 'human' | 'unobserved' })[]
+  excluded: { id: string; reason: string }[]
+}
+
+/** 未召回四类原因（R39）。 */
+export interface WhyNotRecalledView {
+  path: string | null
+  reason: string | null
+  reasonLabel?: string
+  detail?: string
+  fix: { kind: string; label: string; payload?: Record<string, string> } | null
+  reasons?: { code: string; title: string; detail: string; fix: { kind: string; label: string } }[]
 }

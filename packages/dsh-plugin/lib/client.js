@@ -40,7 +40,7 @@ __export(index_exports, {
 module.exports = __toCommonJS(index_exports);
 
 // src/client/register.ts
-var import_react18 = require("react");
+var import_react11 = require("react");
 
 // src/client/pane-nav.ts
 var import_react = require("react");
@@ -107,11 +107,8 @@ function gotoPane(ctx, pane, direct) {
   }
 }
 
-// src/client/panel.ts
-var import_react14 = require("react");
-
-// src/client/v9/data.ts
-var import_react4 = require("react");
+// src/client/v10/workbench.ts
+var import_react7 = require("react");
 
 // src/client/data.ts
 var import_react2 = require("react");
@@ -186,15 +183,179 @@ function useBridge(route, body, deps = []) {
   return { phase, data, error, reload };
 }
 
-// src/client/session-context.ts
+// src/client/ui.ts
 var import_react3 = require("react");
+var h = import_react3.createElement;
+var EMPTY = "\u2014";
+function orEmpty(value) {
+  if (value === void 0 || value === null) return EMPTY;
+  const text = String(value).trim();
+  return text === "" ? EMPTY : text;
+}
+function truncate(text, max = 46) {
+  const chars = [...String(text ?? "")];
+  if (chars.length <= max) return String(text ?? "");
+  return `${chars.slice(0, max - 1).join("")}\u2026`;
+}
+function count(value) {
+  if (value === null || value === void 0 || !Number.isFinite(value)) return EMPTY;
+  return value.toLocaleString("zh-CN");
+}
+function SkeletonRows({ rows = 3, height = 52 }) {
+  return h(
+    "div",
+    { "aria-busy": "true", "aria-live": "polite" },
+    Array.from({ length: rows }, (_, i) => h("div", { key: i, className: "dmo-skeleton", style: { height } }))
+  );
+}
+function Badge({ tone = "idle", children, title }) {
+  return h("span", { className: `dmo-badge dmo-badge-${tone}`, title }, children);
+}
+function Button({ children, onClick, variant = "plain", disabled = false, title, small = false }) {
+  const variantClass = variant === "primary" ? " dmo-btn-primary" : variant === "danger" ? " dmo-btn-danger" : "";
+  return h("button", {
+    type: "button",
+    className: `dmo-btn${variantClass}${small ? " dmo-btn-sm" : ""}`,
+    onClick: disabled ? void 0 : onClick,
+    disabled,
+    title
+  }, children);
+}
+function ErrorState({ message, onRetry }) {
+  return h(
+    "div",
+    { className: "dmo-error", role: "alert" },
+    h("div", null, message),
+    onRetry === void 0 ? null : h(
+      "div",
+      { style: { marginTop: "var(--s2)" } },
+      h(Button, { onClick: onRetry, small: true }, "\u91CD\u8BD5")
+    )
+  );
+}
+function Skeleton({ rows = 3, height = 52 }) {
+  return SkeletonRows({ rows, height });
+}
+function MemoryIcon({ size = 18 }) {
+  return h(
+    "svg",
+    {
+      className: "dmo-icon",
+      viewBox: "0 0 20 20",
+      width: size,
+      height: size,
+      "aria-hidden": true,
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.6,
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    },
+    h("rect", { x: 2.5, y: 3, width: 15, height: 11, rx: 2 }),
+    h("path", { d: "M5.5 17h9" }),
+    h("path", { d: "M6.5 7h7M6.5 10h4.5" })
+  );
+}
+function Chip({ label, count: num2, active, onClick }) {
+  return h(
+    "button",
+    {
+      type: "button",
+      className: "dmo-chip",
+      "aria-pressed": active,
+      onClick
+    },
+    label,
+    num2 === void 0 ? null : h("span", { className: "dmo-chip-num" }, num2)
+  );
+}
+function AnchorNote({ state: state2, children }) {
+  return h("div", { className: "dmo-anchor-note", "data-state": state2, role: "note" }, children);
+}
+
+// src/client/v10/actions.ts
+function classify(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/密钥|私钥|身份证|内网 IP|拒写|脱敏/.test(message)) return "privacy";
+  if (/写锁超时|EEXIST|EBUSY/.test(message)) return "lock";
+  if (/ENOENT|找不到|不存在/.test(message)) return "missing";
+  return "unknown";
+}
+function hintOf(error) {
+  const kind = classify(error);
+  if (kind === "privacy") return "\u660E\u6587 Markdown \u4E0D\u80FD\u5B58\u5BC6\u94A5\u3002\u6362\u6210\u5360\u4F4D\u7B26\u518D\u5B58\uFF0C\u539F\u6587\u4E0D\u8981\u8FDB\u5E93\u3002";
+  if (kind === "lock") return "\u53E6\u4E00\u4E2A\u8FDB\u7A0B\u6B63\u5728\u5199\u540C\u4E00\u4E2A\u6587\u4EF6\uFF0C\u7B49\u4E00\u4E24\u79D2\u518D\u8BD5\u3002";
+  if (kind === "missing") return "\u76EE\u6807\u6761\u76EE\u4E0D\u5728\u5E93\u91CC\u4E86\uFF08\u53EF\u80FD\u521A\u88AB\u79FB\u52A8\u6216\u5F52\u6863\uFF09\u3002\u91CD\u53D6\u4E00\u6B21\u518D\u770B\u3002";
+  return "\u5E93\u6587\u4EF6\u6CA1\u6709\u4E22\uFF0C\u8FD9\u662F\u8BFB\u53D6\u6216\u5199\u5165\u95EE\u9898\u3002";
+}
+async function confirmEntry(path) {
+  await call("confirm", { path });
+}
+async function rejectEntry(path, reason) {
+  const trimmed = reason.trim();
+  if (trimmed === "") throw new Error("\u9A73\u56DE\u8981\u5199\u7406\u7531\uFF1A\u5426\u5219 30 \u5929\u540E\u6CA1\u4EBA\u77E5\u9053\u4E3A\u4EC0\u4E48\u5426\u6389\u5B83");
+  await call("reject", { path, reason: trimmed });
+}
+async function undoReject(path) {
+  await call("undoReject", { path });
+}
+async function archiveEntry(path) {
+  await call("archive", { path });
+}
+async function keepEntry(path) {
+  await call("keep", { path });
+}
+async function restoreEntry(path) {
+  await call("setStatus", { path, status: "confirmed" });
+}
+async function setPinned(path, pinned) {
+  await call("setPinned", { path, pinned });
+}
+async function draftMiss(query) {
+  await call("missDraft", { query });
+}
+async function dismissMiss(query) {
+  await call("missDismiss", { query });
+}
+async function expireMiss(query) {
+  await call("missExpire", { query, apply: true });
+}
+async function setInboxState(lineIndex, state2) {
+  await call("updateInbox", { domain: "personal", lineIndex, patch: { state: state2 } });
+}
+async function declareParent(project, parent) {
+  await call("declareParent", { project, parent, apply: true });
+}
+async function deferEntry(path) {
+  await call("setStatus", { path, status: "stale" });
+}
+async function archiveMany(paths, reason = "\u8282\u5F8B\uFF1A\u5230\u671F\u9000\u5F79") {
+  if (paths.length === 0) throw new Error("\u6CA1\u6709\u8981\u5F52\u6863\u7684\u6761\u76EE");
+  await call("batchArchive", { paths, reason });
+}
+async function adoptRecall(ids, adopt, used) {
+  if (ids.length === 0) return;
+  await call("recallAdopt", { ids, adopt, used });
+}
+async function whyNotVisibleCall(cwd) {
+  return call("whyNotVisible", cwd === void 0 ? {} : { cwd });
+}
+async function whyNotRecalledCall(query) {
+  return call("whyNotRecalled", { query });
+}
+
+// src/client/v10/data.ts
+var import_react5 = require("react");
+
+// src/client/session-context.ts
+var import_react4 = require("react");
 function isObservable(value) {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value;
   return typeof candidate.getSnapshot === "function" && typeof candidate.subscribe === "function";
 }
 function useObservable(observable, fallback) {
-  const [value, setValue] = (0, import_react3.useState)(() => {
+  const [value, setValue] = (0, import_react4.useState)(() => {
     if (observable === void 0) return fallback;
     try {
       return observable.getSnapshot();
@@ -202,7 +363,7 @@ function useObservable(observable, fallback) {
       return fallback;
     }
   });
-  (0, import_react3.useEffect)(() => {
+  (0, import_react4.useEffect)(() => {
     if (observable === void 0) return void 0;
     let alive = true;
     const sync = () => {
@@ -262,25 +423,31 @@ function scopeBody(cwd, project) {
   return {};
 }
 
-// src/client/v9/data.ts
+// src/client/v10/data.ts
 function useWorkbenchData(ctx) {
   const { cwd, project } = useSessionProject(ctx);
   const scope = scopeBody(cwd, project);
   const snapshot = useBridge("snapshot", scope, [cwd, project]);
   const overview = useBridge("overview", {}, []);
+  const bill = useBridge("bill", {}, []);
+  const rhythm = useBridge("rhythm", {}, []);
   const inbox = useBridge("inbox", { domain: "personal" }, []);
   const misses = useBridge("misses", {}, []);
   const { reload: reloadSnapshot } = snapshot;
   const { reload: reloadOverview } = overview;
+  const { reload: reloadBill } = bill;
+  const { reload: reloadRhythm } = rhythm;
   const { reload: reloadInbox } = inbox;
   const { reload: reloadMisses } = misses;
-  const reloadAll = (0, import_react4.useCallback)(() => {
+  const reloadAll = (0, import_react5.useCallback)(() => {
     reloadSnapshot();
     reloadOverview();
+    reloadBill();
+    reloadRhythm();
     reloadInbox();
     reloadMisses();
-  }, [reloadSnapshot, reloadOverview, reloadInbox, reloadMisses]);
-  return { snapshot, overview, inbox, misses, scope, cwd, reloadAll };
+  }, [reloadSnapshot, reloadOverview, reloadBill, reloadRhythm, reloadInbox, reloadMisses]);
+  return { snapshot, overview, bill, rhythm, inbox, misses, scope, cwd, reloadAll };
 }
 function phaseOf(sources, isEmpty) {
   if (sources.some((source) => source.phase === "error")) return "error";
@@ -288,621 +455,32 @@ function phaseOf(sources, isEmpty) {
   if (isEmpty) return "empty";
   return "ready";
 }
-function sourcesFor(pane, data) {
-  if (pane === "today") return [data.snapshot, data.overview, data.inbox, data.misses];
-  if (pane === "capture") return [data.inbox];
-  if (pane === "todo") return [data.snapshot, data.inbox, data.misses];
-  if (pane === "memory") return [data.snapshot];
-  return [data.overview];
-}
 
-// src/client/v9/actions.ts
-function classify(error) {
-  const message = error instanceof Error ? error.message : String(error);
-  if (/密钥|私钥|身份证|内网 IP|拒写|脱敏/.test(message)) return "privacy";
-  if (/写锁超时|EEXIST|EBUSY/.test(message)) return "lock";
-  if (/ENOENT|找不到|不存在/.test(message)) return "missing";
-  return "unknown";
-}
-function hintOf(error) {
-  const kind = classify(error);
-  if (kind === "privacy") return "\u660E\u6587 Markdown \u4E0D\u80FD\u5B58\u5BC6\u94A5\u3002\u6362\u6210\u5360\u4F4D\u7B26\u518D\u5B58\uFF0C\u539F\u6587\u4E0D\u8981\u8FDB\u5E93\u3002";
-  if (kind === "lock") return "\u53E6\u4E00\u4E2A\u8FDB\u7A0B\u6B63\u5728\u5199\u540C\u4E00\u4E2A\u6587\u4EF6\uFF0C\u7B49\u4E00\u4E24\u79D2\u518D\u8BD5\u3002";
-  if (kind === "missing") return "\u76EE\u6807\u6761\u76EE\u4E0D\u5728\u5E93\u91CC\u4E86\uFF08\u53EF\u80FD\u521A\u88AB\u79FB\u52A8\u6216\u5F52\u6863\uFF09\u3002\u91CD\u53D6\u4E00\u6B21\u518D\u770B\u3002";
-  return "\u5E93\u6587\u4EF6\u6CA1\u6709\u4E22\uFF0C\u8FD9\u662F\u8BFB\u53D6\u6216\u5199\u5165\u95EE\u9898\u3002";
-}
-async function confirmEntry(path) {
-  await call("confirm", { path });
-}
-async function rejectEntry(path, reason) {
-  const trimmed = reason.trim();
-  if (trimmed === "") throw new Error("\u9A73\u56DE\u8981\u5199\u7406\u7531\uFF1A\u5426\u5219 30 \u5929\u540E\u6CA1\u4EBA\u77E5\u9053\u4E3A\u4EC0\u4E48\u5426\u6389\u5B83");
-  await call("reject", { path, reason: trimmed });
-}
-async function undoReject(path) {
-  await call("undoReject", { path });
-}
-async function archiveEntry(path) {
-  await call("archive", { path });
-}
-async function keepEntry(path) {
-  await call("keep", { path });
-}
-async function captureOne(content, kind) {
-  const trimmed = content.trim();
-  if (trimmed === "") throw new Error("\u5185\u5BB9\u4E3A\u7A7A\uFF0C\u672A\u5199\u5165");
-  const result = await call("capture", { content: trimmed, kind });
-  if (result?.ok !== true) throw new Error(result?.reason ?? "\u6CA1\u5B58\u4E0A");
-  return result;
-}
-async function patchInboxRow(lineIndex, patch) {
-  await call("updateInbox", { domain: "personal", lineIndex, patch });
-}
-async function deleteInboxRows(lineIndexes) {
-  await call("deleteInbox", { domain: "personal", lineIndexes });
-}
-async function draftMiss(query) {
-  await call("missDraft", { query });
-}
-async function undoCapture(content) {
-  const list = await call("inbox", { domain: "personal" });
-  const match = [...list.entries].reverse().find((row) => row.content === content);
-  if (match === void 0) throw new Error("\u627E\u4E0D\u5230\u521A\u5B58\u5165\u7684\u90A3\u4E00\u6761\uFF08\u53EF\u80FD\u5DF2\u88AB\u5904\u7406\uFF09");
-  await deleteInboxRows([match.lineIndex]);
-}
-async function searchEntries(query, record) {
-  await call("search", { query, record });
-}
-async function writeBody(path, body) {
-  await call("writeBody", { path, body });
-}
-async function exportData(format, domain) {
-  return call("export", { format, domain });
-}
-async function batchArchive(paths, reason) {
-  if (paths.length === 0) throw new Error("\u6CA1\u6709\u8981\u5F52\u6863\u7684\u6761\u76EE");
-  await call("batchArchive", { paths, reason });
-}
-async function batchInboxState(lineIndexes, state2) {
-  if (lineIndexes.length === 0) throw new Error("\u6CA1\u6709\u8981\u6539\u7684\u884C");
-  await call("batchInboxState", { domain: "personal", lineIndexes, state: state2 });
-}
-async function promoteInboxRow(lineIndex) {
-  await call("promoteInbox", { domain: "personal", lineIndex });
-}
-async function confirmMiss(query, content) {
-  const trimmed = content.trim();
-  if (trimmed === "") throw new Error("\u8865\u4E0A\u7684\u5185\u5BB9\u4E0D\u80FD\u4E3A\u7A7A");
-  await call("missConfirm", { query, content: trimmed, type: "\u95EE\u9898", domain: "personal" });
-}
-async function batchDraftMiss(queries) {
-  if (queries.length === 0) throw new Error("\u6CA1\u6709\u8981\u5199\u8349\u7A3F\u7684\u6761\u76EE");
-  await call("missBatchDraft", { queries, type: "\u95EE\u9898" });
-}
-async function deleteMiss(query) {
-  await call("missDelete", { query });
-}
-
-// src/client/v9/stage.ts
-var import_react6 = require("react");
-
-// src/client/v9/primitives.ts
-var import_react5 = require("react");
-var h = import_react5.createElement;
-var EMPTY = "\u2014";
-function num(value) {
-  if (value === null || value === void 0 || !Number.isFinite(value)) return EMPTY;
-  return value.toLocaleString("zh-CN");
-}
-function withUnit(value, unit) {
-  if (value === null || value === void 0 || !Number.isFinite(value)) return EMPTY;
-  return `${num(value)} ${unit}`;
-}
-function toneOf(tone) {
-  if (tone === "warn" || tone === "err" || tone === "ok") return tone;
-  return "idle";
-}
+// src/client/v10/model.ts
 var LEDE_MAX = 20;
-function assertLede(text) {
-  if ([...text].length > LEDE_MAX) {
-    throw new Error(`\u5224\u5B9A\u53E5\u8D85\u8FC7 ${LEDE_MAX} \u5B57\uFF1A${text}`);
-  }
-  if (/[\r\n]/.test(text)) {
-    throw new Error(`\u5224\u5B9A\u53E5\u4E0D\u8BB8\u6362\u884C\uFF1A${text}`);
-  }
-  return text;
-}
-function Figure({ value }) {
-  return h("span", { className: "mo-t0 mo-num", "data-figure": "" }, num(value));
-}
-function Lede({ text }) {
-  return h("p", { className: "mo-lede", "data-lede": "" }, assertLede(text));
-}
-function SectionHead({ title, note }) {
-  return h(
-    "div",
-    { className: "mo-section-head" },
-    h("h2", { className: "mo-section-title" }, title),
-    note === void 0 ? null : h("span", { className: "mo-section-note mo-num" }, note)
-  );
-}
-function Row({ spec, onSelect }) {
-  const tone = toneOf(spec.tone);
-  return h(
-    "li",
-    { className: "mo-row-item" },
-    h(
-      "button",
-      {
-        type: "button",
-        className: "mo-row-button",
-        "data-select": spec.id,
-        "aria-current": spec.current === true ? "true" : void 0,
-        onClick: () => {
-          onSelect(spec.id);
-        }
-      },
-      h("span", { className: `mo-tonebar mo-tone-${tone}` }),
-      h("span", { className: "mo-row-title", "data-dense": spec.dense === true ? "true" : void 0 }, spec.title),
-      h("span", { className: "mo-row-col mo-row-col-src" }, spec.source ?? ""),
-      h(
-        "span",
-        { className: "mo-row-col mo-row-col-num mo-num" },
-        spec.num === void 0 ? EMPTY : num(spec.num)
-      ),
-      h(
-        "span",
-        { className: "mo-row-col mo-row-col-state" },
-        h("span", { className: `mo-tonebar-inline mo-tone-${tone}` }),
-        spec.state ?? ""
-      ),
-      h("span", { className: "mo-row-meta" }, spec.meta ?? "")
-    )
-  );
-}
-function TableHead({ columns }) {
-  return h(
-    "div",
-    { className: "mo-table-head" },
-    columns.map((column, index) => h("span", {
-      key: column.label,
-      className: column.num === true ? "mo-is-num" : void 0,
-      style: index === 0 ? void 0 : void 0
-    }, column.label))
-  );
-}
-function Skeleton({ rows = 4, label = "\u8BFB\u53D6\u4E2D" }) {
-  return h(
-    "div",
-    { className: "mo-skel-wrap", role: "presentation" },
-    Array.from({ length: rows }, (_, index) => h("div", { key: index, className: "mo-skel-row" })),
-    h("p", { className: "mo-skel-note" }, label)
-  );
-}
-function EmptyBlock({ title, text, hint, action }) {
-  return h(
-    "div",
-    { className: "mo-state-block mo-state-empty" },
-    h("h2", { className: "mo-state-title" }, title),
-    h("p", { className: "mo-state-text" }, text),
-    hint === void 0 ? null : h("p", { className: "mo-state-hint mo-num" }, hint),
-    action === void 0 ? null : h(
-      "div",
-      { className: "mo-state-actions" },
-      h("button", { type: "button", className: "mo-btn-ghost", "data-act": action.actName, onClick: action.act }, action.label)
-    )
-  );
-}
-function ErrorBlock({ title, text, example, onRetry }) {
-  return h(
-    "div",
-    { className: "mo-state-block mo-state-error", role: "alert" },
-    h("h2", { className: "mo-state-title" }, title),
-    h("p", { className: "mo-state-text" }, text),
-    example === void 0 ? null : h("p", { className: "mo-state-hint mo-num" }, `\u793A\u4F8B\uFF1A${example}`),
-    h("button", { type: "button", className: "mo-btn-ghost", "data-act": "retry", onClick: onRetry }, "\u91CD\u8BD5")
-  );
-}
-function Props({ rows }) {
-  return h(
-    "dl",
-    { className: "mo-props" },
-    rows.map((row) => h(
-      "div",
-      { key: row.label, className: "mo-prop" },
-      h("dt", null, row.label),
-      h("dd", null, row.value)
-    ))
-  );
-}
-function BtnInk({ children, onClick, disabled, actName, id }) {
-  return h("button", {
-    type: "button",
-    id,
-    className: "mo-btn-ink",
-    "data-act": actName,
-    disabled,
-    onClick: disabled === true ? void 0 : onClick
-  }, children);
-}
-function BtnGhost({ children, onClick, disabled, actName, id }) {
-  return h("button", {
-    type: "button",
-    id,
-    className: "mo-btn-ghost",
-    "data-act": actName,
-    disabled,
-    onClick: disabled === true ? void 0 : onClick
-  }, children);
-}
-function TextLink({ children, onClick, actName }) {
-  return h("button", { type: "button", className: "mo-textlink", "data-act": actName, onClick }, children);
-}
-function InlineDone({ ok, text, undo }) {
-  return h(
-    "div",
-    { className: "mo-inline-done", "data-tone": ok ? "ok" : "err", role: "status" },
-    h("span", { className: `mo-tonebar-inline mo-tone-${ok ? "ok" : "err"}` }),
-    h("span", null, text),
-    undo === void 0 ? null : TextLink({ children: undo.label, onClick: undo.act, actName: "undo" })
-  );
-}
-function FaceSwitch({ face, onChange }) {
-  const button = (id, label) => h("button", {
-    type: "button",
-    className: "mo-face-btn",
-    role: "switch",
-    "aria-checked": face === id === true ? "true" : "false",
-    "data-face": id,
-    onClick: () => {
-      onChange(id);
-    }
-  }, label);
-  return h(
-    "div",
-    { className: "mo-faces" },
-    h(
-      "div",
-      { className: "mo-face-switch", role: "group", "aria-label": "\u6E05\u5355\u89C6\u89D2" },
-      button("content", "\u5185\u5BB9\u9762"),
-      button("cost", "\u6210\u672C\u9762")
-    ),
-    h(
-      "span",
-      { className: "mo-face-note" },
-      face === "cost" ? "\u6309\u4F53\u79EF\u964D\u5E8F\uFF0C\u56DE\u7B54\u300C\u54EA\u6761\u6700\u8D35\u300D" : "\u6309\u5E93\u5185\u987A\u5E8F\uFF0C\u56DE\u7B54\u300C\u6211\u5B58\u4E86\u4EC0\u4E48\u300D"
-    )
-  );
-}
-function KindButtons({ kinds, kind, onKind }) {
-  return h(
-    "div",
-    { className: "mo-toolbar", role: "group", "aria-label": "\u7C7B\u578B" },
-    kinds.map((item) => h("button", {
-      key: item,
-      type: "button",
-      className: "mo-kindbtn",
-      "data-kind": item,
-      "aria-pressed": item === kind ? "true" : "false",
-      onClick: () => {
-        onKind(item);
-      }
-    }, item))
-  );
-}
-
-// src/client/v9/view-model.ts
-function estimateTokens(text) {
-  const value = String(text ?? "");
-  if (value === "") return 0;
-  let wide = 0;
-  let rest = 0;
-  for (const ch of value) {
-    const code = ch.codePointAt(0) ?? 0;
-    const isWide = code >= 11904 && code <= 40959 || code >= 44032 && code <= 55215 || code >= 63744 && code <= 64255 || code >= 65280 && code <= 65519 || code >= 12288 && code <= 12351;
-    if (isWide) wide += 1;
-    else rest += 1;
-  }
-  return Math.ceil(wide + rest / 4);
-}
-var PANES = [
-  { id: "today", idx: "01", label: "\u4ECA\u5929", unit: "\u4EF6\u8981\u52A8\u624B" },
-  { id: "capture", idx: "02", label: "\u8BB0\u4E00\u6761", unit: "\u6761\u4ECA\u5929\u5DF2\u8BB0" },
-  { id: "todo", idx: "03", label: "\u5F85\u529E", unit: "\u4EF6\u538B\u7740" },
-  { id: "memory", idx: "04", label: "\u8BB0\u5FC6", unit: "\u6761\u8BB0\u5FC6" },
-  { id: "health", idx: "05", label: "\u5E93\u5065\u5EB7", unit: "tokens / \u8BF7\u6C42" }
-];
-var LEDE_MAX2 = 20;
-function clip(text, max = LEDE_MAX2) {
-  const chars = [...text];
-  if (chars.length <= max) return text;
-  return `${chars.slice(0, max - 1).join("")}\u2026`;
-}
-function plain(value) {
+function num(value) {
   if (value === null || value === void 0 || !Number.isFinite(value)) return "\u2014";
   return value.toLocaleString("zh-CN");
 }
-function memoryEntries(snapshot) {
-  if (snapshot === void 0) return [];
-  return snapshot.entries.filter((entry) => !entry.id.endsWith(".INBOX"));
+function clip(text, max = LEDE_MAX) {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}\u2026`;
 }
-function openInboxRows(inbox) {
-  if (inbox === void 0) return [];
-  return inbox.entries.filter((row) => row.state === "open" || row.state === "todo");
+function pct(value) {
+  if (value === null || value === void 0 || !Number.isFinite(value)) return "\u2014";
+  return `${(value * 100).toFixed(1).replace(/\.0$/, "")}%`;
 }
-function daysSince(date, now = /* @__PURE__ */ new Date()) {
-  const parts = date.split("-").map(Number);
-  if (parts.length < 3 || parts.some((part) => !Number.isFinite(part))) return null;
-  const at = Date.UTC(parts[0], parts[1] - 1, parts[2]);
-  const diff = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - at;
-  if (!Number.isFinite(diff)) return null;
-  return Math.max(0, Math.round(diff / 864e5));
+function tierOf(entry) {
+  if (entry.origin === "G1") return "fact";
+  if (entry.status === "confirmed" || entry.status === "reinforced") return "principle";
+  return "inference";
 }
-function todayKey(now = /* @__PURE__ */ new Date()) {
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${mm}-${dd}`;
+function tierLabel(tier) {
+  if (tier === "fact") return "\u4E8B\u5B9E";
+  if (tier === "principle") return "\u539F\u5219";
+  return "\u63A8\u65AD";
 }
-function countsOf(input) {
-  const entries = memoryEntries(input.snapshot);
-  const queue = input.snapshot?.queue.length ?? 0;
-  const flow = openInboxRows(input.inbox).length;
-  const fillable = input.misses?.counts?.["should-fill"] ?? 0;
-  const observing = input.misses?.counts?.["observing"] ?? 0;
-  const today = todayKey();
-  const capturedToday = (input.inbox?.entries ?? []).filter((row) => row.date === today).length;
-  const resident = input.overview?.kpi.residentTokens ?? input.overview?.resident.billedTokens ?? 0;
-  return {
-    queue,
-    flow,
-    refill: fillable + observing,
-    fillable,
-    observing,
-    entries: entries.length,
-    confirmed: input.snapshot?.stats.counts.confirmed ?? 0,
-    inboxTotal: input.inbox?.entries.length ?? 0,
-    capturedToday,
-    resident,
-    injected: input.overview?.resident.injectedTokens ?? 0,
-    frame: input.overview?.resident.frameTokens ?? 0,
-    catalog: input.overview?.resident.catalogTokens ?? 0,
-    overLimit: input.snapshot?.stats.overLimit ?? 0,
-    misses: input.misses?.total ?? 0,
-    pinned: entries.filter((entry) => entry.pinned).length,
-    urgent: queue + flow + fillable + observing
-  };
-}
-function countFor(pane, counts) {
-  if (pane === "capture") return counts.capturedToday;
-  if (pane === "todo") return counts.urgent;
-  if (pane === "memory") return counts.entries;
-  if (pane === "health") return counts.resident;
-  return counts.urgent;
-}
-function countDisplay(pane, phase, counts) {
-  if (phase === "error" || phase === "loading") return null;
-  if (phase === "empty") return pane === "health" ? counts.resident : 0;
-  return countFor(pane, counts);
-}
-function figureFor(pane, phase, counts) {
-  if (phase === "error" || phase === "loading") return null;
-  if (phase === "empty") {
-    return pane === "health" ? counts.resident : 0;
-  }
-  return countFor(pane, counts);
-}
-function ledeFor(pane, phase, counts) {
-  if (phase === "error") return "\u8BFB\u4E0D\u5230\u6570\u636E\uFF0C\u5148\u91CD\u8BD5";
-  if (phase === "loading") return "\u6B63\u5728\u8BFB\u53D6\u8FD9\u4E00\u9875";
-  if (phase === "empty") {
-    if (pane === "today") return "\u73B0\u5728\u6CA1\u6709\u538B\u7740\u7684\u4E8B";
-    if (pane === "capture") return "\u4ECA\u5929\u8FD8\u6CA1\u8BB0\u4EFB\u4F55\u4E00\u6761";
-    if (pane === "todo") return "\u4E09\u6BB5\u90FD\u7A7A\u4E86";
-    if (pane === "memory") return "\u8FD9\u6761\u7B5B\u9009\u4E0B\u6CA1\u6709\u6761\u76EE";
-    return "\u6CA1\u6709\u4EFB\u4F55\u5E38\u9A7B\u5185\u5BB9";
-  }
-  if (pane === "today") {
-    return clip(counts.queue > 0 ? `${plain(counts.urgent)} \u4EF6\u8981\u52A8\u624B\uFF0C\u5148\u62CD\u8FD9 ${plain(counts.queue)} \u6761` : `${plain(counts.urgent)} \u4EF6\u8981\u52A8\u624B\uFF0C\u5148\u770B\u6700\u4E0A\u9762\u90A3\u4EF6`);
-  }
-  if (pane === "capture") return "\u5199\u4E00\u6761\uFF0C\u843D\u8FDB\u4E2A\u4EBA INBOX";
-  if (pane === "todo") {
-    return clip(counts.queue > 0 ? `${plain(counts.urgent)} \u4EF6\u538B\u7740\uFF0C\u5148\u6E05\u5F85\u62CD\u677F` : `${plain(counts.urgent)} \u4EF6\u538B\u7740\uFF0C\u5148\u770B\u6D41\u8F6C\u4E2D`);
-  }
-  if (pane === "memory") return clip(`${plain(counts.entries)} \u6761\u91CC ${plain(counts.confirmed)} \u6761\u5DF2\u786E\u8BA4`);
-  return clip(counts.injected > 0 ? `${plain(counts.resident)} \u91CC\u4F60\u80FD\u5173\u7684\u53EA\u6709 ${plain(counts.injected)}` : `${plain(counts.resident)} \u5168\u662F\u5BBF\u4E3B\u6CE8\u5165\u7684`);
-}
-function bandNoteFor(pane, phase, counts) {
-  if (phase === "error") return "\u8BFB\u4E0D\u5230\uFF1A\u8FD9\u4E00\u5E26\u7684\u6570\u5B57\u663E\u793A\u4E3A \u2014";
-  if (phase === "loading") return "\u8BFB\u53D6\u4E2D";
-  if (phase === "empty") {
-    return counts.resident === 0 ? "0 \u6761\u7F6E\u9876 \xB7 \u6CA1\u6709\u6BCF\u8BF7\u6C42\u6210\u672C" : clip(`0 \u6761\u7F6E\u9876 \xB7 \u6BCF\u8BF7\u6C42\u4ECD\u6709 ${plain(counts.resident)}\uFF08\u6846\u67B6\u4E0E\u6280\u80FD\u4E0D\u53EF\u5173\uFF09`, 56);
-  }
-  if (pane === "health") {
-    return clip(
-      `${plain(counts.resident)} = \u6846\u67B6 ${plain(counts.frame)} + \u6280\u80FD ${plain(counts.catalog)} + \u7F6E\u9876 ${plain(counts.injected)}`,
-      56
-    );
-  }
-  return clip(
-    `\u7F6E\u9876 ${plain(counts.pinned)} \u6761 \xB7 \u5168\u90E8\u6CE8\u5165 \xB7 \u6BB5\u9884\u7B97 256 \u5DF2\u7528 ${plain(counts.injected)}`,
-    56
-  );
-}
-function bandFigureFor(phase, counts) {
-  if (phase === "error" || phase === "loading") return null;
-  return counts.resident;
-}
-function cluesOf(input, now = /* @__PURE__ */ new Date()) {
-  const counts = countsOf(input);
-  const clues = [];
-  const firstFlow = openInboxRows(input.inbox)[0];
-  if (counts.queue > 0) {
-    const first = input.snapshot?.queue[0];
-    const days = first?.days ?? null;
-    clues.push({
-      id: "clue-decide",
-      title: `${plain(counts.queue)} \u6761\u63A8\u65AD\u7B49\u4F60\u62CD\u677F`,
-      meta: `\u6700\u65E9\u4E00\u6761\uFF1A${clip(first?.title ?? "", 18)} \xB7 \u7B49 ${plain(days)} \u5929`,
-      group: "\u62CD\u677F",
-      num: counts.queue,
-      state: "\u5F85\u62CD\u677F",
-      tone: "warn",
-      action: "goto-todo",
-      actionLabel: "\u53BB\u62CD\u677F",
-      detail: "\u91C7\u7EB3\u540E\u8FDB\u5165\u68C0\u7D22\u4E0E\u7F6E\u9876\u901A\u9053\uFF1B\u9A73\u56DE\u843D\u6863 30 \u5929\u9759\u9ED8\u3002\u7CFB\u7EDF\u81EA\u52A8\u5347\u7EA7\u6700\u591A\u5230\u300C\u89C2\u5BDF\u5230\u300D\uFF0C\u4E0D\u4F1A\u66FF\u4F60\u786E\u8BA4\u3002",
-      gotoKey: first?.path === void 0 ? void 0 : `q:${first.path}`
-    });
-  }
-  if (counts.fillable > 0) {
-    const target = (input.misses?.pipeline["should-fill"] ?? [])[0];
-    clues.push({
-      id: "clue-fill",
-      title: `${plain(counts.fillable)} \u4E2A\u95EE\u9898\u95EE\u8FC7\u591A\u6B21\u5374\u6CA1\u7B54\u6848`,
-      meta: target === void 0 ? "\u5DF2\u8FC7\u8865\u9F50\u9608\u503C" : `\u7B2C\u4E00\u6B21\u95EE\uFF1A${clip(target.query, 20)}`,
-      group: "\u8865\u5E93",
-      num: counts.fillable,
-      state: "\u7F3A\u8FD9\u53E3",
-      tone: "warn",
-      action: "draft-miss",
-      actionLabel: "\u5199\u8349\u7A3F",
-      detail: "\u8349\u7A3F\u53EA\u8FDB INBOX\uFF0C\u843D\u6863\u4ECD\u9700\u4F60\u786E\u8BA4\u3002\u5199\u5B8C\u540E 7 \u5929\u5185\u6709\u547D\u4E2D\u624D\u7B97\u9A8C\u8BC1\u901A\u8FC7\u3002",
-      gotoKey: target === void 0 ? void 0 : `m:${target.query}`,
-      query: target?.query
-    });
-  } else if (counts.observing > 0) {
-    const target = (input.misses?.pipeline["observing"] ?? [])[0];
-    clues.push({
-      id: "clue-observe",
-      title: `${plain(counts.observing)} \u4E2A\u95EE\u9898\u53EA\u88AB\u95EE\u8FC7\u4E00\u4E24\u6B21`,
-      meta: `\u6EE1 ${plain(input.misses?.fillThreshold ?? 3)} \u6B21\u624D\u5EFA\u8BAE\u8865\u5E93`,
-      group: "\u8865\u5E93",
-      num: counts.observing,
-      state: "\u89C2\u5BDF\u4E2D",
-      tone: "idle",
-      action: "goto-todo",
-      actionLabel: "\u770B\u660E\u7EC6",
-      detail: "\u73B0\u5728\u8865\u4E5F\u884C\uFF0C\u4F46\u4E00\u6B21\u6027\u7684\u95EE\u9898\u4E0D\u503C\u5F97\u5360\u7528\u4E00\u6761\u8BB0\u5FC6\u3002\u8FBE\u9608\u503C\u540E\u8FD9\u91CC\u4F1A\u53D8\u6210\u300C\u7F3A\u8FD9\u53E3\u300D\u3002",
-      gotoKey: target === void 0 ? void 0 : `m:${target.query}`
-    });
-  }
-  if (counts.overLimit > 0) {
-    clues.push({
-      id: "clue-compact",
-      title: `${plain(counts.overLimit)} \u7BC7\u8D85\u8FC7 80 \u884C`,
-      meta: "\u964D\u5230 80 \u884C\u4EE5\u5185\u624D\u80FD\u88AB\u4E00\u6B21\u8BFB\u5B8C",
-      group: "\u7EF4\u62A4",
-      num: counts.overLimit,
-      state: "\u53EF\u6574\u7406",
-      tone: "idle",
-      action: "goto-memory",
-      actionLabel: "\u770B\u6E05\u5355",
-      detail: "\u65E0\u635F\u538B\u7F29\uFF08\u7A7A\u884C\u3001\u91CD\u590D\u6807\u9898\uFF09\u7531\u300C\u5E93\u5065\u5EB7 \xB7 \u53D8\u77ED\u300D\u6267\u884C\uFF1B\u5269\u4E0B\u7684\u9700\u8981\u4F60\u624B\u52A8\u6458\u8981\u6216\u62C6\u6587\u4EF6\u3002"
-    });
-  }
-  clues.push({
-    id: "clue-cost",
-    title: `\u6BCF\u8BF7\u6C42 ${plain(counts.resident)} tokens\uFF0C${plain(counts.injected)} \u4F60\u80FD\u5173`,
-    meta: `\u6846\u67B6 ${plain(counts.frame)} \u7531\u5BBF\u4E3B\u751F\u6210 \xB7 \u6280\u80FD ${plain(counts.catalog)}`,
-    group: "\u6210\u672C",
-    num: counts.resident,
-    state: "\u53EF\u964D",
-    tone: "idle",
-    action: "goto-health",
-    actionLabel: "\u770B\u6784\u6210",
-    detail: "\u6846\u67B6\u4E0E\u5DE5\u5177 schema \u4F60\u52A8\u4E0D\u4E86\uFF1B\u7F6E\u9876\u6761\u76EE\u9010\u6761\u53EF\u5173\u3002\u5173\u6389\u4E00\u6761\u5C31\u662F\u6BCF\u4E2A\u8BF7\u6C42\u90FD\u5C11\u4ED8\u4E00\u6B21\u3002",
-    gotoKey: "b:injected"
-  });
-  if (counts.flow > 0) {
-    clues.push({
-      id: "clue-flow",
-      title: `${plain(counts.flow)} \u6761\u8BB0\u4E86\u8FD8\u6CA1\u7ED3`,
-      meta: "\u5F00\u7740\u7684\u6761\u76EE\u8D85\u8FC7 7 \u5929\u4F1A\u964D\u6743\uFF0C\u4F46\u4E0D\u4F1A\u88AB\u5220",
-      group: "\u6D41\u8F6C",
-      num: counts.flow,
-      state: "\u6D41\u8F6C\u4E2D",
-      tone: "idle",
-      action: "goto-todo",
-      actionLabel: "\u53BB\u6D41\u8F6C",
-      detail: "\u505A\u5B8C\u6807\u5B8C\u6210\uFF0C\u4E0D\u505A\u5C31\u4E22\u6389\u3002\u7559\u5728 INBOX \u91CC\u4F1A\u8BA9\u300C\u5F85\u529E\u300D\u8FD9\u4E2A\u6570\u5931\u53BB\u610F\u4E49\u3002",
-      gotoKey: firstFlow === void 0 ? void 0 : `i:${firstFlow.lineIndex}`
-    });
-  }
-  void now;
-  return clues.slice(0, 6);
-}
-function todoSectionsOf(input, now = /* @__PURE__ */ new Date()) {
-  const queue = input.snapshot?.queue ?? [];
-  const decide = queue.map((item) => ({
-    key: `q:${item.path}`,
-    kind: "decide",
-    title: item.title,
-    meta: `${item.reason} \xB7 ${item.domainLabel} \xB7 \u7B49 ${plain(item.days)} \u5929`,
-    group: "\u62CD\u677F",
-    num: item.days,
-    state: "\u5F85\u62CD\u677F",
-    tone: "warn",
-    path: item.path
-  }));
-  const flow = openInboxRows(input.inbox).map((row) => ({
-    key: `i:${row.lineIndex}`,
-    kind: "flow",
-    title: row.content,
-    meta: `${row.kind} \xB7 \u8BB0\u4E8E ${row.date}`,
-    group: "\u6D41\u8F6C",
-    num: daysSince(row.date, now),
-    state: row.state === "open" ? "\u5F00\u7740" : "\u6D41\u8F6C\u4E2D",
-    tone: "idle",
-    lineIndex: row.lineIndex
-  }));
-  const misses = input.misses;
-  const shouldFill = misses?.pipeline["should-fill"] ?? [];
-  const observing = misses?.pipeline["observing"] ?? [];
-  const refill = [...shouldFill, ...observing].map((item) => ({
-    key: `m:${item.query}`,
-    kind: "refill",
-    title: item.query,
-    meta: `${plain(item.count)} \u6B21 \xB7 ${plain(item.sessions)} \u4E2A\u4F1A\u8BDD \xB7 \u6700\u8FD1 ${item.lastAt.slice(0, 10)}`,
-    group: "\u8865\u5E93",
-    num: item.count,
-    state: (item.state === "should-fill" || item.state === "observing") && item.hits >= (misses?.fillThreshold ?? 3) ? "\u7F3A\u8FD9\u53E3" : "\u89C2\u5BDF\u4E2D",
-    tone: item.hits >= (misses?.fillThreshold ?? 3) ? "warn" : "idle",
-    query: item.query,
-    fillable: item.hits >= (misses?.fillThreshold ?? 3)
-  }));
-  return [
-    {
-      id: "decide",
-      title: "\u5F85\u62CD\u677F",
-      note: `${decide.length} \u6761 \xB7 \u53EA\u6709\u4EBA\u80FD\u5B9A \xB7 \u53F3\u5217\u7B49\u51E0\u5929`,
-      rows: decide,
-      emptyText: "\u6CA1\u6709\u5F85\u62CD\u677F\u7684\u63A8\u65AD\uFF1A\u5E93\u91CC\u6CA1\u6709\u88AB\u81EA\u52A8\u63D0\u53D6\u3001\u7B49\u4F60\u70B9\u5934\u7684\u6761\u76EE\u3002"
-    },
-    {
-      id: "flow",
-      title: "\u6D41\u8F6C\u4E2D",
-      note: `${flow.length} \u6761 \xB7 \u8D85\u8FC7 7 \u5929\u4F1A\u964D\u6743 \xB7 \u53F3\u5217\u7B49\u51E0\u5929`,
-      rows: flow,
-      emptyText: "\u8BB0\u5F55\u6D41\u91CC\u6CA1\u6709\u5F00\u7740\u7684\u6761\u76EE\u3002\u8BB0\u4E86\u53C8\u6CA1\u7ED3\u7684\u4E8B\u4F1A\u5806\u5728\u8FD9\u91CC\u3002"
-    },
-    {
-      id: "refill",
-      title: "\u5F85\u8865\u5E93",
-      note: `${refill.length} \u6761 \xB7 \u7F3A\u7684\u6BD4\u591A\u7684\u66F4\u503C\u5F97\u770B \xB7 \u53F3\u5217\u95EE\u8FC7\u51E0\u6B21`,
-      rows: refill,
-      emptyText: `\u6CA1\u6709\u8BE5\u8865\u7684\uFF1A\u88AB\u95EE\u8FC7\u7684 ${plain(misses?.total ?? 0)} \u4E2A\u95EE\u9898\u90FD\u6CA1\u5230\u8865\u9F50\u7EBF\uFF08\u540C\u4E00\u4E2A\u95EE\u9898\u95EE\u6EE1 ${plain(misses?.fillThreshold ?? 3)} \u6B21\uFF09\u3002`
-    }
-  ];
-}
-function memoryGroup(entry) {
-  return entry.domainLabel || entry.domain || "\u672A\u5F52\u7C7B";
-}
-function statusToneOf(status) {
-  if (status === "confirmed" || status === "active") return "ok";
-  if (status === "rejected") return "err";
-  if (status === "hypothesis" || status === "observed" || status === "stale") return "warn";
-  return "idle";
-}
-function statusLabelOf(status) {
+function statusLabel(status) {
   switch (status) {
     case "hypothesis":
       return "\u5019\u9009";
@@ -924,2767 +502,2427 @@ function statusLabelOf(status) {
       return status;
   }
 }
-function anchorLabelOf(state2) {
-  if (state2 === "fresh") return "\u6709\u6548";
-  if (state2 === "stale") return "\u8BE5\u590D\u6838";
-  if (state2 === "missing") return "\u5931\u6548";
-  if (state2 === "unverifiable") return "\u65E0\u6CD5\u6838\u5BF9";
-  return "\u65E0\u951A\u70B9";
+function actorLabel(actor) {
+  if (actor === "human") return "\u4EBA";
+  if (actor === "agent") return "agent";
+  return "\u7CFB\u7EDF";
 }
-function memoryRowsOf(snapshot, face, query) {
-  const keyword = query.trim().toLowerCase();
-  let entries = memoryEntries(snapshot);
-  if (keyword !== "") {
-    entries = entries.filter((entry) => `${entry.title} ${entry.path} ${entry.domain}`.toLowerCase().includes(keyword));
-  }
-  if (face === "cost") {
-    entries = [...entries].sort((a, b) => b.tokens - a.tokens);
-  }
-  return entries.map((entry) => ({
-    id: entry.id,
-    title: entry.title,
-    meta: face === "cost" ? `\u6309\u9700\u8BFB\u53D6\uFF0C\u672A\u547D\u4E2D\u4E0D\u4ED8\u8D39 \xB7 ${plain(entry.lines)} \u884C` : `\u951A\u70B9 ${entry.anchor === null ? "\u65E0" : "\u5DF2\u6807\u6CE8"} \xB7 \u8BC1\u636E ${plain(entry.evidence.length)} \u6761`,
-    group: memoryGroup(entry),
-    num: face === "cost" ? entry.tokens : entry.citeCount,
-    state: face === "cost" ? "\u6309\u9700" : statusLabelOf(entry.status),
-    tone: face === "cost" ? "idle" : statusToneOf(entry.status)
-  }));
+function memoryEntries(snapshot) {
+  if (snapshot === void 0) return [];
+  return snapshot.entries.filter((entry) => !entry.id.endsWith(".INBOX"));
 }
-function pinnedItemTokens(id, title) {
-  return estimateTokens(`- [${id}] ${title}`);
+function openInboxRows(inbox) {
+  if (inbox === void 0) return [];
+  return inbox.entries.filter((row) => row.state === "open" || row.state === "todo");
 }
-function bucketsOf(input) {
-  const resident = input.overview?.resident;
+function countsOf(input) {
   const entries = memoryEntries(input.snapshot);
-  const pinned = entries.filter((entry) => entry.pinned);
-  const catalogItems = (resident?.items ?? []).filter((item) => item.kind === "catalog");
-  const injectedTokens = resident?.injectedTokens ?? 0;
-  const catalogTokens = resident?.catalogTokens ?? 0;
-  const frameTokens = resident?.frameTokens ?? 0;
-  return [
-    {
-      id: "catalog",
-      name: "\u6280\u80FD\u76EE\u5F55",
-      en: "catalog",
-      tokens: catalogTokens,
-      state: catalogItems.length === 0 ? "empty" : "ok",
-      note: catalogItems.length === 0 ? resident?.error !== "" && resident?.error !== void 0 ? resident.error : "\u5BBF\u4E3B\u8BFB\u5230 0 \u4E2A\u5E26 description \u7684 skill\uFF1A0 \u6761\u6210\u672C\uFF0C\u4E0D\u662F\u300C\u8BFB\u4E0D\u5230\u300D" : `${catalogItems.length} \u4E2A skill \u7684 description\uFF0C\u6BCF\u8BF7\u6C42\u90FD\u4ED8`,
-      items: catalogItems.map((item) => ({
-        id: item.id,
-        name: item.title,
-        tokens: item.tokens,
-        source: "skill description",
-        injected: false,
-        editable: false
-      }))
-    },
-    {
-      id: "frame",
-      name: "\u76EE\u5F55\u6846\u67B6",
-      en: "frame",
-      tokens: frameTokens,
-      state: "ok",
-      note: "\u5BBF\u4E3B\u751F\u6210\uFF0C\u63D2\u4EF6\u65E0\u6743\u6539\uFF1B\u53EA\u8BFB",
-      readonly: "\u5BBF\u4E3B\u751F\u6210\uFF0C\u63D2\u4EF6\u65E0\u6743\u6539",
-      items: [{
-        id: "frame.available-skills",
-        name: "<available_skills> \u76EE\u5F55\u6846\u67B6",
-        tokens: frameTokens,
-        source: "\u5BBF\u4E3B\u5185\u7F6E",
-        injected: false,
-        editable: false
-      }]
-    },
-    {
-      id: "injected",
-      name: "\u7F6E\u9876\u6761\u76EE",
-      en: "injected",
-      tokens: injectedTokens,
-      state: injectedTokens === 0 ? "empty" : "ok",
-      note: pinned.length === 0 ? "\u6CA1\u6709 pinned: true \u7684\u6761\u76EE\uFF1A\u8FD9\u4E00\u6BB5\u5F53\u524D 0 tokens" : `${pinned.length} \u6761 \xB7 \u9010\u6761\u4F30\u7B97 \xB7 \u5408\u8BA1 ${plain(injectedTokens)} \xB7 \u6BB5\u9884\u7B97 256`,
-      items: pinned.map((entry) => ({
-        id: entry.id,
-        name: entry.title,
-        tokens: pinnedItemTokens(entry.id, entry.title),
-        source: entry.path,
-        injected: true,
-        editable: true
-      }))
-    },
-    {
-      id: "toolschema",
-      name: "\u5DE5\u5177 schema",
-      en: "toolschema",
-      tokens: null,
-      state: "error",
-      note: "\u672C\u63D2\u4EF6\u8BFB\u4E0D\u5230\u5BBF\u4E3B\u7684\u5DE5\u5177 schema\uFF1A\u5408\u8BA1\u4E0D\u542B\u8FD9\u4E00\u6BB5\uFF0C\u4E5F\u4E0D\u6309 0 \u8BA1\u7B97",
-      items: []
-    }
-  ];
-}
-var PLUGIN_VERSION = "0.1.0";
-function versionInfoOf(pluginVersion) {
+  const counts = input.snapshot?.stats.counts;
+  const missesCounts = input.misses?.counts;
   return {
-    version: pluginVersion === "" ? "\u2014" : pluginVersion,
-    source: "memory-ops-dsh",
-    install: "\u2014",
-    commit: "\u2014",
-    target: "\u5BBF\u4E3B\u4E0D\u5217\u51FA\u7248\u672C",
-    checkable: false,
-    reason: "\u5BBF\u4E3B\u6CA1\u6709\u66B4\u9732\u7248\u672C\u670D\u52A1\uFF08\u63D2\u4EF6\u62FF\u4E0D\u5230 registry \u7248\u672C\u4E0E\u63D0\u4EA4\u5DEE\u5F02\uFF09\uFF0C\u6240\u4EE5\u8FD9\u91CC\u4E0D\u7ED9\u300C\u53EF\u66F4\u65B0\u5230 X\u300D\u8FD9\u79CD\u6570\u5B57\u3002"
+    entries: entries.length,
+    pending: entries.filter((entry) => entry.status === "hypothesis" || entry.status === "observed").length,
+    stale: counts?.stale ?? entries.filter((entry) => entry.status === "stale").length,
+    archived: counts?.archived ?? 0,
+    confirmed: counts?.confirmed ?? 0,
+    retire: entries.filter((entry) => entry.expiry.level === "retire" && entry.status !== "archived").length,
+    unscoped: entries.filter((entry) => entry.unscoped).length,
+    flow: openInboxRows(input.inbox).length,
+    fillable: missesCounts?.["should-fill"] ?? 0,
+    observing: missesCounts?.observing ?? 0,
+    verifying: missesCounts?.verifying ?? 0,
+    misses: input.misses?.total ?? 0,
+    resident: input.bill?.total ?? input.overview?.kpi.residentTokens ?? null,
+    injected: input.bill?.rows.find((row) => row.id === "pinned")?.tokens ?? input.overview?.resident.injectedTokens ?? null,
+    pinned: input.bill?.pinnedCount ?? entries.filter((entry) => entry.pinned).length,
+    frame: input.bill?.rows.find((row) => row.id === "frame")?.tokens ?? input.overview?.resident.frameTokens ?? 0,
+    catalog: input.bill?.rows.find((row) => row.id === "catalog")?.tokens ?? input.overview?.resident.catalogTokens ?? 0,
+    overLimit: input.snapshot?.stats.overLimit ?? 0,
+    cards: input.rhythm?.cards.length ?? 0
   };
 }
-function statusRightOf(input) {
-  const root = input.snapshot?.root ?? "\u2014";
-  if (input.phase === "error" || input.phase === "loading" || input.snapshot === void 0) {
-    return `${root} \xB7 \u8BB0\u5FC6\u6761\u6570 \u2014 \xB7 \u8BB0\u5F55\u6D41\u53E6\u8BA1`;
+function todayActions(input) {
+  const counts = countsOf(input);
+  const items = [];
+  const queue = input.snapshot?.queue ?? [];
+  const entries = memoryEntries(input.snapshot);
+  const firstEvidence = (item) => {
+    const evidence = item.evidence[0];
+    if (evidence === void 0) return item.reason;
+    return evidence.excerpt ?? evidence.gate ?? item.reason;
+  };
+  for (const item of queue.filter((entry) => entry.kind === "confirm").slice(0, 3)) {
+    const tier = tierOf({ origin: item.origin, status: item.status });
+    items.push({
+      id: `decide:${item.path}`,
+      title: `${tier === "inference" ? "\u7CFB\u7EDF\u63A8\u65AD" : "\u89C4\u5219\u8349\u7A3F"}\u300C${clip(item.title, 22)}\u300D\u2014\u2014 \u5F85\u4F60\u786E\u8BA4`,
+      meta: `\u51ED\u4EC0\u4E48\uFF1A${clip(firstEvidence(item), 40)} \xB7 \u7B49 ${num(item.days)} \u5929`,
+      badges: [{ label: tierLabel(tier), cls: tier === "inference" ? "mo10-b-inf" : "mo10-b-pr" }],
+      impact: "\u786E\u8BA4\u540E\u8FDB\u5165\u68C0\u7D22",
+      tone: "warn",
+      buttons: [
+        { label: "\u67E5\u770B", kind: "open-detail", path: item.path },
+        { label: "\u9A73\u56DE", kind: "reject", path: item.path },
+        { label: "\u786E\u8BA4", kind: "confirm", path: item.path, primary: true }
+      ]
+    });
   }
-  const counts = countsOf({ snapshot: input.snapshot, overview: input.overview });
-  return `${root} \xB7 ${plain(counts.entries)} \u6761\u8BB0\u5FC6 \xB7 \u8BB0\u5F55\u6D41\u53E6\u8BA1`;
+  const fillable = (input.misses?.pipeline["should-fill"] ?? []).slice(0, 2);
+  for (const miss of fillable) {
+    items.push({
+      id: `fill:${miss.query}`,
+      title: `\u7F3A\u53E3\uFF1A${clip(miss.query, 24)}\uFF08\u95EE\u8FC7 ${num(miss.count)} \u6B21 / ${num(miss.sessions)} \u4E2A\u4F1A\u8BDD\uFF09`,
+      meta: "\u8349\u7A3F\u53EA\u8FDB INBOX\uFF0C\u843D\u6863\u4ECD\u9700\u4F60\u786E\u8BA4\uFF1B7 \u5929\u5185\u6709\u547D\u4E2D\u624D\u7B97\u9A8C\u8BC1\u901A\u8FC7",
+      badges: [{ label: "\u672A\u547D\u4E2D\u79EF\u538B", cls: "mo10-b-bad" }],
+      impact: `\u8865 1 \u6761\u53EF\u51CF\u5C11 ${num(miss.count)} \u6B21`,
+      tone: "warn",
+      buttons: [
+        { label: "\u4E0D\u9700\u8981", kind: "dismiss", query: miss.query },
+        { label: "\u5199\u8349\u7A3F", kind: "draft", query: miss.query, primary: true }
+      ]
+    });
+  }
+  if (fillable.length === 0 && counts.observing > 0) {
+    items.push({
+      id: "observe",
+      title: `${num(counts.observing)} \u4E2A\u95EE\u9898\u53EA\u88AB\u95EE\u8FC7\u4E00\u4E24\u6B21`,
+      meta: `\u6EE1 ${num(input.misses?.fillThreshold ?? 3)} \u6B21\u624D\u5EFA\u8BAE\u8865\u5E93`,
+      badges: [{ label: "\u89C2\u5BDF\u4E2D", cls: "mo10-b-gray" }],
+      impact: "\u73B0\u5728\u8865\u4E5F\u884C\uFF0C\u4F46\u53EF\u80FD\u4E0D\u503C\u5F97",
+      tone: "idle",
+      buttons: [{ label: "\u770B\u660E\u7EC6", kind: "goto-todo" }]
+    });
+  }
+  for (const item of queue.filter((entry) => entry.kind === "retire").slice(0, 2)) {
+    items.push({
+      id: `retire:${item.path}`,
+      title: `\u300C${clip(item.title, 20)}\u300D\u5DF2\u5230\u9000\u5F79\u7EBF\uFF0C\u4ECD\u672A\u9000\u5F79`,
+      meta: `${item.reason} \xB7 \u5F52\u6863\u4E0D\u5220\u9664\uFF0C\u5386\u53F2\u4ECD\u53EF\u8FFD\u6EAF`,
+      badges: [{ label: "\u5230\u671F\u9000\u5F79", cls: "mo10-b-inf" }],
+      impact: `${num(item.days)} \u5929\u672A\u7528\uFF0C\u53EF\u5F52\u6863`,
+      tone: "idle",
+      buttons: [
+        { label: "\u518D\u7559 90 \u5929", kind: "keep", path: item.path },
+        { label: "\u5F52\u6863", kind: "archive", path: item.path, primary: true }
+      ]
+    });
+  }
+  for (const item of queue.filter((entry) => entry.kind === "anchor").slice(0, 2)) {
+    items.push({
+      id: `anchor:${item.path}`,
+      title: `\u300C${clip(item.title, 20)}\u300D\u4F9D\u636E\u5931\u6548\uFF0C\u5F85\u590D\u6838`,
+      meta: "\u951A\u70B9\u6307\u5411\u7684\u4EE3\u7801\u53D8\u4E86\uFF1B\u5F85\u590D\u6838\u4E0D\u7B49\u4E8E\u9519\uFF0C\u964D\u6743\u4F46\u4E0D\u6E05\u9664",
+      badges: [{ label: "\u4F9D\u636E\u5931\u6548", cls: "mo10-b-bad" }],
+      impact: "\u5F71\u54CD 1 \u6761",
+      tone: "warn",
+      buttons: [
+        { label: "\u5F52\u6863", kind: "archive", path: item.path },
+        { label: "\u590D\u6838\u901A\u8FC7", kind: "confirm", path: item.path, primary: true }
+      ]
+    });
+  }
+  if (counts.overLimit > 0) {
+    items.push({
+      id: "compact",
+      title: `${num(counts.overLimit)} \u7BC7\u8D85\u8FC7 80 \u884C`,
+      meta: "\u5355\u6587\u4EF6\u786C\u4E0A\u9650 80 \u884C\uFF1B\u964D\u5230\u4E0A\u9650\u5185\u624D\u80FD\u88AB\u4E00\u6B21\u8BFB\u5B8C",
+      badges: [{ label: "\u53EF\u6574\u7406", cls: "mo10-b-gray" }],
+      impact: "\u5F71\u54CD " + num(counts.overLimit) + " \u7BC7",
+      tone: "idle",
+      buttons: [{ label: "\u53BB\u5E93\u770B", kind: "goto-library" }]
+    });
+  }
+  if (counts.unscoped > 0) {
+    items.push({
+      id: "unscoped",
+      title: `${num(counts.unscoped)} \u6761\u8BB0\u5F55\u5C1A\u672A\u5F52\u7C7B\uFF0C\u65E0\u6CD5\u88AB\u68C0\u7D22`,
+      meta: "\u672A\u5F52\u7C7B\u6761\u76EE\u4E0D\u4F1A\u51FA\u73B0\u5728\u4EFB\u4F55\u5206\u652F\u4F5C\u7528\u57DF\u89C6\u56FE\u91CC",
+      badges: [{ label: "\u5C1A\u672A\u5F52\u7C7B", cls: "mo10-b-gray" }],
+      impact: "\u5F71\u54CD " + num(counts.unscoped) + " \u6761",
+      tone: "idle",
+      buttons: entries.find((entry) => entry.unscoped)?.path === void 0 ? [{ label: "\u770B\u8BCA\u65AD", kind: "goto-library" }] : [{ label: "\u770B\u8BCA\u65AD", kind: "open-detail", path: entries.find((entry) => entry.unscoped)?.path }]
+    });
+  }
+  if ((counts.injected ?? 0) > 0) {
+    items.push({
+      id: "cost",
+      title: `\u6BCF\u8BF7\u6C42 ${num(counts.resident)} tokens\uFF0C\u5176\u4E2D ${num(counts.injected)} \u4F60\u80FD\u5173`,
+      meta: `\u6846\u67B6 ${num(counts.frame)} \u7531\u5BBF\u4E3B\u751F\u6210 \xB7 skill ${num(counts.catalog)}`,
+      badges: [{ label: "\u53EF\u964D", cls: "mo10-b-gray" }],
+      impact: "\u5173\u4E00\u884C\u7ACB\u523B\u7701 " + num(counts.injected),
+      tone: "idle",
+      buttons: [{ label: "\u5C55\u5F00\u8D26\u672C", kind: "open-ledger", primary: true }]
+    });
+  }
+  if (counts.flow > 0) {
+    items.push({
+      id: "flow",
+      title: `${num(counts.flow)} \u6761\u8BB0\u4E86\u8FD8\u6CA1\u7ED3`,
+      meta: "\u8D85\u8FC7 7 \u5929\u4F1A\u964D\u6743\uFF0C\u4F46\u4E0D\u4F1A\u88AB\u5220\uFF1B\u505A\u5B8C\u6807\u5B8C\u6210\uFF0C\u4E0D\u505A\u5C31\u4E22\u6389",
+      badges: [{ label: "\u6D41\u8F6C\u4E2D", cls: "mo10-b-gray" }],
+      impact: "\u5F71\u54CD " + num(counts.flow) + " \u6761",
+      tone: "idle",
+      buttons: [{ label: "\u53BB\u6D41\u8F6C", kind: "goto-todo" }]
+    });
+  }
+  return items.slice(0, 6);
+}
+function boardColumns(input) {
+  const queue = input.snapshot?.queue ?? [];
+  const entries = memoryEntries(input.snapshot);
+  const pending = queue.filter((item) => item.kind === "confirm").map((item) => {
+    const entry = entries.find((candidate) => candidate.path === item.path);
+    return {
+      id: `p:${item.path}`,
+      column: "pending",
+      title: item.title,
+      tier: tierOf({ origin: item.origin, status: item.status }),
+      status: item.status,
+      domain: item.domainLabel,
+      tokens: entry?.tokens ?? null,
+      cites: entry?.citeCount ?? null,
+      meta: `${item.reason} \xB7 \u7B49 ${num(item.days)} \u5929`,
+      path: item.path,
+      actions: [
+        { label: "\u9A73\u56DE", kind: "reject", path: item.path },
+        { label: "\u786E\u8BA4", kind: "confirm", path: item.path, primary: true }
+      ],
+      info: false
+    };
+  });
+  const reviewPaths = /* @__PURE__ */ new Set();
+  const review = [];
+  for (const item of queue.filter((entry) => entry.kind === "anchor")) {
+    if (reviewPaths.has(item.path)) continue;
+    reviewPaths.add(item.path);
+    const entry = entries.find((candidate) => candidate.path === item.path);
+    review.push({
+      id: `r:${item.path}`,
+      column: "review",
+      title: item.title,
+      tier: tierOf({ origin: item.origin, status: item.status }),
+      status: item.status,
+      domain: item.domainLabel,
+      tokens: entry?.tokens ?? null,
+      cites: entry?.citeCount ?? null,
+      meta: item.reason,
+      path: item.path,
+      actions: [
+        { label: "\u5F52\u6863", kind: "archive", path: item.path },
+        { label: "\u590D\u6838\u901A\u8FC7", kind: "keep", path: item.path, primary: true }
+      ],
+      info: false
+    });
+  }
+  for (const entry of entries.filter((candidate) => candidate.status === "stale")) {
+    if (reviewPaths.has(entry.path)) continue;
+    reviewPaths.add(entry.path);
+    review.push({
+      id: `r:${entry.path}`,
+      column: "review",
+      title: entry.title,
+      tier: tierOf(entry),
+      status: entry.status,
+      domain: entry.domainLabel,
+      tokens: entry.tokens,
+      cites: entry.citeCount,
+      meta: `\u964D\u6743\u4ECD\u53EF\u68C0\u7D22 \xB7 ${num(entry.expiry.days)} \u5929\u672A\u5F15\u7528`,
+      path: entry.path,
+      actions: [
+        { label: "\u5F52\u6863", kind: "archive", path: entry.path },
+        { label: "\u590D\u6838\u901A\u8FC7", kind: "keep", path: entry.path, primary: true }
+      ],
+      info: false
+    });
+  }
+  const fill = [];
+  const pipeline = input.misses?.pipeline ?? {};
+  const stageOf = (miss) => miss.state;
+  for (const miss of [...pipeline["should-fill"] ?? [], ...pipeline.observing ?? []]) {
+    fill.push({
+      id: `f:${miss.query}`,
+      column: "fill",
+      title: `\u7F3A\u53E3\uFF1A${clip(miss.query, 28)}`,
+      tier: "inference",
+      status: stageOf(miss),
+      domain: "\u672A\u547D\u4E2D",
+      tokens: null,
+      cites: miss.count,
+      meta: `\u95EE\u8FC7 ${num(miss.count)} \u6B21 \xB7 ${num(miss.sessions)} \u4E2A\u4F1A\u8BDD`,
+      query: miss.query,
+      actions: [
+        { label: "\u4E0D\u9700\u8981", kind: "dismiss", query: miss.query },
+        { label: "\u5199\u8349\u7A3F", kind: "draft", query: miss.query, primary: true }
+      ],
+      info: true
+    });
+  }
+  for (const miss of pipeline.verifying ?? []) {
+    fill.push({
+      id: `v:${miss.query}`,
+      column: "fill",
+      title: `\u9A8C\u8BC1\u4E2D\uFF1A${clip(miss.query, 26)}`,
+      tier: "inference",
+      status: "verifying",
+      domain: "\u672A\u547D\u4E2D",
+      tokens: null,
+      cites: miss.hits,
+      meta: miss.remainingDays === null ? "\u9A8C\u8BC1\u671F\u5269\u4F59\u5929\u6570\u7B97\u4E0D\u51FA\u6765" : `\u5269 ${num(miss.remainingDays)} \u5929 \xB7 \u5DF2\u547D\u4E2D ${num(miss.hits)} \u6B21`,
+      query: miss.query,
+      actions: miss.remainingDays === 0 ? [{ label: "\u9000\u56DE\uFF08\u8D85\u671F\u672A\u9A8C\u8BC1\uFF09", kind: "expire", query: miss.query, primary: true }] : [{ label: "\u4E0D\u9700\u8981", kind: "dismiss", query: miss.query }],
+      info: true
+    });
+  }
+  const flow = openInboxRows(input.inbox).map((row) => ({
+    id: `i:${row.lineIndex}`,
+    column: "flow",
+    title: row.content,
+    tier: "fact",
+    status: row.state,
+    domain: row.kind,
+    tokens: null,
+    cites: null,
+    meta: `${row.kind} \xB7 \u8BB0\u4E8E ${row.date}`,
+    lineIndex: row.lineIndex,
+    actions: [
+      { label: "\u4E22\u6389", kind: "drop", lineIndex: row.lineIndex },
+      { label: "\u5B8C\u6210", kind: "done", lineIndex: row.lineIndex, primary: true }
+    ],
+    info: true
+  }));
+  const archived = entries.filter((entry) => entry.status === "archived").map((entry) => ({
+    id: `a:${entry.path}`,
+    column: "archived",
+    title: entry.title,
+    tier: tierOf(entry),
+    status: entry.status,
+    domain: entry.domainLabel,
+    tokens: entry.tokens,
+    cites: entry.citeCount,
+    meta: `\u5DF2\u5F52\u6863 \xB7 ${num(entry.expiry.days)} \u5929\u524D\u6D3B\u8DC3`,
+    path: entry.path,
+    actions: [{ label: "\u6062\u590D", kind: "restore", path: entry.path, primary: true }],
+    info: false
+  }));
+  return [
+    { id: "pending", name: "\u5F85\u62CD\u677F", color: "var(--tier-inference-dot)", cards: pending, volume: pending.reduce((sum, card) => sum + (card.tokens ?? 0), 0), emptyText: "\u6CA1\u6709\u7B49\u4F60\u62CD\u677F\u7684" },
+    { id: "review", name: "\u5F85\u590D\u6838", color: "var(--cost-resident)", cards: review, volume: review.reduce((sum, card) => sum + (card.tokens ?? 0), 0), emptyText: "\u6CA1\u6709\u5F85\u590D\u6838\u7684" },
+    { id: "fill", name: "\u5F85\u8865\u5E93", color: "var(--status-danger-strong)", cards: fill, volume: 0, emptyText: "\u6CA1\u6709\u5F85\u8865\u5E93\u7684\u7F3A\u53E3" },
+    { id: "flow", name: "\u6D41\u8F6C\u4E2D", color: "var(--interactive-primary)", cards: flow, volume: 0, emptyText: "\u8BB0\u5F55\u6D41\u91CC\u6CA1\u6709\u5F00\u7740\u7684\u6761\u76EE" },
+    { id: "archived", name: "\u5DF2\u5F52\u6863", color: "var(--text-muted)", cards: archived, volume: 0, emptyText: "\u6682\u65E0\u5F52\u6863" }
+  ];
+}
+function domainStats(entries) {
+  const map = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const label = entry.domainLabel || entry.domain || "\u672A\u5F52\u7C7B";
+    const current = map.get(label) ?? { domain: label, tokens: 0, cites: 0, count: 0 };
+    current.tokens += entry.tokens;
+    current.cites += entry.citeCount;
+    current.count += 1;
+    map.set(label, current);
+  }
+  return [...map.values()].sort((a, b) => b.tokens - a.tokens);
+}
+function squarify(items, width, height) {
+  const total = items.reduce((sum, item) => sum + item.tokens, 0) || 1;
+  const nodes = items.map((item) => ({ ...item, area: item.tokens / total * width * height }));
+  const rects = [];
+  let index = 0;
+  let x = 0;
+  let y = 0;
+  let w = width;
+  let h3 = height;
+  const worst = (row, side) => {
+    const sum = row.reduce((acc, item) => acc + item.area, 0);
+    const max = Math.max(...row.map((item) => item.area));
+    const min = Math.min(...row.map((item) => item.area));
+    return Math.max(side * side * max / (sum * sum), sum * sum / (side * side * min));
+  };
+  while (index < nodes.length) {
+    const side = Math.min(w, h3);
+    let row = [nodes[index]];
+    let cursor = index + 1;
+    while (cursor < nodes.length) {
+      const next = [...row, nodes[cursor]];
+      if (worst(next, side) <= worst(row, side)) {
+        row = next;
+        cursor += 1;
+      } else break;
+    }
+    const sum = row.reduce((acc, item) => acc + item.area, 0);
+    if (w >= h3) {
+      const stripW = sum / h3;
+      let offsetY = y;
+      for (const item of row) {
+        const itemH = item.area / stripW;
+        rects.push({ domain: item.domain, tokens: item.tokens, cites: item.cites, count: item.count, x, y: offsetY, w: stripW, h: itemH });
+        offsetY += itemH;
+      }
+      x += stripW;
+      w -= stripW;
+    } else {
+      const stripH = sum / w;
+      let offsetX = x;
+      for (const item of row) {
+        const itemW = item.area / stripH;
+        rects.push({ domain: item.domain, tokens: item.tokens, cites: item.cites, count: item.count, x: offsetX, y, w: itemW, h: stripH });
+        offsetX += itemW;
+      }
+      y += stripH;
+      h3 -= stripH;
+    }
+    index = cursor;
+  }
+  return rects;
+}
+function heatColor(cites, max) {
+  const ratio = max <= 0 ? 0 : cites / max;
+  if (ratio > 0.75) return "var(--teal-500)";
+  if (ratio > 0.5) return "var(--teal-400)";
+  if (ratio > 0.25) return "#3FA892";
+  return "#63B5A4";
+}
+function libraryRows(entries, filter, sort) {
+  const query = filter.query.trim().toLowerCase();
+  let rows = entries.filter((entry) => {
+    if (filter.domain !== "all" && (entry.domainLabel || entry.domain) !== filter.domain) return false;
+    if (filter.tier !== "all" && tierOf(entry) !== filter.tier) return false;
+    if (filter.status !== "all" && entry.status !== filter.status) return false;
+    if (query !== "" && !`${entry.title} ${entry.path} ${entry.domainLabel}`.toLowerCase().includes(query)) return false;
+    return true;
+  });
+  rows = sort === "cost" ? [...rows].sort((a, b) => b.tokens - a.tokens) : [...rows].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.citeCount - a.citeCount || b.updatedAt.localeCompare(a.updatedAt));
+  return rows;
+}
+function rhythmJudge(counts) {
+  return counts.cards > 0 ? clip(`\u8FD9\u5468\u6709 ${counts.cards} \u4EF6\u8BE5\u505A\u7684\u4E8B`) : "\u8FD9\u5468\u4E0D\u7528\u7BA1";
+}
+function todoJudge(counts) {
+  const total = counts.pending + counts.stale + counts.fillable + counts.observing + counts.verifying + counts.flow;
+  if (total === 0) return "\u4E09\u6BB5\u90FD\u7A7A\u4E86";
+  return clip(`${total} \u4EF6\u538B\u7740\uFF0C\u5148\u6E05\u5F85\u62CD\u677F`);
+}
+function calendarOf(entries, year, month) {
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const heat = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    if (entry.expiry.level === "fresh" && !entry.unscoped) continue;
+    const at = Date.parse(entry.updatedAt !== "" && entry.updatedAt !== "\u2014" ? entry.updatedAt : entry.createdAt);
+    if (!Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (date.getFullYear() !== year || date.getMonth() !== month) continue;
+    const bucket = heat.get(date.getDate()) ?? { count: 0, items: [] };
+    bucket.count += 1;
+    if (bucket.items.length < 3) bucket.items.push(entry.title);
+    heat.set(date.getDate(), bucket);
+  }
+  return Array.from({ length: daysInMonth }, (_, index) => {
+    const day = index + 1;
+    const bucket = heat.get(day);
+    const count2 = bucket?.count ?? 0;
+    const level = count2 === 0 ? 0 : count2 === 1 ? 1 : count2 <= 3 ? 2 : 3;
+    return { day, level, count: count2, items: bucket?.items ?? [] };
+  });
 }
 
-// src/client/v9/stage.ts
-function InspectorFrame(spec) {
-  return (0, import_react6.createElement)(
-    "aside",
-    {
-      className: "mo-insp",
-      "aria-labelledby": "mo-insp-title",
-      "data-phase": spec.phase
-    },
-    (0, import_react6.createElement)(
-      "div",
-      { className: "mo-insp-head" },
-      (0, import_react6.createElement)("h2", { className: "mo-insp-title", id: "mo-insp-title" }, spec.title),
-      (0, import_react6.createElement)("p", { className: "mo-insp-sub", id: "mo-insp-sub" }, spec.sub)
-    ),
-    (0, import_react6.createElement)("div", { className: "mo-insp-body", id: "mo-insp-body" }, spec.body),
-    spec.foot === void 0 ? null : (0, import_react6.createElement)("div", { className: "mo-insp-foot", id: "mo-insp-foot" }, spec.foot)
-  );
+// src/client/v10/parts.ts
+var import_react6 = require("react");
+var h2 = import_react6.createElement;
+function TierBadge({ tier }) {
+  const cls = tier === "fact" ? "mo10-b-fact" : tier === "principle" ? "mo10-b-pr" : "mo10-b-inf";
+  return h2("span", { className: `mo10-badge ${cls}` }, tierLabel(tier));
 }
-function onTabKey(event, pane, onGoto) {
-  const index = PANES.findIndex((item) => item.id === pane);
-  let next = index;
-  if (event.key === "ArrowDown") next = (index + 1) % PANES.length;
-  else if (event.key === "ArrowUp") next = (index - 1 + PANES.length) % PANES.length;
-  else if (event.key === "Home") next = 0;
-  else if (event.key === "End") next = PANES.length - 1;
-  else return;
-  event.preventDefault();
-  const target = PANES[next];
-  onGoto(target.id);
-  const button = document.getElementById(`mo-tab-${target.id}`);
-  if (button !== null) button.focus();
+function StatusBadge({ status }) {
+  let cls = "mo10-b-gray";
+  if (status === "confirmed" || status === "reinforced" || status === "active") cls = "mo10-b-ok";
+  else if (status === "hypothesis" || status === "observed" || status === "stale" || status === "verifying") cls = "mo10-b-inf";
+  else if (status === "rejected") cls = "mo10-b-bad";
+  return h2("span", { className: `mo10-badge ${cls}` }, statusLabel(status));
 }
-function Stage(props) {
-  const {
-    pane,
-    phase,
-    counts,
-    lede,
-    figure,
-    unit,
-    bandNote,
-    bandFigure,
-    bandFolded,
-    onToggleBand,
-    onGoto,
-    center,
-    inspector,
-    notice,
-    statusLeft,
-    statusRight,
-    live
-  } = props;
-  const current = PANES.find((item) => item.id === pane) ?? PANES[0];
-  const rail = (0, import_react6.createElement)(
-    "nav",
-    {
-      className: "mo-rail",
-      role: "tablist",
-      "aria-label": "\u8BB0\u5FC6\u5E93\u5206\u533A",
-      "aria-orientation": "vertical"
-    },
-    (0, import_react6.createElement)(
-      "ul",
-      { className: "mo-rail-list" },
-      PANES.map((item) => (0, import_react6.createElement)(
-        "li",
-        { key: item.id },
-        (0, import_react6.createElement)(
-          "button",
-          {
-            type: "button",
-            className: "mo-tab",
-            role: "tab",
-            id: `mo-tab-${item.id}`,
-            "data-pane": item.id,
-            "aria-controls": "mo-pane-host",
-            "aria-selected": item.id === pane ? "true" : "false",
-            tabIndex: item.id === pane ? 0 : -1,
-            onClick: () => {
-              onGoto(item.id);
-            },
-            onKeyDown: (event) => {
-              onTabKey(event, pane, onGoto);
-            }
-          },
-          (0, import_react6.createElement)("span", { className: "mo-tab-idx mo-num" }, item.idx),
-          (0, import_react6.createElement)("span", { className: "mo-tab-label" }, item.label),
-          (0, import_react6.createElement)(
-            "span",
-            { className: "mo-tab-count mo-num" },
-            countDisplay(item.id, phase, counts) === null ? "\u2014" : num(countDisplay(item.id, phase, counts))
-          )
-        )
-      ))
-    )
-  );
-  const topbar = (0, import_react6.createElement)(
-    "header",
-    { className: "mo-topbar", role: "banner" },
-    (0, import_react6.createElement)(
-      "div",
-      { className: "mo-brand" },
-      (0, import_react6.createElement)("span", { className: "mo-brand-name" }, "\u8BB0\u5FC6\u5E93"),
-      (0, import_react6.createElement)("span", { className: "mo-brand-scope" }, current.label)
-    ),
-    (0, import_react6.createElement)(Lede, { text: lede }),
-    (0, import_react6.createElement)(
-      "div",
-      { className: "mo-readout" },
-      Figure({ value: figure }),
-      (0, import_react6.createElement)("span", { className: "mo-unit" }, unit)
-    )
-  );
-  const band = (0, import_react6.createElement)(
-    "section",
-    {
-      className: "mo-band",
-      "data-folded": bandFolded ? "true" : "false",
-      "aria-label": "\u6BCF\u8BF7\u6C42\u90FD\u5728"
-    },
-    (0, import_react6.createElement)("span", { className: "mo-band-tag" }, "\u6BCF\u8BF7\u6C42\u90FD\u5728"),
-    (0, import_react6.createElement)("span", { className: "mo-band-note", id: "mo-band-note" }, bandNote),
-    (0, import_react6.createElement)("button", {
-      type: "button",
-      className: "mo-textlink",
-      "data-act": "fold-budget",
-      "aria-expanded": bandFolded ? "false" : "true",
-      "aria-controls": "mo-band-note",
-      onClick: onToggleBand
-    }, bandFolded ? "\u5C55\u5F00" : "\u6298\u8D77"),
-    (0, import_react6.createElement)(
-      "span",
-      { className: "mo-band-figure" },
-      (0, import_react6.createElement)("span", { className: "mo-value mo-num" }, bandFigure === null ? "\u2014" : num(bandFigure)),
-      (0, import_react6.createElement)("span", { className: "mo-band-figure-unit" }, "tokens")
-    )
-  );
-  const main = (0, import_react6.createElement)(
-    "main",
-    {
-      className: "mo-center",
-      id: "mo-pane-host",
-      role: "tabpanel",
-      "aria-labelledby": `mo-tab-${pane}`,
-      tabIndex: 0,
-      "data-phase": phase
-    },
-    band,
-    notice === void 0 || notice === null ? null : (0, import_react6.createElement)(
-      "div",
-      { className: "mo-notice-bar", "data-tone": notice.ok ? "ok" : "err" },
-      InlineDone({ ok: notice.ok, text: notice.text, undo: notice.undo })
-    ),
-    (0, import_react6.createElement)("div", { className: "mo-pane", id: "mo-pane-body" }, center)
-  );
-  return (0, import_react6.createElement)(
-    "div",
-    { className: "mo-app", "data-pane": pane },
-    topbar,
-    (0, import_react6.createElement)("div", { className: "mo-workarea" }, rail, main, inspector),
-    (0, import_react6.createElement)(
-      "footer",
-      { className: "mo-statusbar", role: "status" },
-      (0, import_react6.createElement)("span", { className: "mo-status-left" }, statusLeft),
-      (0, import_react6.createElement)("span", { className: "mo-status-right mo-num" }, statusRight)
-    ),
-    (0, import_react6.createElement)("div", { className: "mo-sr-only", role: "status", "aria-live": "polite", "data-live": "" }, live)
-  );
+function Badge2({ label, cls }) {
+  return h2("span", { className: `mo10-badge ${cls}` }, label);
 }
-
-// src/client/ui.ts
-var import_react7 = require("react");
-var h2 = import_react7.createElement;
-var EMPTY2 = "\u2014";
-function orEmpty(value) {
-  if (value === void 0 || value === null) return EMPTY2;
-  const text = String(value).trim();
-  return text === "" ? EMPTY2 : text;
+function Btn({ label, onClick, primary, danger, small, disabled, title }) {
+  const cls = ["mo10-btn", primary === true ? "pri" : "", danger === true ? "danger" : "", small === true ? "sm" : ""].filter(Boolean).join(" ");
+  return h2("button", { type: "button", className: cls, disabled: disabled === true, title, onClick: disabled === true ? void 0 : onClick }, label);
 }
-function truncate(text, max = 46) {
-  const chars = [...String(text ?? "")];
-  if (chars.length <= max) return String(text ?? "");
-  return `${chars.slice(0, max - 1).join("")}\u2026`;
+function ActorTag({ actor }) {
+  const cls = actor === "human" ? "mo10-a-human" : actor === "agent" ? "mo10-a-agent" : "mo10-a-system";
+  return h2("span", { className: `mo10-actor ${cls}` }, actorLabel(actor));
 }
-function count(value) {
-  if (value === null || value === void 0 || !Number.isFinite(value)) return EMPTY2;
-  return value.toLocaleString("zh-CN");
-}
-function SkeletonRows({ rows = 3, height = 52 }) {
-  return h2(
-    "div",
-    { "aria-busy": "true", "aria-live": "polite" },
-    Array.from({ length: rows }, (_, i) => h2("div", { key: i, className: "dmo-skeleton", style: { height } }))
-  );
-}
-function Badge({ tone = "idle", children, title }) {
-  return h2("span", { className: `dmo-badge dmo-badge-${tone}`, title }, children);
-}
-function Button({ children, onClick, variant = "plain", disabled = false, title, small = false }) {
-  const variantClass = variant === "primary" ? " dmo-btn-primary" : variant === "danger" ? " dmo-btn-danger" : "";
-  return h2("button", {
-    type: "button",
-    className: `dmo-btn${variantClass}${small ? " dmo-btn-sm" : ""}`,
-    onClick: disabled ? void 0 : onClick,
-    disabled,
-    title
-  }, children);
-}
-function Empty({ title, children }) {
-  return h2(
-    "div",
-    { className: "dmo-empty" },
-    title === void 0 ? null : h2("div", { className: "dmo-empty-title" }, title),
-    children
-  );
-}
-function ErrorState({ message, onRetry }) {
-  return h2(
-    "div",
-    { className: "dmo-error", role: "alert" },
-    h2("div", null, message),
-    onRetry === void 0 ? null : h2(
-      "div",
-      { style: { marginTop: "var(--s2)" } },
-      h2(Button, { onClick: onRetry, small: true }, "\u91CD\u8BD5")
-    )
-  );
-}
-function Skeleton2({ rows = 3, height = 52 }) {
-  return SkeletonRows({ rows, height });
-}
-function MemoryIcon({ size = 18 }) {
+function Donut({ value, size = 52, color = "var(--status-ok)", label }) {
+  const ratio = value === null ? 0 : Math.max(0, Math.min(1, value));
+  const radius = size / 2 - 6;
+  const circumference = 2 * Math.PI * radius;
+  const dash = circumference * ratio;
   return h2(
     "svg",
     {
-      className: "dmo-icon",
-      viewBox: "0 0 20 20",
       width: size,
       height: size,
-      "aria-hidden": true,
+      viewBox: `0 0 ${size} ${size}`,
+      role: "img",
+      "aria-label": label ?? (value === null ? "\u7B97\u4E0D\u51FA\u6765" : `${Math.round(ratio * 100)}%`)
+    },
+    h2("circle", { cx: size / 2, cy: size / 2, r: radius, fill: "none", stroke: "var(--border-default)", strokeWidth: 7 }),
+    h2("circle", {
+      cx: size / 2,
+      cy: size / 2,
+      r: radius,
       fill: "none",
-      stroke: "currentColor",
-      strokeWidth: 1.6,
+      stroke: color,
+      strokeWidth: 7,
+      strokeDasharray: `${dash} ${circumference}`,
       strokeLinecap: "round",
-      strokeLinejoin: "round"
-    },
-    h2("rect", { x: 2.5, y: 3, width: 15, height: 11, rx: 2 }),
-    h2("path", { d: "M5.5 17h9" }),
-    h2("path", { d: "M6.5 7h7M6.5 10h4.5" })
+      transform: `rotate(-90 ${size / 2} ${size / 2})`
+    }),
+    value === null ? h2("text", { x: "50%", y: "55%", textAnchor: "middle", dominantBaseline: "middle", fill: "var(--text-muted)", fontSize: 13 }, "\u2014") : null
   );
 }
-function Chip({ label, count: num2, active, onClick }) {
+function Spark({ values, width = 120, height = 32, color = "var(--interactive-primary)" }) {
+  if (values.length === 0) return h2("span", { className: "mo10-muted" }, "\u2014");
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const points = values.map((value, index) => {
+    const x = values.length === 1 ? width / 2 : index / (values.length - 1) * width;
+    const y = height - (value - min) / span * (height - 4) - 2;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
   return h2(
-    "button",
-    {
-      type: "button",
-      className: "dmo-chip",
-      "aria-pressed": active,
-      onClick
-    },
-    label,
-    num2 === void 0 ? null : h2("span", { className: "dmo-chip-num" }, num2)
+    "svg",
+    { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
+    h2("polyline", { points, fill: "none", stroke: color, strokeWidth: 2 })
   );
 }
-function AnchorNote({ state: state2, children }) {
-  return h2("div", { className: "dmo-anchor-note", "data-state": state2, role: "note" }, children);
+function MiniBars({ values, width = 60, height = 30, color = "var(--interactive-primary)" }) {
+  if (values.length === 0) return h2("span", { className: "mo10-muted" }, "\u2014");
+  const max = Math.max(...values) || 1;
+  const barWidth = width / values.length;
+  return h2(
+    "svg",
+    { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
+    values.map((value, index) => h2("rect", {
+      key: index,
+      x: (index * barWidth + 1).toFixed(1),
+      y: (height - value / max * (height - 2)).toFixed(1),
+      width: (barWidth - 2).toFixed(1),
+      height: (value / max * (height - 2)).toFixed(1),
+      fill: color,
+      rx: 1
+    }))
+  );
+}
+function StackBar({ segments }) {
+  const total = segments.reduce((sum, segment) => sum + segment.value, 0) || 1;
+  return h2(
+    "div",
+    { className: "mo10-stack", role: "img", "aria-label": "\u6210\u672C\u6784\u6210" },
+    segments.map((segment, index) => h2("i", {
+      key: index,
+      style: { width: `${segment.value / total * 100}%`, background: segment.color }
+    }))
+  );
+}
+function sizeWidth(tokens, maxTokens) {
+  if (maxTokens <= 0) return "0%";
+  return `${Math.max(4, Math.min(100, tokens / maxTokens * 100)).toFixed(1)}%`;
+}
+function KV({ label, value }) {
+  return h2("div", { className: "mo10-kv" }, label, h2("b", null, value));
 }
 
-// src/client/v9/panes/capture.ts
-var import_react8 = require("react");
-var INBOX_KINDS = ["\u60F3\u6CD5", "\u8BA1\u5212", "\u95EE\u9898", "\u5F85\u529E", "\u51B3\u7B56"];
-function inboxStateOf(state2) {
-  if (state2 === "open") return { label: "\u5F00\u7740", tone: "warn" };
-  if (state2 === "todo") return { label: "\u6D41\u8F6C\u4E2D", tone: "idle" };
-  if (state2 === "done") return { label: "\u5B8C\u6210", tone: "ok" };
-  if (state2 === "dropped") return { label: "\u4E22\u6389", tone: "idle" };
-  return { label: state2, tone: "idle" };
-}
-function CaptureCenter(props) {
-  const { phase, data, draft, onDraft, run, pending, onSelect, sel } = props;
-  const [kind, setKind] = (0, import_react8.useState)("\u60F3\u6CD5");
-  const submit = () => {
-    const text = draft.trim();
-    if (text === "" || pending) return;
-    run(async () => {
-      await captureOne(text, kind);
-      onDraft("");
-    }, "\u5DF2\u5B58\u5165 personal/INBOX.md\uFF08\u672B\u884C\uFF09\xB7 \u72B6\u6001 open", {
-      label: "\u64A4\u9500\u8FD9\u6B21\u5199\u5165",
-      run: () => undoCapture(text)
-    });
-  };
-  const form = (0, import_react8.createElement)(
-    "div",
-    { className: "mo-capture-box" },
-    KindButtons({ kinds: INBOX_KINDS, kind, onKind: setKind }),
-    (0, import_react8.createElement)("label", { className: "mo-sr-only", htmlFor: "mo-capture-text" }, "\u8981\u8BB0\u7684\u5185\u5BB9"),
-    (0, import_react8.createElement)("textarea", {
-      className: "mo-capture-input",
-      id: "mo-capture-text",
-      "aria-label": "\u8981\u8BB0\u7684\u5185\u5BB9",
-      placeholder: "\u4E00\u53E5\u8BDD\u5C31\u591F\u3002\u4F8B\uFF1A\u5BBF\u4E3B\u5BF9 git \u76F4\u88C5\u5224 not-updatable\uFF0C\u66F4\u65B0\u8981\u7ED9\u51FA\u4EBA\u8BDD\u89E3\u91CA",
-      value: draft,
-      onChange: (event) => {
-        onDraft(event.target.value);
-      },
-      onKeyDown: (event) => {
-        if (event.key === "Enter" && (event.ctrlKey === true || event.metaKey === true)) {
-          event.preventDefault();
-          submit();
-        }
-      }
-    }),
-    (0, import_react8.createElement)(
-      "p",
-      { className: "mo-capture-note" },
-      "\u4F1A\u5148\u843D\u8FDB ",
-      (0, import_react8.createElement)("span", { className: "mo-num" }, "personal/INBOX.md"),
-      "\uFF0C\u72B6\u6001 open\uFF1B\u5BC6\u94A5\u3001\u79C1\u94A5\u3001\u8EAB\u4EFD\u8BC1\u3001\u5185\u7F51 IP \u4F1A\u88AB\u62E6\u4E0B\u3002"
-    ),
-    (0, import_react8.createElement)(
-      "div",
-      { className: "mo-capture-actions" },
-      BtnInk({
-        children: pending ? "\u5199\u5165\u4E2D" : "\u5B58\u8FDB\u53BB",
-        actName: "capture",
-        disabled: pending || draft.trim() === "",
-        onClick: submit
-      }),
-      (0, import_react8.createElement)(
-        "span",
-        { className: "mo-section-note mo-num" },
-        `${num(draft.trim() === "" ? 0 : estimateTokens(draft))} tokens`
-      )
-    )
-  );
-  if (phase === "error") {
-    return (0, import_react8.createElement)(
-      "div",
-      { className: "mo-pane-inner" },
-      form,
-      ErrorBlock({
-        title: "\u8BFB\u4E0D\u5230\u300C\u6700\u8FD1\u8BB0\u7684\u300D",
-        text: "INBOX \u5199\u5165\u4ECD\u53EF\u7528\uFF08\u4E0A\u9762\u8FD9\u4E2A\u6846\uFF09\uFF0C\u4F46\u8FD9\u4E00\u680F\u8BFB\u4E0D\u5230\u2014\u2014\u4E0D\u662F\u300C\u4E00\u6761\u90FD\u6CA1\u6709\u300D\u3002",
-        example: "\u70B9\u4E0B\u9762\u7684\u300C\u91CD\u8BD5\u300D\uFF1B\u4ECD\u5931\u8D25\u5C31\u68C0\u67E5\u5E93\u6839\u76EE\u5F55",
-        onRetry: () => {
-          data.reloadAll();
-        }
-      })
-    );
-  }
-  if (phase === "loading") {
-    return (0, import_react8.createElement)("div", { className: "mo-pane-inner" }, form, Skeleton({ rows: 3, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u53D6\u6700\u8FD1\u8BB0\u7684" }));
-  }
-  const recent = [...data.inbox.data?.entries ?? []].reverse().slice(0, 3);
-  if (phase === "empty") {
-    return (0, import_react8.createElement)(
-      "div",
-      { className: "mo-pane-inner" },
-      form,
-      EmptyBlock({
-        title: "\u4ECA\u5929\u8FD8\u6CA1\u8BB0\u4EFB\u4F55\u4E00\u6761",
-        text: "\u8BB0\u4E00\u6761\u53EA\u8981\u4E00\u53E5\u8BDD\u3002\u5B83\u4F1A\u5148\u843D\u8FDB INBOX\uFF0C\u7B49\u4F60\u786E\u8BA4\u540E\u624D\u6210\u4E3A\u8BB0\u5FC6\u3002",
-        hint: `INBOX \u5F53\u524D ${num(data.inbox.data?.throughput.open ?? 0)} \u6761 open`
-      })
-    );
-  }
-  return (0, import_react8.createElement)(
-    "div",
-    { className: "mo-pane-inner" },
-    form,
-    SectionHead({
-      title: "\u6700\u8FD1\u8BB0\u7684",
-      note: `${num(recent.length)} \u6761 \xB7 \u672A\u786E\u8BA4 \xB7 \u53F3\u5217\u7B49\u51E0\u5929`
-    }),
-    (0, import_react8.createElement)(
-      "ul",
-      { className: "mo-rows", role: "list" },
-      recent.map((row) => {
-        const state2 = inboxStateOf(row.state);
-        return Row({
-          spec: {
-            id: `i:${row.lineIndex}`,
-            title: clip(row.content, 80),
-            meta: `${row.kind} \xB7 \u8BB0\u4E8E ${row.date}`,
-            source: "INBOX",
-            num: daysSince(row.date),
-            state: state2.label,
-            tone: state2.tone,
-            dense: true,
-            current: sel === `i:${row.lineIndex}`
-          },
-          onSelect
-        });
-      })
-    )
-  );
-}
-function CaptureInspector(props) {
-  const { data, sel, notice, run, pending } = props;
-  const rows = data.inbox.data?.entries ?? [];
-  const selected = rows.find((row) => `i:${row.lineIndex}` === sel);
-  if (notice !== null && !notice.ok) {
-    const privacy = notice.kind === "privacy";
-    return InspectorFrame({
-      title: privacy ? "\u8FD9\u4E00\u7B14\u88AB\u9690\u79C1\u95F8\u95E8\u62E6\u4E0B" : "\u8FD9\u4E00\u7B14\u6CA1\u5199\u8FDB\u53BB",
-      sub: privacy ? "\u672A\u5199\u5165\u4EFB\u4F55\u6587\u4EF6" : "\u5199\u5165\u5931\u8D25 \xB7 \u5E93\u91CC\u6CA1\u6709\u8FD9\u6B21\u6539\u52A8",
-      body: (0, import_react8.createElement)(
-        "div",
-        null,
-        (0, import_react8.createElement)(
-          "div",
-          { className: "mo-verdicts" },
-          (0, import_react8.createElement)(
-            "div",
-            { className: `mo-verdict mo-verdict-${privacy ? "refuse" : "warn"}` },
-            (0, import_react8.createElement)("span", { className: "mo-verdict-tag" }, privacy ? "\u62E6\u4E0B" : "\u5931\u8D25"),
-            (0, import_react8.createElement)("span", null, notice.text)
-          )
-        ),
-        (0, import_react8.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          privacy ? "\u8131\u654F\u540E\u53EF\u4EE5\u91CD\u5B58\uFF1A\u628A\u503C\u6362\u6210\u5360\u4F4D\u7B26\uFF08\u5982 sk-***\uFF09\uFF0C\u539F\u6587\u4E0D\u8981\u8FDB\u5E93\u3002" : "\u5E93\u6587\u4EF6\u6CA1\u6709\u4E22\uFF0C\u8FD9\u662F\u5199\u5165\u95EE\u9898\u3002\u7B49\u4E00\u4E24\u79D2\u91CD\u8BD5\uFF1B\u82E5\u63D0\u793A\u6587\u4EF6\u88AB\u5360\u7528\uFF0C\u8BF4\u660E\u53E6\u4E00\u4E2A\u8FDB\u7A0B\u6B63\u5728\u5199\u540C\u4E00\u4E2A\u6587\u4EF6\u3002"
-        )
-      )
-    });
-  }
-  if (notice !== null && notice.ok) {
-    return InspectorFrame({
-      title: "\u5DF2\u5B58\u8FDB INBOX",
-      sub: "personal/INBOX.md",
-      body: (0, import_react8.createElement)(
-        "div",
-        null,
-        Props({
-          rows: [
-            { label: "\u72B6\u6001", value: "open" },
-            { label: "\u4F4D\u7F6E", value: "personal/INBOX.md \u672B\u884C" },
-            { label: "\u4E0B\u4E00\u6B65", value: "\u5728\u300C\u5F85\u529E \xB7 \u6D41\u8F6C\u4E2D\u300D\u6539\u6210\u5F85\u529E" }
-          ]
-        }),
-        (0, import_react8.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "\u8981\u5728\u5E93\u91CC\u751F\u6548\uFF0C\u9700\u8981\u4EBA\u786E\u8BA4\uFF1B\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u628A\u5B83\u53D8\u6210\u8BB0\u5FC6\u3002"
-        ),
-        notice.undo === void 0 ? null : (0, import_react8.createElement)(
-          "div",
-          { style: { marginTop: "var(--mo-s2)" } },
-          BtnGhost({ children: notice.undo.label, onClick: notice.undo.act, disabled: pending })
-        )
-      )
-    });
-  }
-  if (selected !== void 0) {
-    const state2 = inboxStateOf(selected.state);
-    return InspectorFrame({
-      title: clip(selected.content, 40),
-      sub: `${selected.kind} \xB7 ${selected.date}`,
-      body: (0, import_react8.createElement)(
-        "div",
-        null,
-        Props({
-          rows: [
-            { label: "\u72B6\u6001", value: state2.label },
-            { label: "\u884C\u53F7", value: String(selected.lineIndex + 1) },
-            { label: "\u53BB\u5411", value: selected.destination === "" ? "\u2014" : selected.destination }
-          ]
-        }),
-        (0, import_react8.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "INBOX \u662F append-only \u7684\u6587\u672C\u8868\uFF1A\u6539\u72B6\u6001\u53EA\u6539\u8FD9\u4E00\u884C\u7684\u72B6\u6001\u5217\uFF0C\u6B63\u6587\u4E0E\u884C\u5E8F\u90FD\u4E0D\u52A8\u3002"
-        )
-      ),
-      foot: (0, import_react8.createElement)(
-        "div",
-        { style: { display: "flex", gap: "var(--mo-s2)" } },
-        BtnGhost({
-          children: "\u4E22\u6389",
-          actName: "inbox-drop",
-          disabled: pending,
-          onClick: () => {
-            run(async () => {
-              await patchInboxRow(selected.lineIndex, { state: "dropped" });
-            }, "\u5DF2\u6807\u4E3A\u4E22\u6389");
-          }
-        }),
-        BtnGhost({
-          children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u6807\u5B8C\u6210",
-          actName: "inbox-done",
-          disabled: pending,
-          onClick: () => {
-            run(async () => {
-              await patchInboxRow(selected.lineIndex, { state: "done" });
-            }, "\u5DF2\u6807\u4E3A\u5B8C\u6210");
-          }
-        })
-      )
-    });
-  }
-  return InspectorFrame({
-    title: "\u8BB0\u4E00\u6761",
-    sub: "INBOX \u2192 \u4EBA\u786E\u8BA4 \u2192 \u8BB0\u5FC6",
-    body: (0, import_react8.createElement)(
-      "div",
-      null,
-      (0, import_react8.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u4E09\u6761\u89C4\u77E9\uFF1A\u5148\u5199 INBOX\uFF0C\u4E0D\u76F4\u63A5\u843D\u6863\uFF1B\u9690\u79C1\u547D\u4E2D\u4E0D\u5199\u5165\uFF1B\u5199\u5165\u662F\u539F\u5B50\u8FFD\u52A0\uFF0C\u5E76\u53D1\u4E0D\u4F1A\u51FA\u73B0\u534A\u884C\u3002"
-      ),
-      Props({
-        rows: [
-          { label: "\u7C7B\u578B", value: "\u60F3\u6CD5 / \u8BA1\u5212 / \u95EE\u9898 / \u5F85\u529E / \u51B3\u7B56" },
-          { label: "\u72B6\u6001\u673A", value: "open \u2192 todo \u2192 done / dropped" }
-        ]
-      })
-    )
-  });
-}
-
-// src/client/v9/panes/health.ts
-var import_react10 = require("react");
-
-// src/client/panes/maintenance.ts
-var import_react9 = require("react");
-function MaintenancePanel({ onOpenMemory }) {
-  const [open, setOpen] = (0, import_react9.useState)(null);
-  const anchor = useBridge("verifyAnchor", {});
-  const compact = useBridge("compact", {});
-  const promote = useBridge("promote", {});
-  const review = useBridge("review", { days: 7 });
-  const repair = useBridge("repairMeta", {});
-  const [busy, setBusy] = (0, import_react9.useState)(false);
-  const [toast, setToast] = (0, import_react9.useState)(null);
-  function run(action, success, after) {
-    setBusy(true);
-    setToast(null);
-    void action().then(() => {
-      setToast({ ok: true, text: success });
-      after?.();
-    }).catch((failure) => {
-      setToast({ ok: false, text: failure instanceof Error ? failure.message : String(failure) });
-    }).finally(() => {
-      setBusy(false);
-    });
-  }
-  const TABLES = [
-    { id: "repair", label: "\u8865\u5168\u7F3A\u5931\u7684\u5143\u6570\u636E", badge: repair.data?.fixes.length ?? 0 },
-    { id: "anchor", label: "\u68C0\u67E5\u5F15\u7528\u7684\u4EE3\u7801\u8FD8\u5728\u4E0D\u5728", badge: (anchor.data?.summary.stale ?? 0) + (anchor.data?.summary.missing ?? 0) },
-    { id: "compact", label: "\u538B\u7F29\u7A7A\u884C", badge: compact.data?.total ?? 0 },
-    { id: "promote", label: "\u5347\u7EA7\u53EF\u4FE1\u5EA6", badge: promote.data?.plans.length ?? 0 },
-    { id: "review", label: "\u672C\u5468\u5C0F\u7ED3", badge: review.data?.todo.length ?? 0 }
-  ];
-  return (0, import_react9.createElement)(
-    "div",
-    { style: { marginTop: 12 } },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-lane-head" },
-      "\u7EF4\u62A4\u4F5C\u4E1A",
-      (0, import_react9.createElement)("span", { className: "dmo-lane-count" }, "\u5E73\u65F6\u4E0D\u7528\u7BA1\uFF1B\u6BCF\u9879\u90FD\u5148\u7ED9\u9884\u89C8\uFF0C\u4F60\u70B9\u4E86\u624D\u6267\u884C")
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginTop: 0 } },
-      "\u8FD9\u56DB\u4EF6\u4E8B\u90FD\u4F1A\u6539\u8BB0\u5FC6\u7684\u53EF\u4FE1\u5EA6\u6216\u5185\u5BB9\uFF0C\u6240\u4EE5\u4E00\u5F8B\u300C\u5148\u9884\u89C8\u3001\u518D\u6267\u884C\u300D\u3002"
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-card-actions", style: { marginBottom: 8 } },
-      TABLES.map((table) => (0, import_react9.createElement)(Button, {
-        key: table.id,
-        small: true,
-        variant: open === table.id ? "primary" : "plain",
-        onClick: () => {
-          setOpen(open === table.id ? null : table.id);
-        }
-      }, table.label, table.badge > 0 ? ` (${table.badge > 99 ? "99+" : table.badge})` : ""))
-    ),
-    toast === null ? null : (0, import_react9.createElement)("div", {
-      className: `dmo-toast ${toast.ok ? "dmo-toast-ok" : "dmo-toast-err"}`,
-      role: "status",
-      style: { marginBottom: 8 }
-    }, toast.text),
-    open === null ? null : open === "repair" ? (0, import_react9.createElement)(RepairSection, { data: repair.data, phase: repair.phase, error: repair.error, busy, run, onRetry: repair.reload, onOpenMemory }) : open === "anchor" ? (0, import_react9.createElement)(AnchorSection, { data: anchor.data, phase: anchor.phase, error: anchor.error, busy, run, onRetry: anchor.reload, onOpenMemory }) : open === "compact" ? (0, import_react9.createElement)(CompactSection, { data: compact.data, phase: compact.phase, error: compact.error, busy, run, onRetry: compact.reload, onOpenMemory }) : open === "promote" ? (0, import_react9.createElement)(PromoteSection, { data: promote.data, phase: promote.phase, error: promote.error, busy, run, onRetry: promote.reload, onOpenMemory }) : (0, import_react9.createElement)(ReviewSection, { data: review.data, phase: review.phase, error: review.error, onRetry: review.reload, onOpenMemory })
-  );
-}
-function Loading({ phase, error, onRetry, what }) {
-  if (phase === "loading") return (0, import_react9.createElement)(Skeleton2, { rows: 2, height: 34 });
-  if (phase === "error") return (0, import_react9.createElement)(ErrorState, { message: `\u8BFB\u53D6${what}\u5931\u8D25\uFF1A${orEmpty(error)}`, onRetry });
-  return null;
-}
-function AnchorSection({ data, phase, error, busy, run, onRetry, onOpenMemory }) {
-  const loading = Loading({ phase, error, onRetry, what: "\u5F15\u7528\u68C0\u67E5" });
-  if (loading !== null) return loading;
-  if (data === void 0) return null;
-  const actionable = data.checks.filter((check) => check.state === "stale" || check.state === "missing");
-  return (0, import_react9.createElement)(
-    "div",
-    { className: "dmo-budget" },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-budget-row", style: { flexWrap: "wrap", gap: 6 } },
-      (0, import_react9.createElement)(Badge, { tone: "ok" }, `\u6709\u6548 ${data.summary.fresh}`),
-      (0, import_react9.createElement)(Badge, { tone: "warn" }, `\u5931\u6548 ${data.summary.stale}`),
-      (0, import_react9.createElement)(Badge, { tone: "err" }, `\u6587\u4EF6\u4E22\u5931 ${data.summary.missing}`),
-      (0, import_react9.createElement)(Badge, { tone: "idle" }, `\u65E0\u6CD5\u5224\u5B9A ${data.summary.unverifiable}`),
-      (0, import_react9.createElement)(Badge, { tone: "idle" }, `\u65E0\u951A\u70B9 ${data.withoutAnchor}`)
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note" },
-      data.checks.length === 0 ? "\u5E93\u91CC\u8FD8\u6CA1\u6709\u4EFB\u4F55\u6761\u76EE\u58F0\u660E\u951A\u70B9\u3002\u951A\u70B9\u7528\u6765\u56DE\u7B54\u300C\u6211\u5F15\u7528\u7684\u4EE3\u7801\u7B26\u53F7\u8FD8\u5728\u4E0D\u5728\u300D\u3002" : existingBaseDir(data.baseDir)
-    ),
-    actionable.length === 0 ? null : (0, import_react9.createElement)(
-      "div",
-      null,
-      actionable.slice(0, 10).map((check) => (0, import_react9.createElement)(
-        "div",
-        { key: check.id, className: "dmo-resident-row" },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", {
-            className: "dmo-row-text dmo-link",
-            role: "button",
-            tabIndex: 0,
-            onClick: () => {
-              onOpenMemory(check.path);
-            },
-            onKeyDown: (event) => {
-              if (event.key === "Enter" || event.key === " ") onOpenMemory(check.path);
-            }
-          }, truncate(check.title, 38)),
-          (0, import_react9.createElement)("div", { className: "dmo-row-sub" }, check.reason)
-        ),
-        (0, import_react9.createElement)(Badge, { tone: check.state === "missing" ? "err" : "warn" }, check.state)
-      )),
-      (0, import_react9.createElement)(
-        "div",
-        { className: "dmo-card-actions" },
-        (0, import_react9.createElement)(Button, {
-          small: true,
-          variant: "danger",
-          disabled: busy,
-          onClick: () => {
-            run(
-              () => call("verifyAnchor", { apply: true, baseDir: data.baseDir }),
-              `\u5DF2\u628A ${actionable.length} \u6761\u6807\u4E3A\u5F85\u590D\u6838`,
-              onRetry
-            );
-          }
-        }, `\u6807\u4E3A\u5F85\u590D\u6838\uFF08${actionable.length} \u6761\uFF09`)
-      )
-    )
-  );
-}
-function existingBaseDir(baseDir) {
-  return baseDir === "" ? "\u57FA\u51C6\u76EE\u5F55\u4E3A\u5BBF\u4E3B\u8FDB\u7A0B\u7684\u5DE5\u4F5C\u76EE\u5F55\uFF08\u951A\u70B9\u7684 path \u76F8\u5BF9\u5B83\u89E3\u6790\uFF09\u3002" : `\u57FA\u51C6\u76EE\u5F55\uFF1A${baseDir}`;
-}
-function CompactSection({ data, phase, error, busy, run, onRetry, onOpenMemory }) {
-  const loading = Loading({ phase, error, onRetry, what: "\u538B\u7F29\u5019\u9009" });
-  if (loading !== null) return loading;
-  if (data === void 0) return null;
-  return (0, import_react9.createElement)(
-    "div",
-    { className: "dmo-budget" },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-budget-row" },
-      (0, import_react9.createElement)("span", { className: "dmo-budget-name" }, "\u8D85\u9650"),
-      (0, import_react9.createElement)("span", { className: "dmo-budget-num" }, `${count(data.total)} \u7BC7`),
-      (0, import_react9.createElement)(
-        "span",
-        { className: "dmo-lane-count" },
-        `\u53EF\u7701 ${count(data.removableLines)} \u884C`
-      )
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note" },
-      `\u53EA\u505A\u65E0\u635F\u538B\u7F29\uFF1A\u53BB\u884C\u5C3E\u7A7A\u767D\u3001\u6298\u53E0\u8FDE\u7EED\u7A7A\u884C\u3001\u53BB\u9996\u5C3E\u7A7A\u884C\u3002
-\u4E0D\u5220\u91CD\u590D\u884C\u3001\u4E0D\u6458\u8981\u6B63\u6587\u3001\u4E0D\u81EA\u52A8\u62C6\u6587\u4EF6\u2014\u2014\u90A3\u4E09\u4EF6\u90FD\u4F1A\u6539\u8BED\u4E49\u6216\u6539\u8DEF\u5F84\uFF08\u8DEF\u5F84\u5C31\u662F\u8BB0\u5FC6\u7684 id\uFF09\u3002`
-    ),
-    data.total === 0 ? (0, import_react9.createElement)(
-      Empty,
-      { title: "\u6CA1\u6709\u8D85\u9650\u6587\u4EF6" },
-      (0, import_react9.createElement)("div", null, `\u6240\u6709\u6761\u76EE\u90FD\u5728 ${data.lineLimit} \u884C\u4EE5\u5185\u3002`)
-    ) : (0, import_react9.createElement)(
-      "div",
-      null,
-      data.candidates.slice(0, 8).map((item) => (0, import_react9.createElement)(
-        "div",
-        { key: item.path, className: "dmo-resident-row" },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", {
-            className: "dmo-row-text dmo-link",
-            role: "button",
-            tabIndex: 0,
-            onClick: () => {
-              onOpenMemory(item.path);
-            },
-            onKeyDown: (event) => {
-              if (event.key === "Enter" || event.key === " ") onOpenMemory(item.path);
-            }
-          }, truncate(item.title, 38)),
-          (0, import_react9.createElement)(
-            "div",
-            { className: "dmo-row-sub" },
-            `${item.before} \u2192 ${item.after} \u884C` + (item.removed > 0 ? `\uFF08\u7701 ${item.removed}\uFF09` : "\uFF08\u5DF2\u65E0\u5197\u4F59\uFF0C\u9700\u4EBA\u5DE5\u6458\u8981\uFF09") + (item.stillOverLimit ? " \xB7 \u538B\u7F29\u540E\u4ECD\u8D85\u9650" : ""),
-            item.splitSuggestions.length === 0 ? "" : ` \xB7 \u5EFA\u8BAE\u62C6\u51FA\uFF1A${item.splitSuggestions.map((section) => `${section.heading}(${section.lines}\u884C)`).join("\u3001")}`
-          )
-        ),
-        item.removed > 0 ? (0, import_react9.createElement)(Badge, { tone: "warn" }, `-${item.removed}`) : (0, import_react9.createElement)(Badge, { tone: "idle" }, "\u65E0\u5197\u4F59")
-      )),
-      (0, import_react9.createElement)(
-        "div",
-        { className: "dmo-card-actions" },
-        (0, import_react9.createElement)(Button, {
-          small: true,
-          variant: "primary",
-          disabled: busy || data.removableLines === 0,
-          onClick: () => {
-            run(() => call("compact", { apply: true }), "\u5DF2\u538B\u7F29", onRetry);
-          }
-        }, data.removableLines === 0 ? "\u6CA1\u6709\u53EF\u65E0\u635F\u538B\u7F29\u7684\u5185\u5BB9" : `\u6267\u884C\u538B\u7F29\uFF08\u7701 ${data.removableLines} \u884C\uFF09`)
-      )
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginBottom: 0 } },
-      "\u538B\u7F29\u53EA\u89E3\u51B3\u300C\u7A7A\u884C\u591A\u300D\uFF0C\u4E0D\u89E3\u51B3\u300C\u5185\u5BB9\u771F\u7684\u957F\u300D\u3002\u540E\u8005\u8981\u4EBA\u5DE5\u6458\u8981\u6216\u62C6\u6587\u4EF6\uFF0C\u7CFB\u7EDF\u4E0D\u66FF\u4F60\u505A\u3002"
-    )
-  );
-}
-function PromoteSection({ data, phase, error, busy, run, onRetry, onOpenMemory }) {
-  const loading = Loading({ phase, error, onRetry, what: "\u5347\u7EA7\u8BA1\u5212" });
-  if (loading !== null) return loading;
-  if (data === void 0) return null;
-  return (0, import_react9.createElement)(
-    "div",
-    { className: "dmo-budget" },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginTop: 0 } },
-      `\u89C4\u5219\uFF1A\u88AB \u2265${data.minSessions} \u4E2A**\u4E0D\u540C\u4F1A\u8BDD**\u5F15\u7528\u8FC7\uFF0C\u4E14\u5F53\u524D\u662F hypothesis / observed\uFF0C\u624D\u5347\u4E00\u7EA7\u3002
-\u540C\u4E00\u4F1A\u8BDD\u95EE\u4E09\u6B21\u4E0D\u7B97\u2014\u2014\u90A3\u662F\u540C\u4E00\u6B21\u56F0\u60D1\uFF0C\u4E0D\u662F\u72EC\u7ACB\u9A8C\u8BC1\u3002`
-    ),
-    data.plans.length === 0 ? (0, import_react9.createElement)(
-      Empty,
-      { title: "\u6CA1\u6709\u53EF\u5347\u7EA7\u7684\u6761\u76EE" },
-      (0, import_react9.createElement)("div", null, "\u8981\u4E48\u5F15\u7528\u6B21\u6570\u8FD8\u4E0D\u591F\uFF0C\u8981\u4E48\u5DF2\u7ECF\u662F confirmed\uFF08\u4EBA\u62CD\u7684\u677F\uFF0C\u4EE3\u7801\u4E0D\u8BB8\u6539\uFF09\u3002")
-    ) : (0, import_react9.createElement)(
-      "div",
-      null,
-      data.plans.slice(0, 10).map((plan) => (0, import_react9.createElement)(
-        "div",
-        { key: plan.id, className: "dmo-resident-row" },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", {
-            className: "dmo-row-text dmo-link",
-            role: "button",
-            tabIndex: 0,
-            onClick: () => {
-              onOpenMemory(plan.path);
-            },
-            onKeyDown: (event) => {
-              if (event.key === "Enter" || event.key === " ") onOpenMemory(plan.path);
-            }
-          }, truncate(plan.title, 38)),
-          (0, import_react9.createElement)("div", { className: "dmo-row-sub" }, plan.reason)
-        ),
-        (0, import_react9.createElement)(Badge, { tone: "brand" }, `${plan.from} \u2192 ${plan.to}`)
-      )),
-      (0, import_react9.createElement)(
-        "div",
-        { className: "dmo-card-actions" },
-        (0, import_react9.createElement)(Button, {
-          small: true,
-          variant: "primary",
-          disabled: busy,
-          onClick: () => {
-            run(() => call("promote", { apply: true }), `\u5DF2\u5347\u7EA7 ${data.plans.length} \u6761`, onRetry);
-          }
-        }, `\u6309\u8BA1\u5212\u5347\u7EA7\uFF08${data.plans.length} \u6761\uFF09`)
-      )
-    )
-  );
-}
-function ReviewSection({ data, phase, error, onRetry, onOpenMemory }) {
-  const loading = Loading({ phase, error, onRetry, what: "\u672C\u5468\u5C0F\u7ED3" });
-  if (loading !== null) return loading;
-  if (data === void 0) return null;
-  return (0, import_react9.createElement)(
-    "div",
-    { className: "dmo-budget" },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-budget-row", style: { flexWrap: "wrap", gap: 6 } },
-      (0, import_react9.createElement)(Badge, { tone: "idle" }, `\u8FD1 ${data.window.days} \u5929`),
-      (0, import_react9.createElement)(Badge, { tone: "brand" }, `\u6539\u52A8 ${count(data.counts.touched)}`),
-      (0, import_react9.createElement)(Badge, { tone: "warn" }, `\u5F85\u62CD\u677F ${count(data.counts.pending)}`),
-      (0, import_react9.createElement)(Badge, { tone: "idle" }, `\u5F85\u590D\u6838 ${count(data.counts.stale)}`),
-      (0, import_react9.createElement)(Badge, { tone: "idle" }, `\u672A\u547D\u4E2D ${count(data.counts.misses)} \u6B21`)
-    ),
-    Object.keys(data.events).length === 0 ? (0, import_react9.createElement)("div", { className: "dmo-note" }, `\u8FD1 ${data.window.days} \u5929\u6CA1\u6709\u4E8B\u4EF6\u8BB0\u5F55\u3002`) : (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-card-meta" },
-      Object.entries(data.events).map(([kind, value]) => (0, import_react9.createElement)("span", { key: kind }, `${kind} ${value}`))
-    ),
-    data.todo.length === 0 ? (0, import_react9.createElement)(
-      Empty,
-      { title: "\u8FD9\u5468\u6CA1\u6709\u8BE5\u52A8\u624B\u7684\u4E8B" },
-      (0, import_react9.createElement)("div", null, "\u961F\u5217\u662F\u7A7A\u7684\u2014\u2014\u4E0D\u662F\u6545\u969C\u3002")
-    ) : (0, import_react9.createElement)(
-      "div",
-      null,
-      (0, import_react9.createElement)("div", { className: "dmo-lane-head", style: { marginTop: 8 } }, "\u4E0B\u5468\u8BE5\u505A"),
-      data.todo.slice(0, 10).map((item, index) => (0, import_react9.createElement)(
-        "div",
-        {
-          key: `${item.kind}-${index}`,
-          className: "dmo-resident-row"
-        },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", {
-            className: item.path === void 0 ? "dmo-row-text" : "dmo-row-text dmo-link",
-            role: item.path === void 0 ? void 0 : "button",
-            tabIndex: item.path === void 0 ? void 0 : 0,
-            onClick: item.path === void 0 ? void 0 : () => {
-              onOpenMemory(item.path);
-            },
-            onKeyDown: item.path === void 0 ? void 0 : (event) => {
-              if (event.key === "Enter" || event.key === " ") onOpenMemory(item.path);
-            }
-          }, truncate(item.title, 38)),
-          (0, import_react9.createElement)("div", { className: "dmo-row-sub" }, item.detail)
-        ),
-        (0, import_react9.createElement)(Badge, { tone: reviewTone(item.kind) }, reviewLabel(item.kind))
-      ))
-    ),
-    data.topMisses.length === 0 ? null : (0, import_react9.createElement)(
-      "div",
-      { style: { marginTop: 8 } },
-      (0, import_react9.createElement)("div", { className: "dmo-lane-head" }, "\u6700\u8BE5\u8865\u7684\u672A\u547D\u4E2D"),
-      data.topMisses.map((miss) => (0, import_react9.createElement)(
-        "div",
-        { key: miss.query, className: "dmo-resident-row" },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", { className: "dmo-row-text" }, truncate(miss.query, 38))
-        ),
-        (0, import_react9.createElement)("span", { className: "dmo-budget-num" }, `${count(miss.count)} \u6B21`)
-      ))
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginBottom: 0 } },
-      `\u590D\u76D8\u53EA\u8BFB\uFF0C\u4E0D\u6539\u5E93\u3002\u5931\u8D25\u7387\u7C7B\u6307\u6807\u89C1\u4E0A\u65B9\u300C\u4E09\u7387\u300D\u2014\u2014\u90A3\u91CC\u663E\u793A\u300C\u2014\u300D\u662F\u56E0\u4E3A\u5206\u6BCD\u4E3A 0\uFF0C\u4E0D\u662F 0%\u3002`
-    )
-  );
-}
-function reviewLabel(kind) {
-  switch (kind) {
-    case "retire":
-      return "\u8BE5\u9000\u5F79";
-    case "confirm":
-      return "\u5F85\u62CD\u677F";
-    case "review":
-      return "\u5F85\u590D\u6838";
-    case "compact":
-      return "\u8D85\u9650";
-    case "fill":
-      return "\u8BE5\u8865";
-    default:
-      return kind;
-  }
-}
-function reviewTone(kind) {
-  switch (kind) {
-    case "retire":
-      return "err";
-    case "confirm":
-      return "warn";
-    case "review":
-      return "warn";
-    case "compact":
-      return "brand";
-    default:
-      return "idle";
-  }
-}
-function RepairSection({ data, phase, error, busy, run, onRetry, onOpenMemory }) {
-  const loading = Loading({ phase, error, onRetry, what: "\u4FEE\u8865" });
-  if (loading !== null) return loading;
-  if (data === void 0) return null;
-  const noFrontmatter = data.fixes.filter((fix) => !fix.hadFrontmatter).length;
-  return (0, import_react9.createElement)(
-    "div",
-    { className: "dmo-budget" },
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-budget-row", style: { flexWrap: "wrap", gap: 6 } },
-      (0, import_react9.createElement)(Badge, { tone: data.fixes.length === 0 ? "ok" : "warn" }, `\u9700\u4FEE\u8865 ${data.fixes.length}`),
-      (0, import_react9.createElement)(Badge, { tone: "ok" }, `\u5065\u5EB7 ${data.healthy}`),
-      noFrontmatter > 0 ? (0, import_react9.createElement)(Badge, { tone: "err" }, `\u65E0 frontmatter ${noFrontmatter}`) : null
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginTop: 0 } },
-      data.fixes.length === 0 ? "\u5168\u90E8\u6761\u76EE\u5143\u6570\u636E\u5B8C\u6574\uFF0C\u6CBB\u7406\u529F\u80FD\u6B63\u5E38\uFF08\u5F85\u4F60\u5904\u7406\u3001\u786E\u8BA4\u7387\u3001\u5230\u671F\u9000\u5F79\u90FD\u80FD\u7B97\u51FA\u6765\uFF09\u3002" : "\u7F3A status \u2192 \u5F85\u4F60\u5904\u7406\u961F\u5217\u6C38\u8FDC\u7A7A\uFF1B\u7F3A layer \u2192 \u9884\u7B97\u8D26\u672C\u4E09\u6BB5\u7EDF\u8BA1\u4E0D\u51FA\u6765\uFF1B\u7F3A updated \u2192 \u6C38\u8FDC\u4E0D\u63D0\u793A\u9000\u5F79\u3002 \u4FEE\u8865\u53EA\u5199 frontmatter\uFF0C**\u7EDD\u4E0D\u6539\u6B63\u6587**\uFF0C\u4E5F**\u7EDD\u4E0D\u8986\u76D6\u5DF2\u6709\u503C**\uFF08\u975E\u6CD5 status \u9664\u5916\uFF09\u3002"
-    ),
-    data.fixes.length === 0 ? null : (0, import_react9.createElement)(
-      "div",
-      null,
-      data.fixes.slice(0, 8).map((fix) => (0, import_react9.createElement)(
-        "div",
-        { key: fix.path, className: "dmo-resident-row" },
-        (0, import_react9.createElement)(
-          "div",
-          { className: "dmo-resident-main" },
-          (0, import_react9.createElement)("div", {
-            className: "dmo-row-text dmo-link",
-            role: "button",
-            tabIndex: 0,
-            onClick: () => {
-              onOpenMemory(fix.path);
-            },
-            onKeyDown: (event) => {
-              if (event.key === "Enter" || event.key === " ") onOpenMemory(fix.path);
-            }
-          }, truncate(fix.title, 38)),
-          (0, import_react9.createElement)("div", { className: "dmo-row-sub" }, fix.reasons.join("\uFF1B"))
-        ),
-        (0, import_react9.createElement)(
-          Badge,
-          { tone: fix.hadFrontmatter ? "warn" : "err" },
-          fix.hadFrontmatter ? `${Object.keys(fix.patch).length} \u5B57\u6BB5` : "\u65E0 frontmatter"
-        )
-      )),
-      data.fixes.length > 8 ? (0, import_react9.createElement)("div", { className: "dmo-note" }, `\u8FD8\u6709 ${data.fixes.length - 8} \u7BC7\u2026`) : null,
-      (0, import_react9.createElement)(
-        "div",
-        { className: "dmo-card-actions" },
-        (0, import_react9.createElement)(Button, {
-          small: true,
-          variant: "primary",
-          disabled: busy,
-          onClick: () => {
-            run(
-              () => call("repairMeta", { apply: true }),
-              `\u5DF2\u4FEE\u8865 ${data.fixes.length} \u7BC7\uFF0C\u6CBB\u7406\u529F\u80FD\u5DF2\u6062\u590D`,
-              onRetry
-            );
-          }
-        }, `\u4FEE\u8865 ${data.fixes.length} \u7BC7`)
-      )
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-note", style: { marginBottom: 0 } },
-      "\u4FEE\u8865\u540E\u8BF7\u5237\u65B0\u300C\u603B\u89C8\u300D\u2014\u2014\u5F85\u4F60\u5904\u7406\u961F\u5217\u3001\u786E\u8BA4\u7387\u3001\u5C42\u7EDF\u8BA1\u4F1A\u7ACB\u523B\u6709\u6570\u5B57\u3002"
-    )
-  );
-}
-
-// src/client/v9/panes/health.ts
-var OPS = [
-  { id: "anchor", name: "\u6838\u5BF9\u5F15\u7528", note: "\u951A\u70B9\u91CC\u7684\u4EE3\u7801\u8FD8\u5728\u4E0D\u5728", route: "verifyAnchor" },
-  { id: "compact", name: "\u53D8\u77ED", note: "\u7A7A\u884C\u4E0E\u91CD\u590D\u6807\u9898\uFF0C\u65E0\u635F\u538B\u7F29", route: "compact" },
-  { id: "review", name: "\u6BCF\u5468\u590D\u76D8", note: "\u53EA\u8BFB\uFF1A\u8FD9\u4E00\u5468\u53D1\u751F\u4E86\u4EC0\u4E48", route: "review" },
-  { id: "repair", name: "\u4FEE\u8865\u5143\u6570\u636E", note: "\u7F3A\u5931\u6216\u810F\u7684 frontmatter", route: "repairMeta" },
-  { id: "promote", name: "\u53EF\u4FE1\u5EA6\u722C\u5347", note: "\u591A\u4E2A\u4F1A\u8BDD\u91CD\u590D\u7684\u63A8\u65AD", route: "promote" }
+// src/client/v10/workbench.ts
+var NAV = [
+  { id: "today", label: "\u4ECA\u5929" },
+  { id: "todo", label: "\u5F85\u529E" },
+  { id: "library", label: "\u5E93" },
+  { id: "rhythm", label: "\u8282\u5F8B" }
 ];
-function meterSegments(buckets, total) {
-  return buckets.filter((bucket) => bucket.tokens !== null && bucket.tokens > 0).map((bucket) => {
-    const pct = total <= 0 ? 0 : Math.round((bucket.tokens ?? 0) / total * 100);
-    const kind = bucket.id === "injected" ? "own" : "fixed";
-    return (0, import_react10.createElement)("span", {
-      key: bucket.id,
-      className: `mo-meter-seg mo-meter-${kind}`,
-      style: { width: `${pct}%` },
-      title: `${bucket.name} ${num(bucket.tokens)} tokens`
-    });
-  });
-}
-function HealthCenter(props) {
-  const { phase, data, counts, sel, onSelect, goto } = props;
-  const health = useBridge("health", {});
-  if (phase === "loading") return Skeleton({ rows: 5, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u53D6\u5E38\u9A7B\u6784\u6210\u4E0E\u7248\u672C" });
-  if (phase === "error") {
-    return ErrorBlock({
-      title: "\u8BFB\u4E0D\u5230\u5E38\u9A7B\u6784\u6210",
-      text: "skills \u670D\u52A1\u8BFB\u53D6\u5931\u8D25\u3002\u300C\u8BFB\u4E0D\u5230\u300D\u4E0D\u7B49\u4E8E\u300C\u6CA1\u6709\u300D\uFF1A\u6570\u5B57\u663E\u793A\u300C\u2014\u300D\uFF0C\u4E0D\u663E\u793A 0\u3002",
-      example: "\u70B9\u4E0B\u9762\u7684\u300C\u91CD\u8BD5\u300D\uFF0C\u6216\u68C0\u67E5\u5BBF\u4E3B\u662F\u5426\u63D0\u4F9B skills \u670D\u52A1",
-      onRetry: () => {
-        void health.reload();
-        data.reloadAll();
-      }
-    });
-  }
-  const buckets = bucketsOf({ snapshot: data.snapshot.data, overview: data.overview.data });
-  const total = counts.resident;
-  const readable = buckets.filter((bucket) => bucket.tokens !== null);
-  const sum = readable.reduce((acc, bucket) => acc + (bucket.tokens ?? 0), 0);
-  const unknown = buckets.filter((bucket) => bucket.tokens === null).map((bucket) => bucket.name);
-  const diff = total - sum;
-  const verdict = diff === 0 ? "\u5BF9\u5F97\u4E0A" : `\u5DEE ${num(diff)}\uFF08\u6709\u5E38\u9A7B\u9879\u6CA1\u88AB\u5206\u8FDB\u8FD9\u56DB\u6876\uFF09`;
-  if (phase === "empty") {
-    return (0, import_react10.createElement)(
-      "div",
-      { className: "mo-state-block" },
-      (0, import_react10.createElement)("h2", { className: "mo-state-title" }, "\u6CA1\u6709\u4EFB\u4F55\u5E38\u9A7B\u5185\u5BB9"),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-state-text" },
-        "\u6CA1\u6709 skill description\uFF0C\u4E5F\u6CA1\u6709\u7F6E\u9876\u6761\u76EE\u3002\u6B64\u65F6\u6BCF\u8BF7\u6C42\u53EA\u5269\u76EE\u5F55\u6846\u67B6\u3002"
-      ),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-state-hint mo-num" },
-        `catalog 0 \xB7 injected 0 \xB7 frame ${num(counts.frame)}`
-      ),
-      (0, import_react10.createElement)(
-        "div",
-        { className: "mo-state-actions" },
-        BtnGhost({ children: "\u53BB\u5199\u7B2C\u4E00\u6761", actName: "go-capture", onClick: () => {
-          goto("capture");
-        } })
-      )
-    );
-  }
-  const legend = buckets.map((bucket) => {
-    const share = bucket.tokens === null || total <= 0 ? "\u4E0D\u53EF\u8BFB" : `${Math.round(bucket.tokens / total * 100)}%`;
-    const tone = bucket.tokens === null ? "err" : bucket.tokens > 0 ? "ok" : "idle";
-    return (0, import_react10.createElement)(
-      "span",
-      { key: bucket.id, className: "mo-legend-item" },
-      (0, import_react10.createElement)("span", { className: `mo-tonebar-inline mo-tone-${tone}` }),
-      `${bucket.name} ${bucket.tokens === null ? EMPTY : num(bucket.tokens)} \xB7 ${share}`
-    );
-  });
-  const bucketRows = buckets.map((bucket) => {
-    const tone = bucket.state === "error" ? "err" : bucket.state === "empty" ? "idle" : "ok";
-    const value = bucket.tokens === null ? "\u4E0D\u53EF\u8BFB" : `${num(bucket.tokens)} tokens`;
-    return (0, import_react10.createElement)(
-      "li",
-      { key: bucket.id },
-      (0, import_react10.createElement)(
-        "button",
-        {
-          type: "button",
-          className: "mo-bucket-row",
-          "data-select": `b:${bucket.id}`,
-          "aria-current": sel === `b:${bucket.id}` ? "true" : void 0,
-          onClick: () => {
-            onSelect(`b:${bucket.id}`);
-          }
-        },
-        (0, import_react10.createElement)("span", { className: `mo-tonebar mo-tone-${tone}` }),
-        (0, import_react10.createElement)(
-          "span",
-          { className: "mo-bucket-name" },
-          bucket.name,
-          " ",
-          (0, import_react10.createElement)("span", {
-            className: "mo-num",
-            style: { color: "var(--dsw-alias-label-tertiary)" }
-          }, bucket.en)
-        ),
-        (0, import_react10.createElement)("span", {
-          className: "mo-bucket-num",
-          "data-unknown": bucket.tokens === null ? "true" : void 0
-        }, value),
-        (0, import_react10.createElement)("span", { className: "mo-bucket-note" }, bucket.note)
-      )
-    );
-  });
-  const version = versionInfoOf(PLUGIN_VERSION);
-  return (0, import_react10.createElement)(
-    "div",
-    { className: "mo-pane-inner" },
-    SectionHead({
-      title: "\u6BCF\u8BF7\u6C42\u90FD\u4ED8\u7684\u90E8\u5206",
-      /* 三个口径必须分清：每请求 / 索引层（按需）/ 全库。挤在一行 note 里，
-         是为了守住「5 页首屏 0 滚动」——多一行 p 就会把导出挤出首屏。 */
-      note: `${num(total)} tokens \xB7 \u53E6\u6709\u7D22\u5F15\u5C42 ${num(data.overview.data?.kpi.indexTokens)} \u6309\u9700 \xB7 \u5168\u5E93 ${num(data.overview.data?.tokens)}`
-    }),
-    (0, import_react10.createElement)(
-      "div",
-      { className: "mo-meter-wrap" },
-      (0, import_react10.createElement)("div", {
-        className: "mo-meter",
-        role: "img",
-        "aria-label": `\u5E38\u9A7B\u524D\u7F00\u6309\u56DB\u6876\u5206\u6BB5\uFF1A\u5408\u8BA1 ${num(total)}\uFF1B\u5DE5\u5177 schema \u4E0D\u53EF\u8BFB\u4E0D\u8BA1\u5165`
-      }, meterSegments(buckets, total)),
-      (0, import_react10.createElement)("div", { className: "mo-meter-legend" }, legend),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        `${num(counts.catalog)} + ${num(counts.frame)} + ${num(counts.injected)} = ${num(sum)}\uFF08${verdict}\uFF1B${unknown.length === 0 ? "\u56DB\u6876\u5168\u90E8\u53EF\u8BFB" : `\u4E0D\u542B${unknown.join("\u3001")}\uFF1A\u5F53\u524D\u4E0D\u53EF\u8BFB`}\uFF09`
-      )
-    ),
-    (0, import_react10.createElement)("ul", { className: "mo-bucket-rows", role: "list" }, bucketRows),
-    /* 版本不单开一段：note 里已经写明「点这里看五项」，多一段会把导出挤出首屏。 */
-    (0, import_react10.createElement)(
-      "ul",
-      { className: "mo-bucket-rows", role: "list" },
-      (0, import_react10.createElement)(
-        "li",
-        null,
-        (0, import_react10.createElement)(
-          "button",
-          {
-            type: "button",
-            className: "mo-bucket-row",
-            "data-select": "version",
-            "aria-current": sel === "version" ? "true" : void 0,
-            onClick: () => {
-              onSelect("version");
-            }
-          },
-          (0, import_react10.createElement)("span", { className: "mo-tonebar mo-tone-idle" }),
-          (0, import_react10.createElement)("span", { className: "mo-bucket-name" }, "\u7248\u672C\u4E0E\u66F4\u65B0"),
-          (0, import_react10.createElement)("span", { className: "mo-bucket-num mo-num" }, version.version),
-          (0, import_react10.createElement)(
-            "span",
-            { className: "mo-bucket-note" },
-            `\u5B89\u88C5\u65B9\u5F0F\uFF1A${version.install === EMPTY ? "\u5BBF\u4E3B\u672A\u63D0\u4F9B" : version.install} \xB7 \u76EE\u6807\uFF1A${version.target} \xB7 \u70B9\u8FD9\u91CC\u770B\u4E94\u9879`
-          )
-        )
-      )
-    ),
-    SectionHead({ title: "\u7EF4\u62A4\u4F5C\u4E1A", note: "\u6309\u9700\u89E6\u53D1 \xB7 \u5BFC\u51FA\u5728\u4E0B\u65B9" }),
-    (0, import_react10.createElement)(
-      "p",
-      { className: "mo-check-line" },
-      `\u9A73\u56DE\u9759\u9ED8 ${num(health.data?.silenced.length)} \u6761 \xB7 \u5F85\u590D\u6838 ${num(health.data?.stale.length)} \u6761 \xB7 \u8D85 ${num(health.data?.lineLimit ?? 80)} \u884C ${num(health.data?.overLimit ?? counts.overLimit)} \u7BC7`
-    ),
-    (0, import_react10.createElement)(
-      "ul",
-      { className: "mo-bucket-rows", role: "list" },
-      OPS.map((op) => (0, import_react10.createElement)(
-        "li",
-        { key: op.id },
-        (0, import_react10.createElement)(
-          "button",
-          {
-            type: "button",
-            className: "mo-bucket-row mo-ops-row",
-            "data-select": `ops:${op.id}`,
-            "aria-current": sel === `ops:${op.id}` ? "true" : void 0,
-            onClick: () => {
-              onSelect(`ops:${op.id}`);
-            }
-          },
-          (0, import_react10.createElement)("span", { className: "mo-bucket-name" }, op.name),
-          (0, import_react10.createElement)("span", {
-            className: "mo-bucket-num",
-            style: { color: "var(--dsw-alias-label-secondary)" }
-          }, op.note)
-        )
-      ))
-    ),
-    /* 导出不单开一段：它是低频动作，挤出一个 SectionHead 会把首屏撑出滚动。 */
-    (0, import_react10.createElement)(
-      "div",
-      { className: "mo-toolbar", style: { padding: 0 } },
-      BtnGhost({
-        children: "\u5168\u90E8 Markdown",
-        actName: "export",
-        disabled: props.pending,
-        onClick: () => {
-          props.run(async () => {
-            const result = await exportData("markdown");
-            if (result.count === 0) throw new Error("\u8FD9\u6B21\u5BFC\u51FA 0 \u6761\uFF1A\u5E93\u53EF\u80FD\u662F\u7A7A\u7684");
-          }, "\u5DF2\u5BFC\u51FA\u5168\u90E8\u8BB0\u5FC6\uFF0C\u6587\u4EF6\u540D\u5728\u56DE\u6267\u91CC");
-        }
-      }),
-      BtnGhost({
-        children: "\u4EC5\u4E2A\u4EBA\u57DF",
-        actName: "export-personal",
-        disabled: props.pending,
-        onClick: () => {
-          props.run(async () => {
-            await exportData("markdown", "personal");
-          }, "\u5DF2\u5BFC\u51FA\u4E2A\u4EBA\u57DF\u8BB0\u5FC6");
-        }
-      }),
-      BtnGhost({
-        children: "\u4EC5\u5DE5\u4F5C\u57DF",
-        actName: "export-work",
-        disabled: props.pending,
-        onClick: () => {
-          props.run(async () => {
-            await exportData("markdown", "work");
-          }, "\u5DF2\u5BFC\u51FA\u5DE5\u4F5C\u57DF\u8BB0\u5FC6");
-        }
-      })
-    )
-  );
-}
-function bucketFrame(bucket, props, health) {
-  const { sel, onSelect, data, pending } = props;
-  if (bucket.state === "error") {
-    return InspectorFrame({
-      title: `${bucket.name} \xB7 \u4E0D\u53EF\u8BFB`,
-      sub: "state = error",
-      body: (0, import_react10.createElement)(
-        "div",
-        null,
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-verdicts" },
-          (0, import_react10.createElement)(
-            "div",
-            { className: "mo-verdict mo-verdict-refuse" },
-            (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u539F\u56E0"),
-            (0, import_react10.createElement)("span", null, bucket.note)
-          )
-        ),
-        (0, import_react10.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "\u5408\u8BA1\u884C\u5DF2\u5199\u660E\u300C\u4E0D\u542B\u8FD9\u4E00\u6BB5\u300D\u3002\u628A\u4E0D\u53EF\u8BFB\u6E32\u67D3\u6210 0\uFF0C\u4F1A\u8BA9\u4EBA\u4EE5\u4E3A\u5DF2\u7ECF\u7B97\u5168\u4E86\u3002"
-        )
-      ),
-      foot: BtnGhost({
-        children: "\u91CD\u8BD5\u8BFB\u53D6",
-        actName: "retry",
-        disabled: pending,
-        onClick: () => {
-          health.reload();
-          data.reloadAll();
-        }
-      })
-    });
-  }
-  const itemRows = bucket.items.map((item) => (0, import_react10.createElement)(
-    "li",
-    { key: item.id },
-    (0, import_react10.createElement)(
-      "button",
-      {
-        type: "button",
-        className: "mo-bucket-row",
-        "data-select": `p:${item.id}`,
-        "aria-current": sel === `p:${item.id}` ? "true" : void 0,
-        onClick: () => {
-          onSelect(`p:${item.id}`);
-        }
-      },
-      (0, import_react10.createElement)("span", { className: "mo-tonebar mo-tone-ok" }),
-      (0, import_react10.createElement)("span", { className: "mo-bucket-name" }, clip(item.name, 26)),
-      (0, import_react10.createElement)("span", { className: "mo-bucket-num mo-num" }, num(item.tokens)),
-      (0, import_react10.createElement)(
-        "span",
-        { className: "mo-bucket-note" },
-        `${item.source === "" ? "\u5BBF\u4E3B\u6CE8\u5165" : item.source} \xB7 ${item.injected ? "\u5DF2\u8FDB\u7CFB\u7EDF\u63D0\u793A\u8BCD" : "\u672A\u6CE8\u5165"} \xB7 ${item.editable ? "\u53EF\u7F16\u8F91" : "\u53EA\u8BFB"}`
-      )
-    )
-  ));
-  return InspectorFrame({
-    title: bucket.name,
-    sub: `${bucket.en} \xB7 ${bucket.tokens === null ? "\u4E0D\u53EF\u8BFB" : `${num(bucket.tokens)} tokens`}`,
-    body: (0, import_react10.createElement)(
-      "div",
-      null,
-      bucket.state === "empty" ? (0, import_react10.createElement)(
-        "div",
-        null,
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-verdicts" },
-          (0, import_react10.createElement)(
-            "div",
-            { className: "mo-verdict mo-verdict-ok" },
-            (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u7A7A"),
-            (0, import_react10.createElement)("span", null, bucket.note)
-          )
-        ),
-        (0, import_react10.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "\u786E\u5B9E\u4E00\u6761\u90FD\u6CA1\u6709\u3002\u8FD9\u548C\u300C\u8BFB\u4E0D\u5230\u300D\u662F\u4E24\u79CD\u72B6\u6001\uFF0C\u6587\u6848\u4E0D\u8BB8\u5408\u5E76\u3002"
-        )
-      ) : (0, import_react10.createElement)("ul", { className: "mo-bucket-rows", role: "list" }, itemRows),
-      bucket.readonly === void 0 ? null : (0, import_react10.createElement)("p", { className: "mo-effect" }, bucket.readonly)
-    )
-  });
-}
-function EntryEditor({ item, props }) {
-  const { run, pending } = props;
-  const detail = useBridge("detail", { path: item.source }, [item.source]);
-  const [draft, setDraft] = (0, import_react10.useState)(null);
-  (0, import_react10.useEffect)(() => {
-    setDraft(null);
-  }, [item.id]);
-  const body = detail.data?.entry.body;
-  const lines = body === void 0 ? [] : body.split("\n");
-  const firstIndex = lines.findIndex((line) => line.trim() !== "");
-  const firstLine = firstIndex >= 0 ? lines[firstIndex] ?? "" : "";
-  const isHeading = /^#{1,3}\s/.test(firstLine);
-  const original = firstLine.replace(/^#+\s*/, "");
-  const value = draft ?? original;
-  const before = estimateTokens(original);
-  const after = estimateTokens(value);
-  const delta = after - before;
-  const changed = value !== original;
-  const problems = [];
-  if (value.trim() === "") problems.push("\u7A7A\u6807\u9898\u4F1A\u8BA9\u6A21\u578B\u62FF\u5230\u4E00\u6761\u65E0\u610F\u4E49\u89C4\u5219");
-  if (value.includes("{{")) problems.push("\u542B {{\uFF1A\u4E0D\u4F1A\u505A\u53D8\u91CF\u63D2\u503C\uFF0C\u539F\u6587\u7167\u53D1");
-  if (after > 64) problems.push("\u5355\u6761\u8D85 64 tokens\uFF1B\u8D85\u9884\u7B97\u6761\u76EE\u4F1A\u88AB\u8DF3\u8FC7\uFF0C\u7B49\u4E8E\u6CA1\u6CE8\u5165");
-  const blocking = problems.some((problem) => problem.startsWith("\u7A7A\u6807\u9898")) || !isHeading;
-  if (detail.phase === "loading") {
-    return InspectorFrame({
-      title: item.name,
-      sub: "\u8BFB\u53D6\u4E2D",
-      body: Skeleton({ rows: 2, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u53D6\u6B63\u6587" })
-    });
-  }
-  if (detail.phase === "error" || body === void 0 || firstLine === "") {
-    return InspectorFrame({
-      title: "\u8BFB\u4E0D\u5230\u8FD9\u6761\u6B63\u6587",
-      sub: "state = error",
-      body: (0, import_react10.createElement)(
-        "div",
-        null,
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-verdicts" },
-          (0, import_react10.createElement)(
-            "div",
-            { className: "mo-verdict mo-verdict-refuse" },
-            (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u963B\u65AD"),
-            (0, import_react10.createElement)("span", null, "\u8BFB\u4E0D\u5230\u5E93\uFF1A\u5148\u91CD\u8BD5\uFF0C\u518D\u7F16\u8F91\u3002\u9519\u8BEF\u6001\u4E0B\u4E0D\u7ED9\u53EF\u5199\u56DE\u7684\u6309\u94AE\u3002")
-          )
-        )
-      )
-    });
-  }
-  return InspectorFrame({
-    title: "\u7F16\u8F91\u7F6E\u9876\u6761\u76EE",
-    sub: `pinned \xB7 ${item.id}`,
-    body: (0, import_react10.createElement)(
-      "div",
-      null,
-      (0, import_react10.createElement)("p", { className: "mo-insp-label" }, "\u6807\u9898\u884C"),
-      (0, import_react10.createElement)("input", {
-        className: "mo-title-input",
-        id: "mo-pin-title",
-        "aria-label": "\u7F6E\u9876\u6761\u76EE\u6807\u9898",
-        value,
-        onChange: (event) => {
-          setDraft(event.target.value);
-        }
-      }),
-      (0, import_react10.createElement)("p", { className: "mo-insp-label" }, "\u6539\u52A8\u5BF9\u7167"),
-      changed ? (0, import_react10.createElement)(
-        "div",
-        { className: "mo-diff", "aria-label": "\u6539\u52A8\u5BF9\u7167" },
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-diff-line mo-diff-removed" },
-          (0, import_react10.createElement)("span", { className: "mo-diff-no mo-num" }, String(firstIndex + 1)),
-          (0, import_react10.createElement)("span", { className: "mo-diff-text" }, original)
-        ),
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-diff-line mo-diff-added" },
-          (0, import_react10.createElement)("span", { className: "mo-diff-no mo-num" }, String(firstIndex + 1)),
-          (0, import_react10.createElement)("span", { className: "mo-diff-text" }, value === "" ? "\uFF08\u7A7A\uFF09" : value)
-        )
-      ) : (0, import_react10.createElement)("p", { className: "mo-check-line" }, "\u672A\u6539\u52A8\uFF1A\u8349\u7A3F\u4E0E\u539F\u6587\u9010\u5B57\u4E00\u81F4\uFF08\u0394 0\uFF09\uFF0C\u4E0D\u753B\u5047 diff"),
-      isHeading ? null : (0, import_react10.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        "\u8FD9\u6761\u6B63\u6587\u7684\u9996\u884C\u4E0D\u662F\u6807\u9898\uFF08# / ##\uFF09\uFF1A\u53EA\u80FD\u6539\u6B63\u6587\u5F00\u5934\u662F\u6807\u9898\u7684\u6761\u76EE\uFF0C\u907F\u514D\u628A\u4E00\u6BB5\u6B63\u6587\u6539\u5199\u6210 H1\u3002"
-      ),
-      Props({
-        rows: [
-          { label: "tokens", value: `${num(before)} \u2192 ${num(after)}\uFF08\u0394 ${delta > 0 ? "+" : ""}${num(delta)}\uFF09` },
-          { label: "\u6765\u6E90", value: item.source },
-          { label: "\u6761\u6570", value: "1 \u6761\uFF08\u6539\u6807\u9898\u4E0D\u6539 id\uFF09" }
-        ]
-      }),
-      (0, import_react10.createElement)(
-        "div",
-        { className: "mo-verdicts" },
-        problems.length === 0 ? (0, import_react10.createElement)(
-          "div",
-          { className: "mo-verdict mo-verdict-ok" },
-          (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u901A\u8FC7"),
-          (0, import_react10.createElement)("span", null, "\u53EF\u4FDD\u5B58")
-        ) : problems.map((problem) => (0, import_react10.createElement)(
-          "div",
-          {
-            key: problem,
-            className: `mo-verdict ${problem.startsWith("\u7A7A\u6807\u9898") ? "mo-verdict-refuse" : "mo-verdict-warn"}`
-          },
-          (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u8B66"),
-          (0, import_react10.createElement)("span", null, problem)
-        ))
-      ),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-effect" },
-        "\u751F\u6548\u65F6\u673A\uFF1A\u6CE8\u5165\u6BB5\u7F13\u5B58 30 \u79D2\u5185\u5237\u65B0\uFF1B\u65B0\u4F1A\u8BDD\u4E00\u5B9A\u8BFB\u5230\u65B0\u6807\u9898\u3002\u5F53\u524D\u4F1A\u8BDD\u5DF2\u7EC4\u88C5\u7684\u63D0\u793A\u8BCD\u4E0D\u8FFD\u6539\u3002"
-      )
-    ),
-    foot: (0, import_react10.createElement)(
-      "div",
-      { style: { display: "flex", gap: "var(--mo-s2)" } },
-      BtnGhost({
-        children: "\u53D6\u6D88",
-        actName: "cancel-edit",
-        disabled: pending || !changed,
-        onClick: () => {
-          setDraft(null);
-        }
-      }),
-      BtnInk({
-        children: pending ? "\u4FDD\u5B58\u4E2D\u2026" : "\u4FDD\u5B58",
-        actName: "save-pin",
-        id: "mo-save-pin",
-        disabled: pending || blocking || !changed,
-        onClick: () => {
-          const nextLines = [...lines];
-          nextLines[firstIndex] = `# ${value.trim()}`;
-          const next = nextLines.join("\n");
-          run(async () => {
-            await writeBody(item.source, next);
-            setDraft(null);
-          }, `\u5DF2\u5199\u56DE ${item.source}\uFF08\u6539 1 \u884C\uFF09\xB7 \u65B0\u4F1A\u8BDD\u751F\u6548`);
-        }
-      })
-    )
-  });
-}
-function versionFrame() {
-  const version = versionInfoOf(PLUGIN_VERSION);
-  return InspectorFrame({
-    title: `\u7248\u672C \xB7 ${version.version}`,
-    sub: "V3 \xB7 \u7248\u672C\u4E94\u9879\u4E0E\u5DEE\u5F02\u6E05\u5355",
-    body: (0, import_react10.createElement)(
-      "div",
-      null,
-      Props({
-        rows: [
-          { label: "\u5F53\u524D\u7248\u672C", value: version.version },
-          { label: "\u4EE3\u7801\u6765\u6E90", value: version.source },
-          { label: "\u5B89\u88C5\u65B9\u5F0F", value: version.install },
-          { label: "\u5F53\u524D\u63D0\u4EA4", value: version.commit },
-          { label: "\u76EE\u6807", value: version.target }
-        ]
-      }),
-      (0, import_react10.createElement)(
-        "div",
-        { className: "mo-verdicts" },
-        (0, import_react10.createElement)(
-          "div",
-          { className: "mo-verdict mo-verdict-warn" },
-          (0, import_react10.createElement)("span", { className: "mo-verdict-tag" }, "\u65E0\u6CD5\u6BD4\u8F83"),
-          (0, import_react10.createElement)("span", null, version.reason)
-        )
-      ),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u8FD9\u4E0D\u662F\u5931\u8D25\uFF1A\u6CA1\u6709\u53EF\u6BD4\u8F83\u7684\u7248\u672C\u53F7\u5C31\u4E0D\u8BE5\u7ED9\u4F60\u4E00\u4E2A\u300C\u53EF\u66F4\u65B0\u5230 X\u300D\u3002\u8981\u66F4\u65B0\u5C31\u7528\u5BBF\u4E3B\u63D2\u4EF6\u9875\u7684\u66F4\u65B0\u5165\u53E3\uFF1B\u70ED\u66F4\u65B0\u5931\u8D25\u5BBF\u4E3B\u4F1A\u81EA\u52A8\u56DE\u6EDA\u65E7\u7248\u672C\u3002"
-      ),
-      (0, import_react10.createElement)("p", { className: "mo-check-line" }, "\u5DEE\u5F02\u6E05\u5355\uFF1A\u2014\uFF08\u5BBF\u4E3B\u672A\u63D0\u4F9B commits \u5BF9\u6BD4\uFF09")
-    ),
-    foot: BtnGhost({
-      children: "\u590D\u5236\u63D2\u4EF6\u6765\u6E90",
-      actName: "copy-source",
-      onClick: () => {
-        const source = "github:Lixb53/memory-ops-dsh#path:packages/dsh-plugin";
-        if (typeof navigator !== "undefined" && navigator.clipboard !== void 0) {
-          void navigator.clipboard.writeText(source);
-        }
-      }
-    })
-  });
-}
-function opsFrame(sel, onOpenMemory) {
-  const op = OPS.find((item) => `ops:${item.id}` === sel) ?? OPS[0];
-  return InspectorFrame({
-    title: `\u7EF4\u62A4\uFF1A${op.name}`,
-    sub: `${op.route} \xB7 \u5148\u9884\u89C8\uFF0C\u518D\u6267\u884C`,
-    body: (0, import_react10.createElement)(
-      "div",
-      null,
-      (0, import_react10.createElement)("p", { className: "mo-insp-text" }, op.note),
-      (0, import_react10.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u8FD9\u4E9B\u4F5C\u4E1A\u90FD\u4F1A\u6539\u8BB0\u5FC6\u7684\u5185\u5BB9\u6216\u53EF\u4FE1\u5EA6\uFF0C\u6240\u4EE5\u4E00\u5F8B\u5148\u7ED9\u9884\u89C8\u3001\u4F60\u70B9\u4E86\u624D\u6267\u884C\u3002"
-      ),
-      /*
-       * onOpenMemory 不能是空函数：维护面板把「看这条」挂在 5 个分区的
-       * 可点行与 Enter/Space 上，空实现 = 可聚焦、可激活、零结果。
-       */
-      (0, import_react10.createElement)(MaintenancePanel, { onOpenMemory })
-    )
-  });
-}
-function HealthInspector(props) {
-  const { data, sel, goto } = props;
-  const health = useBridge("health", {});
-  const buckets = bucketsOf({ snapshot: data.snapshot.data, overview: data.overview.data });
-  if (sel.startsWith("ops:")) return opsFrame(sel, (path) => {
-    goto("memory", path);
-  });
-  if (sel === "version") return versionFrame();
-  if (sel.startsWith("p:")) {
-    const id = sel.slice(2);
-    const injected = buckets.find((bucket2) => bucket2.id === "injected");
-    const item = injected?.items.find((entry) => entry.id === id);
-    if (item !== void 0) return (0, import_react10.createElement)(EntryEditor, { item, props });
-  }
-  const bucket = buckets.find((entry) => sel === `b:${entry.id}`) ?? buckets[0];
-  if (bucket !== void 0) return bucketFrame(bucket, props, health);
-  return InspectorFrame({
-    title: "\u9009\u4E00\u884C",
-    sub: "\u6876 / \u7248\u672C / \u7EF4\u62A4\u4F5C\u4E1A",
-    body: (0, import_react10.createElement)(
-      "p",
-      { className: "mo-insp-text" },
-      "\u56DB\u6876\u4E4B\u548C\u5FC5\u987B\u7B49\u4E8E\u9876\u680F\u90A3\u4E2A\u6570\u3002\u5BF9\u4E0D\u4E0A\u65F6\uFF0C\u8FD9\u4E00\u680F\u4F1A\u5199\u51FA\u5DEE\u989D\u548C\u539F\u56E0\uFF0C\u800C\u4E0D\u662F\u6084\u6084\u53D6\u6574\u3002"
-    )
-  });
-}
-
-// src/client/v9/panes/memory.ts
-var import_react11 = require("react");
-function MemoryCenter(props) {
-  const { phase, data, sel, onSelect, run, pending, counts, goto } = props;
-  const [face, setFace] = (0, import_react11.useState)("content");
-  const [query, setQuery] = (0, import_react11.useState)("");
-  const [submitted, setSubmitted] = (0, import_react11.useState)("");
-  if (phase === "loading") return Skeleton({ rows: 6, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u53D6\u5168\u5E93\u6761\u76EE" });
-  if (phase === "error") {
-    return ErrorBlock({
-      title: "\u8BFB\u4E0D\u5230\u6761\u76EE\u7D22\u5F15",
-      text: "\u7D22\u5F15\u6587\u4EF6\u7F3A\u5931\u6216\u4E0D\u53EF\u8BFB\u3002\u6761\u76EE\u6B63\u6587\u901A\u5E38\u8FD8\u5728\uFF0C\u91CD\u5EFA\u7D22\u5F15\u5373\u53EF\u3002",
-      example: "\u70B9\u4E0B\u9762\u7684\u300C\u91CD\u8BD5\u300D\uFF1B\u4FEE\u597D\u540E\u8FD9\u91CC\u4F1A\u663E\u793A\u771F\u5B9E\u6761\u6570",
-      onRetry: () => {
-        data.reloadAll();
-      }
-    });
-  }
-  const rows = memoryRowsOf(data.snapshot.data, face, submitted);
-  const filteredEmpty = submitted.trim() !== "" && rows.length === 0;
-  if (phase === "empty") {
-    return EmptyBlock({
-      title: "\u5E93\u91CC\u8FD8\u6CA1\u6709\u4EFB\u4F55\u8BB0\u5FC6",
-      text: "\u8BB0\u5FC6\u662F\u786E\u8BA4\u8FC7\u7684\u6761\u76EE\uFF1B\u8BB0\u5F55\u6D41\u91CC\u7684 INBOX \u884C\u8FD8\u4E0D\u7B97\u3002\u5148\u53BB\u8BB0\u4E00\u6761\uFF0C\u786E\u8BA4\u540E\u5B83\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002",
-      hint: "INBOX \u4E0E\u8BB0\u5FC6\u5206\u5F00\u8BA1\u6570\uFF1A\u5168\u5E93 0 \u6761\u8BB0\u5FC6",
-      action: { label: "\u53BB\u8BB0\u4E00\u6761", actName: "go-capture", act: () => {
-        goto("capture");
-      } }
-    });
-  }
-  const retiring = memoryEntries(data.snapshot.data).filter((entry) => entry.expiry.level === "stale" || entry.expiry.level === "retire");
-  const head = face === "cost" ? TableHead({ columns: [{ label: "\u6807\u9898" }, { label: "\u5F52\u5C5E" }, { label: "tokens", num: true }, { label: "\u8BA1\u8D39" }] }) : TableHead({ columns: [{ label: "\u6807\u9898" }, { label: "\u5F52\u5C5E" }, { label: "\u5F15\u7528", num: true }, { label: "\u72B6\u6001" }] });
-  const emptyBlock = filteredEmpty ? (0, import_react11.createElement)(
-    "div",
-    { className: "mo-state-block" },
-    (0, import_react11.createElement)("h2", { className: "mo-state-title" }, `\u6CA1\u6709\u5339\u914D\u300C${clip(submitted, 16)}\u300D\u7684\u6761\u76EE`),
-    (0, import_react11.createElement)(
-      "p",
-      { className: "mo-state-text" },
-      "\u8FD9\u6B21\u68C0\u7D22\u5DF2\u8BB0\u4E00\u6761\u672A\u547D\u4E2D\u2014\u2014\u672A\u547D\u4E2D\u4F1A\u8FDB\u300C\u5F85\u8865\u5E93\u300D\uFF0C\u4E0D\u662F\u767D\u641C\u3002"
-    ),
-    (0, import_react11.createElement)("p", { className: "mo-state-hint mo-num" }, `\u5168\u5E93\u4ECD\u662F ${num(counts.entries)} \u6761`),
-    (0, import_react11.createElement)(
-      "div",
-      { className: "mo-state-actions" },
-      BtnGhost({
-        children: "\u6E05\u6389\u5173\u952E\u8BCD",
-        actName: "clear-filter",
-        onClick: () => {
-          setQuery("");
-          setSubmitted("");
-        }
-      })
-    )
-  ) : null;
-  const toolbar = (0, import_react11.createElement)(
-    "div",
-    { className: "mo-toolbar" },
-    (0, import_react11.createElement)("label", { className: "mo-sr-only", htmlFor: "mo-memory-search" }, "\u641C\u7D22\u6807\u9898\u4E0E\u6B63\u6587"),
-    (0, import_react11.createElement)("input", {
-      className: "mo-field",
-      id: "mo-memory-search",
-      type: "search",
-      "aria-label": "\u641C\u7D22\u6807\u9898\u4E0E\u6B63\u6587",
-      placeholder: "\u641C\u6807\u9898\u3001\u8DEF\u5F84\u6216\u8BC1\u636E\uFF08\u4F1A\u8BA1\u5165\u547D\u4E2D\u7387\uFF09",
-      value: query,
-      onChange: (event) => {
-        setQuery(event.target.value);
-      },
-      onKeyDown: (event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        submitSearch();
-      }
-    }),
-    (0, import_react11.createElement)("button", {
-      type: "button",
-      className: "mo-btn",
-      "data-act": "search",
-      disabled: pending || query.trim() === "",
-      onClick: submitSearch
-    }, "\u641C")
-  );
-  function submitSearch() {
-    const keyword = query.trim();
-    setSubmitted(keyword);
-    run(
-      async () => {
-        await searchEntries(keyword, keyword !== "");
-      },
-      keyword === "" ? "\u6E05\u6389\u5173\u952E\u8BCD\uFF0C\u663E\u793A\u5168\u90E8\u6761\u76EE" : `\u5DF2\u68C0\u7D22\u300C${clip(keyword, 12)}\u300D\u5E76\u8BB0\u8D26`
-    );
-  }
-  return (0, import_react11.createElement)(
-    "div",
-    { className: "mo-pane-inner" },
-    FaceSwitch({ face, onChange: setFace }),
-    toolbar,
-    head,
-    emptyBlock === null ? (0, import_react11.createElement)(
-      "ul",
-      { className: "mo-rows", role: "list" },
-      rows.map((row) => Row({
-        spec: {
-          id: row.id,
-          title: row.title,
-          meta: row.meta,
-          source: row.group,
-          num: row.num,
-          state: row.state,
-          tone: row.tone,
-          current: sel === row.id
-        },
-        onSelect
-      }))
-    ) : emptyBlock,
-    (0, import_react11.createElement)(
-      "p",
-      { className: "mo-check-line" },
-      `${face === "cost" ? "\u6309\u4F53\u79EF\u964D\u5E8F \xB7 " : "\u5E93\u5185\u987A\u5E8F \xB7 "}${num(rows.length)} \u6761 \xB7 \u6570\u5B57\u5747\u4E3A\u4F30\u7B97`,
-      retiring.length === 0 ? " \xB7 \u6CA1\u6709\u5230\u671F\u6761\u76EE" : (0, import_react11.createElement)(
-        "span",
-        null,
-        " \xB7 ",
-        TextLink({
-          children: `\u6279\u91CF\u5F52\u6863\u5230\u671F\u7684 ${num(retiring.length)} \u6761`,
-          actName: "batch-archive",
-          onClick: () => {
-            run(
-              async () => {
-                await batchArchive(retiring.map((entry) => entry.path), "90 \u5929\u672A\u5F15\u7528\uFF0C\u6279\u91CF\u9000\u5F79");
-              },
-              `\u5DF2\u5F52\u6863 ${retiring.length} \u6761 \xB7 \u68C0\u7D22\u4E0D\u518D\u8FD4\u56DE\u5B83\u4EEC`
-            );
-          }
-        })
-      )
-    )
-  );
-}
-function MemoryInspector(props) {
-  const { data, sel, run, pending } = props;
-  const entry = (data.snapshot.data?.entries ?? []).find((item) => !item.id.endsWith(".INBOX") && (item.id === sel || item.path === sel));
-  const path = entry?.path ?? "";
-  const detail = useBridge("detail", path === "" ? {} : { path }, [path]);
-  const [reason, setReason] = (0, import_react11.useState)("");
-  if (entry === void 0) {
-    return InspectorFrame({
-      title: "\u9009\u4E00\u6761\u8BB0\u5FC6",
-      sub: "\u5DE6\u8FB9\u70B9\u4E00\u884C\uFF0C\u8FD9\u91CC\u51FA\u6765\u6E90\u3001\u8BC1\u636E\u3001\u951A\u70B9",
-      body: (0, import_react11.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u68C0\u7D22\u547D\u4E2D\u4F1A\u8BB0 recall\uFF0C\u771F\u6B63\u88AB\u5F15\u7528\u624D\u8BB0 cite\u2014\u2014\u6240\u4EE5\u547D\u4E2D\u7387\u4E0D\u662F 100% \u7684\u81EA\u5938\u6570\u3002"
-      )
-    });
-  }
-  const anchorState = detail.data?.trust.anchorState;
-  const anchorText = anchorState !== void 0 ? anchorLabelOf(anchorState) : detail.phase === "error" ? "\u8BFB\u4E0D\u5230\uFF08detail \u5931\u8D25\uFF09" : entry.anchor === null ? "\u65E0\u951A\u70B9" : "\u672A\u6838\u5BF9\uFF08\u8BFB\u53D6\u4E2D\uFF09";
-  const cited = entry.citeCount === 0 ? "\u672A\u5F15\u7528" : `\u5F15\u7528 ${num(entry.citeCount)} \u6B21`;
-  const rows = [
-    { label: "\u8DEF\u5F84", value: entry.path },
-    { label: "\u5F52\u5C5E", value: entry.domainLabel || entry.domain },
-    { label: "\u5C42\u7EA7", value: `${entry.layer} \xB7 \u6309\u9700\u8BFB\u53D6` },
-    { label: "\u4F53\u79EF", value: withUnit(entry.tokens, "tokens") },
-    { label: "\u72B6\u6001", value: statusLabelOf(entry.status) },
-    { label: "\u5F15\u7528", value: `${cited}\uFF0830 \u5929\uFF09` },
-    { label: "\u951A\u70B9", value: anchorText }
-  ];
-  const badge = anchorState === "stale" ? (0, import_react11.createElement)(
-    "div",
-    { className: "mo-verdicts" },
-    (0, import_react11.createElement)(
-      "div",
-      { className: "mo-verdict mo-verdict-warn" },
-      (0, import_react11.createElement)("span", { className: "mo-verdict-tag" }, "\u6CE8\u610F"),
-      (0, import_react11.createElement)("span", null, "\u951A\u70B9\u5BF9\u4E0D\u4E0A\uFF0C\u68C0\u7D22\u5DF2\u964D\u6743 0.4\uFF1B\u590D\u6838\u901A\u8FC7\u53EF\u6062\u590D\u3002")
-    )
-  ) : null;
-  const excerpt = detail.data?.entry.body ? clip(detail.data.entry.body.replace(/\s+/g, " "), 220) : null;
-  const isRetire = entry.status === "stale" || entry.expiry.level === "stale" || entry.expiry.level === "retire";
-  const body = (0, import_react11.createElement)(
-    "div",
-    null,
-    Props({ rows }),
-    (0, import_react11.createElement)("p", { className: "mo-insp-label" }, "\u8BC1\u636E"),
-    (0, import_react11.createElement)(
-      "p",
-      { className: "mo-insp-text" },
-      entry.evidence.length === 0 ? "\u8FD9\u6761\u6CA1\u6709\u8BC1\u636E\u8BB0\u5F55\uFF1A\u53EA\u53EF\u80FD\u662F\u4F60\u624B\u5199\u7684\uFF0C\u6216\u6765\u81EA\u66F4\u65E9\u7684\u5BFC\u5165\u3002" : `${num(entry.evidence.length)} \u6761\uFF1A${clip(entry.evidence.map((item) => item.excerpt ?? item.gate ?? item.session ?? "\u2014").join(" / "), 160)}`
-    ),
-    excerpt === null ? null : (0, import_react11.createElement)("p", { className: "mo-insp-label" }, "\u6B63\u6587\u6458\u8981"),
-    excerpt === null ? null : (0, import_react11.createElement)("p", { className: "mo-check-line" }, excerpt),
-    badge
-  );
-  if (isRetire) {
-    return InspectorFrame({
-      title: entry.title,
-      sub: `${entry.domainLabel || entry.domain} \xB7 ${withUnit(entry.tokens, "tokens")}`,
-      body,
-      foot: (0, import_react11.createElement)(
-        "div",
-        { style: { display: "flex", gap: "var(--mo-s2)" } },
-        BtnGhost({
-          children: "\u518D\u7559 90 \u5929",
-          actName: "keep",
-          disabled: pending,
-          onClick: () => {
-            run(async () => {
-              await keepEntry(path);
-            }, "\u5DF2\u518D\u7559 90 \u5929");
-          }
-        }),
-        BtnInk({
-          children: pending ? "\u5F52\u6863\u4E2D\u2026" : "\u5F52\u6863",
-          actName: "archive",
-          disabled: pending,
-          onClick: () => {
-            run(async () => {
-              await archiveEntry(path);
-            }, "\u5DF2\u5F52\u6863 \xB7 \u68C0\u7D22\u4E0D\u518D\u8FD4\u56DE\u5B83");
-          }
-        })
-      )
-    });
-  }
-  return InspectorFrame({
-    title: entry.title,
-    sub: `${entry.domainLabel || entry.domain} \xB7 ${withUnit(entry.tokens, "tokens")}`,
-    body: (0, import_react11.createElement)(
-      "div",
-      null,
-      body,
-      /*
-       * 驳回理由必须由人写：硬编码一句系统话术会让 30 天后的复查
-       * 分不清「人判的」与「系统替我判的」。
-       */
-      (0, import_react11.createElement)("p", { className: "mo-insp-label" }, "\u9A73\u56DE\u8981\u5199\u7406\u7531\uFF0830 \u5929\u5185\u4E0D\u518D\u6CE8\u5165\uFF09"),
-      (0, import_react11.createElement)("textarea", {
-        className: "mo-reason-input",
-        "aria-label": "\u9A73\u56DE\u7406\u7531",
-        placeholder: "\u4F8B\uFF1A\u8FD9\u6761\u7ED3\u8BBA\u53EA\u5BF9\u4E0A\u4E2A\u5B63\u5EA6\u7684\u76EE\u5F55\u7ED3\u6784\u6210\u7ACB",
-        value: reason,
-        onChange: (event) => {
-          setReason(event.target.value);
-        }
-      }),
-      reason.trim() === "" ? (0, import_react11.createElement)("p", { className: "mo-check-line" }, "\u7406\u7531\u4E3A\u7A7A\u4E0D\u80FD\u9A73\u56DE") : null
-    ),
-    foot: (0, import_react11.createElement)(
-      "div",
-      { style: { display: "flex", gap: "var(--mo-s2)" } },
-      BtnGhost({
-        children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u9A73\u56DE",
-        actName: "reject",
-        disabled: pending || reason.trim() === "",
-        onClick: () => {
-          const why = reason.trim();
-          run(async () => {
-            await rejectEntry(path, why);
-          }, "\u5DF2\u9A73\u56DE \xB7 30 \u5929\u9759\u9ED8\uFF08\u53EF\u64A4\u9500\uFF09", {
-            label: "\u64A4\u9500\u9A73\u56DE",
-            run: () => undoReject(path)
-          });
-        }
-      }),
-      BtnInk({
-        children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u786E\u8BA4",
-        actName: "confirm",
-        disabled: pending,
-        onClick: () => {
-          run(async () => {
-            await confirmEntry(path);
-          }, "\u5DF2\u786E\u8BA4");
-        }
-      })
-    )
-  });
-}
-
-// src/client/v9/panes/today.ts
-var import_react12 = require("react");
-function rowOf(clue, current) {
-  return {
-    id: clue.id,
-    title: clue.title,
-    meta: clue.meta,
-    source: clue.group,
-    num: clue.num,
-    state: clue.state,
-    tone: clue.tone,
-    current
-  };
-}
-function TodayCenter(props) {
-  const { phase, counts, sel, onSelect, data, draft, onDraft, run, pending, goto } = props;
-  if (phase === "loading") return Skeleton({ rows: 4, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u6C47\u603B\u7EBF\u7D22" });
-  if (phase === "error") {
-    return ErrorBlock({
-      title: "\u8BFB\u4E0D\u5230\u4ECA\u5929\u7684\u7EBF\u7D22",
-      text: "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u7EBF\u7D22\u4E0D\u4F1A\u6D88\u5931\u2014\u2014\u5E93\u6587\u4EF6\u8FD8\u5728\uFF0C\u91CD\u53D6\u4E00\u6B21\u5C31\u597D\u3002",
-      example: "\u70B9\u4E0B\u9762\u7684\u300C\u91CD\u8BD5\u300D\uFF1B\u4ECD\u5931\u8D25\u5C31\u68C0\u67E5\u5E93\u6839\u76EE\u5F55\u662F\u5426\u53EF\u8BFB",
-      onRetry: () => {
-        data.reloadAll();
-      }
-    });
-  }
-  if (phase === "empty") {
-    return EmptyBlock({
-      title: "\u73B0\u5728\u6CA1\u6709\u538B\u7740\u7684\u4E8B",
-      text: `\u5F85\u62CD\u677F 0 \u6761\u3001\u6D41\u8F6C\u4E2D 0 \u6761\u3001\u5F85\u8865\u5E93 0 \u6761\u3002\u5E93\u91CC ${num(counts.entries)} \u6761\u8BB0\u5FC6\u90FD\u5904\u7406\u5B8C\u4E86\uFF1B\u4E0B\u4E00\u6B21\u6355\u83B7\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002`,
-      hint: `INBOX \u5F53\u524D ${num(counts.inboxTotal)} \u6761 \xB7 \u5DF2\u7ED3 ${num(Math.max(0, counts.inboxTotal - counts.flow))} \u6761`,
-      action: { label: "\u8BB0\u4E00\u6761", actName: "go-capture", act: () => {
-        goto("capture");
-      } }
-    });
-  }
-  const clues = cluesOf({ snapshot: data.snapshot.data, overview: data.overview.data, inbox: data.inbox.data, misses: data.misses.data });
-  const submit = () => {
-    const text = draft.trim();
-    if (text === "") return;
-    run(async () => {
-      await captureOne(text, "\u60F3\u6CD5");
-      onDraft("");
-    }, "\u5DF2\u5B58\u5165 personal/INBOX.md \xB7 \u72B6\u6001 open");
-  };
-  return (0, import_react12.createElement)(
-    "div",
-    { className: "mo-pane-inner" },
-    SectionHead({
-      title: "\u7EBF\u7D22",
-      note: `${num(clues.length)} \u6761 \xB7 \u6309\u8BE5\u52A8\u624B\u7684\u987A\u5E8F \xB7 \u53F3\u5217 tokens`
-    }),
-    (0, import_react12.createElement)(
-      "ul",
-      { className: "mo-rows", role: "list" },
-      clues.map((clue) => Row({ spec: rowOf(clue, sel === clue.id), onSelect }))
-    ),
-    SectionHead({ title: "\u968F\u624B\u8BB0", note: "\u5148\u843D INBOX\uFF0C\u7B49\u4F60\u786E\u8BA4" }),
-    (0, import_react12.createElement)(
-      "div",
-      { className: "mo-toolbar" },
-      (0, import_react12.createElement)("label", { className: "mo-sr-only", htmlFor: "mo-today-capture" }, "\u968F\u624B\u8BB0\u4E00\u53E5"),
-      (0, import_react12.createElement)("input", {
-        className: "mo-field",
-        id: "mo-today-capture",
-        type: "text",
-        "aria-label": "\u968F\u624B\u8BB0\u4E00\u53E5",
-        placeholder: "\u4E00\u53E5\u8BDD\u5C31\u591F\u3002\u4F8B\uFF1A\u5BBF\u4E3B\u5BF9 git \u76F4\u88C5\u5224 not-updatable",
-        value: draft,
-        onChange: (event) => {
-          onDraft(event.target.value);
-        },
-        onKeyDown: (event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            submit();
-          }
-        }
-      }),
-      (0, import_react12.createElement)("button", {
-        type: "button",
-        className: "mo-btn",
-        "data-act": "today-save",
-        disabled: pending || draft.trim() === "",
-        onClick: submit
-      }, pending ? "\u5199\u5165\u4E2D" : "\u5B58")
-    )
-  );
-}
-function TodayInspector(props) {
-  const { data, sel, pending, run, goto } = props;
-  const clues = cluesOf({ snapshot: data.snapshot.data, overview: data.overview.data, inbox: data.inbox.data, misses: data.misses.data });
-  const clue = clues.find((item) => item.id === sel) ?? clues[0];
-  if (clue === void 0) {
-    return InspectorFrame({
-      title: "\u9009\u4E00\u6761\u7EBF\u7D22",
-      sub: "\u5DE6\u8FB9\u70B9\u4E00\u884C\uFF0C\u8FD9\u91CC\u51FA\u8BE6\u60C5\u4E0E\u52A8\u4F5C",
-      body: (0, import_react12.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u7EBF\u7D22\u6309\u300C\u8BE5\u52A8\u624B\u7684\u987A\u5E8F\u300D\u6392\uFF1A\u5F85\u62CD\u677F \u2192 \u7F3A\u7684\u6761\u76EE \u2192 \u8BE5\u6574\u7406\u7684 \u2192 \u6210\u672C \u2192 \u6D41\u8F6C\u3002"
-      )
-    });
-  }
-  const body = (0, import_react12.createElement)(
-    "div",
-    null,
-    Props({
-      rows: [
-        { label: "\u72B6\u6001", value: clue.state },
-        { label: "\u6570\u91CF", value: withUnit(clue.num, clue.group === "\u6210\u672C" ? "tokens" : "\u4EF6") }
-      ]
-    }),
-    (0, import_react12.createElement)("p", { className: "mo-insp-text" }, clue.detail)
-  );
-  const primary = BtnInk({
-    children: pending ? "\u5904\u7406\u4E2D\u2026" : clue.actionLabel,
-    actName: "clue-primary",
-    disabled: pending,
-    onClick: () => {
-      if (clue.action === "draft-miss") {
-        if (clue.query === void 0) {
-          run(async () => {
-            throw new Error("\u6CA1\u6709\u53EF\u5199\u8349\u7A3F\u7684\u76EE\u6807\uFF08\u672A\u547D\u4E2D\u6761\u76EE\u53EF\u80FD\u521A\u88AB\u5904\u7406\uFF09");
-          });
-          return;
-        }
-        const query = clue.query;
-        run(async () => {
-          await draftMiss(query);
-        }, "\u8349\u7A3F\u5DF2\u5199\u8FDB INBOX \xB7 \u843D\u6863\u4ECD\u8981\u4F60\u70B9\u5934");
-        return;
-      }
-      if (clue.action === "goto-todo") {
-        goto("todo", clue.gotoKey);
-        return;
-      }
-      if (clue.action === "goto-memory") {
-        goto("memory", clue.gotoKey);
-        return;
-      }
-      goto("health", clue.gotoKey);
-    }
-  });
-  const secondary = BtnGhost({
-    children: "\u5148\u4E0D\u7BA1",
-    actName: "dismiss",
-    onClick: () => {
-      goto(clue.action === "goto-health" ? "today" : "todo");
-    }
-  });
-  const costHint = clue.group === "\u6210\u672C" && data.overview.phase === "error" ? "\u8FD9\u4E00\u5E26\u7684\u6570\u5B57\u8BFB\u4E0D\u5230\uFF08\u663E\u793A \u2014\uFF09\uFF1A\u5148\u91CD\u8BD5\uFF0C\u518D\u5224\u65AD\u8BE5\u5173\u54EA\u4E00\u6761\u3002" : null;
-  return InspectorFrame({
-    title: clue.title,
-    sub: clue.group,
-    body: costHint === null ? body : (0, import_react12.createElement)(
-      "div",
-      null,
-      body,
-      (0, import_react12.createElement)(
-        "div",
-        { className: "mo-verdicts" },
-        (0, import_react12.createElement)(
-          "div",
-          { className: "mo-verdict mo-verdict-warn" },
-          (0, import_react12.createElement)("span", { className: "mo-verdict-tag" }, "\u6CE8\u610F"),
-          (0, import_react12.createElement)("span", null, costHint)
-        )
-      )
-    ),
-    foot: (0, import_react12.createElement)("div", { style: { display: "flex", gap: "var(--mo-s2)" } }, secondary, primary)
-  });
-}
-
-// src/client/v9/panes/todo.ts
-var import_react13 = require("react");
-function TodoCenter(props) {
-  const { phase, data, counts, sel, onSelect, goto, run, pending } = props;
-  const [expanded, setExpanded] = (0, import_react13.useState)({});
-  const PAGE = 6;
-  if (phase === "loading") return Skeleton({ rows: 5, label: "\u8BFB\u53D6\u4E2D\uFF1A\u6B63\u5728\u53D6\u4E09\u6BB5\u53F0\u8D26" });
-  if (phase === "error") {
-    return ErrorBlock({
-      title: "\u8BFB\u4E0D\u5230\u5F85\u529E",
-      text: "\u72B6\u6001\u673A\u67E5\u8BE2\u5931\u8D25\u3002\u5DF2\u786E\u8BA4\u7684\u6761\u76EE\u4E0D\u4F1A\u4E22\u2014\u2014\u5E93\u6587\u4EF6\u8FD8\u5728\uFF0C\u91CD\u53D6\u5373\u6062\u590D\u3002",
-      example: "\u70B9\u4E0B\u9762\u7684\u300C\u91CD\u8BD5\u300D\uFF1B\u4ECD\u5931\u8D25\u5C31\u53BB\u300C\u5E93\u5065\u5EB7\u300D\u770B\u5E93\u6839\u76EE\u5F55",
-      onRetry: () => {
-        data.reloadAll();
-      }
-    });
-  }
-  const sections = todoSectionsOf({ snapshot: data.snapshot.data, inbox: data.inbox.data, misses: data.misses.data });
-  if (phase === "empty") {
-    return EmptyBlock({
-      title: "\u4E09\u6BB5\u90FD\u7A7A\u4E86",
-      text: "\u6CA1\u6709\u5F85\u62CD\u677F\u3001\u6CA1\u6709\u6D41\u8F6C\u4E2D\u3001\u6CA1\u6709\u5F85\u8865\u5E93\u3002\u8FD9\u662F\u5E93\u5065\u5EB7\u7684\u6837\u5B50\uFF0C\u4E0D\u662F\u6545\u969C\u3002",
-      hint: `\u5F85\u62CD\u677F 0 \xB7 \u6D41\u8F6C\u4E2D 0 \xB7 \u5F85\u8865\u5E93 0 \xB7 \u8BB0\u5FC6 ${num(counts.entries)} \u6761`,
-      action: { label: "\u53BB\u770B\u8BB0\u5FC6", actName: "go-memory", act: () => {
-        goto("memory");
-      } }
-    });
-  }
-  const renderSection = (section) => {
-    const flowLines = section.rows.map((row) => row.lineIndex).filter((line) => typeof line === "number");
-    const refillQueries = section.rows.map((row) => row.title);
-    const fillableRows = section.id === "refill" ? section.rows.filter((row) => row.fillable === true) : section.rows;
-    const observingRows = section.id === "refill" ? section.rows.filter((row) => row.fillable !== true) : [];
-    const showAll = expanded[section.id] === true || section.rows.some((row) => row.key === sel);
-    const base = showAll ? section.rows : fillableRows;
-    const visible = base.slice(0, PAGE);
-    const hidden = section.rows.length - visible.length;
-    const hiddenObserving = showAll ? 0 : observingRows.filter((row) => !visible.includes(row)).length;
-    return (0, import_react13.createElement)(
-      "div",
-      { key: section.id },
-      SectionHead({ title: section.title, note: section.note }),
-      section.rows.length === 0 ? (0, import_react13.createElement)("p", { className: "mo-state-hint", style: { paddingLeft: "var(--mo-s4)" } }, section.emptyText) : (0, import_react13.createElement)(
-        "ul",
-        { className: "mo-rows", role: "list" },
-        visible.map((row) => Row({
-          spec: {
-            id: row.key,
-            title: row.title,
-            meta: row.meta,
-            source: row.group,
-            num: row.num,
-            state: row.state,
-            tone: row.tone,
-            current: sel === row.key
-          },
-          onSelect
-        }))
-      ),
-      hidden > 0 ? (0, import_react13.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        TextLink({
-          children: hiddenObserving === hidden ? `\u53E6\u6709 ${num(hidden)} \u6761\u53EA\u95EE\u8FC7\u4E00\u4E24\u6B21 \xB7 \u5C55\u5F00` : `\u5C55\u5F00\u5269\u4E0B\u7684 ${num(hidden)} \u6761`,
-          actName: "expand-section",
-          onClick: () => {
-            setExpanded((prev) => ({ ...prev, [section.id]: true }));
-          }
-        })
-      ) : null,
-      /* 段级批量动作：一次处理多条，不给每条都点一遍的机会成本。 */
-      section.id === "flow" && flowLines.length > 1 ? (0, import_react13.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        TextLink({
-          children: `\u628A\u8FD9\u6BB5 ${num(flowLines.length)} \u6761\u90FD\u6807\u5B8C\u6210`,
-          actName: "batch-done",
-          onClick: () => {
-            run(async () => {
-              await batchInboxState(flowLines, "done");
-            }, `\u5DF2\u628A ${flowLines.length} \u6761\u6807\u4E3A\u5B8C\u6210`);
-          }
-        })
-      ) : null,
-      section.id === "refill" && refillQueries.length > 1 ? (0, import_react13.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        TextLink({
-          children: `\u7ED9\u8FD9 ${num(refillQueries.length)} \u6761\u90FD\u5199\u8349\u7A3F`,
-          actName: "batch-draft",
-          onClick: () => {
-            if (pending) return;
-            run(async () => {
-              await batchDraftMiss(refillQueries);
-            }, `\u5DF2\u4E3A ${refillQueries.length} \u6761\u5404\u5199\u4E00\u4EFD\u8349\u7A3F`);
-          }
-        })
-      ) : null
-    );
-  };
-  return (0, import_react13.createElement)(
-    "div",
-    { className: "mo-pane-inner" },
-    sections.map(renderSection)
-  );
-}
-function selectedRow(props) {
-  const sections = todoSectionsOf({ snapshot: props.data.snapshot.data, inbox: props.data.inbox.data, misses: props.data.misses.data });
-  for (const section of sections) {
-    const row = section.rows.find((item) => item.key === props.sel);
-    if (row !== void 0) return { row, section };
-  }
-  return void 0;
-}
-function DecideInspector({ row, props }) {
-  const { run, pending } = props;
-  const [reason, setReason] = (0, import_react13.useState)("");
-  const reject = () => {
-    if (row.path === void 0) return;
-    const path = row.path;
-    run(async () => {
-      await rejectEntry(path, reason);
-    }, "\u5DF2\u9A73\u56DE \xB7 30 \u5929\u5185\u4E0D\u518D\u6CE8\u5165\uFF08\u53EF\u64A4\u9500\uFF09", {
-      label: "\u64A4\u9500\u9A73\u56DE",
-      run: () => undoReject(path)
-    });
-  };
-  return InspectorFrame({
-    title: row.title,
-    sub: `${row.group} \xB7 ${row.state}`,
-    body: (0, import_react13.createElement)(
-      "div",
-      null,
-      Props({
-        rows: [
-          { label: "\u6765\u6E90", value: row.path ?? "\u2014" },
-          { label: "\u7B49\u591A\u4E45", value: withUnit(row.num, "\u5929") },
-          { label: "\u72B6\u6001", value: row.state }
-        ]
-      }),
-      (0, import_react13.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u91C7\u7EB3\u540E\u8FDB\u5165\u68C0\u7D22\u4E0E\u7F6E\u9876\u901A\u9053\uFF1B\u9A73\u56DE\u843D\u6863 30 \u5929\u9759\u9ED8\u3002\u7CFB\u7EDF\u81EA\u52A8\u5347\u7EA7\u6700\u591A\u5230\u300C\u89C2\u5BDF\u5230\u300D\uFF0C\u4E0D\u4F1A\u66FF\u4F60\u786E\u8BA4\u3002"
-      ),
-      (0, import_react13.createElement)("p", { className: "mo-insp-label" }, "\u9A73\u56DE\u8981\u5199\u7406\u7531\uFF0830 \u5929\u5185\u4E0D\u518D\u6CE8\u5165\uFF09"),
-      (0, import_react13.createElement)("textarea", {
-        className: "mo-reason-input",
-        "aria-label": "\u9A73\u56DE\u7406\u7531",
-        placeholder: "\u4F8B\uFF1A\u8FD9\u6761\u53EA\u5BF9\u67D0\u4E2A\u5206\u652F\u6210\u7ACB\uFF0C\u4E0D\u8BE5\u8FDB\u4E2A\u4EBA\u57DF",
-        value: reason,
-        onChange: (event) => {
-          setReason(event.target.value);
-        }
-      }),
-      reason.trim() === "" ? (0, import_react13.createElement)("p", { className: "mo-check-line" }, "\u7406\u7531\u4E3A\u7A7A\u4E0D\u80FD\u9A73\u56DE") : null
-    ),
-    foot: (0, import_react13.createElement)(
-      "div",
-      { style: { display: "flex", gap: "var(--mo-s2)" } },
-      BtnGhost({
-        children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u9A73\u56DE",
-        actName: "reject",
-        disabled: pending || reason.trim() === "",
-        onClick: reject
-      }),
-      BtnInk({
-        children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u786E\u8BA4",
-        actName: "confirm",
-        disabled: pending,
-        onClick: () => {
-          if (row.path === void 0) return;
-          const path = row.path;
-          run(async () => {
-            await confirmEntry(path);
-          }, "\u5DF2\u786E\u8BA4 \xB7 \u8FD9\u6761\u4ECE\u6B64\u523B\u8D77\u53C2\u4E0E\u68C0\u7D22");
-        }
-      })
-    )
-  });
-}
-function FlowInspector({ row, props }) {
-  const { run, pending } = props;
-  const [content, setContent] = (0, import_react13.useState)(row.title);
-  const lineIndex = row.lineIndex;
-  const patch = (next, success) => {
-    if (lineIndex === void 0) return;
-    run(async () => {
-      await patchInboxRow(lineIndex, next);
-    }, success);
-  };
-  return InspectorFrame({
-    title: clip(row.title, 48),
-    sub: `${row.group} \xB7 ${row.state}`,
-    body: (0, import_react13.createElement)(
-      "div",
-      null,
-      Props({
-        rows: [
-          { label: "\u884C\u53F7", value: lineIndex === void 0 ? "\u2014" : String(lineIndex + 1) },
-          { label: "\u7B49\u591A\u4E45", value: withUnit(row.num, "\u5929") },
-          { label: "\u72B6\u6001", value: row.state }
-        ]
-      }),
-      (0, import_react13.createElement)("p", { className: "mo-insp-label" }, "\u6539\u8FD9\u4E00\u884C\u7684\u5185\u5BB9"),
-      (0, import_react13.createElement)("input", {
-        className: "mo-title-input",
-        "aria-label": "\u6539\u8FD9\u4E00\u884C\u7684\u5185\u5BB9",
-        value: content,
-        onChange: (event) => {
-          setContent(event.target.value);
-        }
-      }),
-      (0, import_react13.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u8D85\u8FC7 7 \u5929\u6CA1\u52A8\u7684\u6761\u76EE\u4F1A\u964D\u6743\uFF0C\u4F46\u4E0D\u4F1A\u88AB\u5220\u2014\u2014\u964D\u6743\u53EA\u5F71\u54CD\u68C0\u7D22\u6392\u5E8F\uFF0C\u4E0D\u5F71\u54CD\u5B83\u8FD8\u5728\u5E93\u91CC\u3002"
-      ),
-      (0, import_react13.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        TextLink({
-          children: "\u5347\u7EA7\u6210\u8BB0\u5FC6\u6761\u76EE",
-          actName: "promote-inbox",
-          onClick: () => {
-            if (lineIndex === void 0) return;
-            run(
-              async () => {
-                await promoteInboxRow(lineIndex);
-              },
-              "\u5DF2\u5347\u7EA7\uFF1A\u8FD9\u6761\u6210\u4E3A\u53EF\u68C0\u7D22\u7684\u8BB0\u5FC6\uFF0CINBOX \u91CC\u4FDD\u7559\u539F\u884C"
-            );
-          }
-        })
-      )
-    ),
-    foot: (0, import_react13.createElement)(
-      "div",
-      { style: { display: "flex", gap: "var(--mo-s2)", flexWrap: "wrap" } },
-      BtnGhost({
-        children: "\u4FDD\u5B58\u5185\u5BB9",
-        actName: "inbox-edit",
-        disabled: pending || content.trim() === "" || content === row.title,
-        onClick: () => {
-          patch({ content: content.trim() }, "\u5DF2\u6539\u5185\u5BB9 \xB7 \u72B6\u6001\u4E0D\u53D8");
-        }
-      }),
-      BtnGhost({
-        children: "\u4E22\u6389",
-        actName: "inbox-drop",
-        disabled: pending,
-        onClick: () => {
-          patch({ state: "dropped" }, "\u5DF2\u4E22\u6389");
-        }
-      }),
-      BtnInk({
-        children: pending ? "\u5904\u7406\u4E2D\u2026" : "\u6807\u5B8C\u6210",
-        actName: "inbox-done",
-        disabled: pending,
-        onClick: () => {
-          patch({ state: "done" }, "\u5DF2\u5B8C\u6210 \xB7 \u8FD9\u4E00\u6761\u4ECE\u6D41\u8F6C\u91CC\u51FA\u53BB\u4E86");
-        }
-      })
-    )
-  });
-}
-function RefillInspector({ row, props }) {
-  const { run, pending, data, goto } = props;
-  const fillable = row.fillable === true;
-  const threshold = data.misses.data?.fillThreshold ?? 3;
-  const [content, setContent] = (0, import_react13.useState)("");
-  const item = (data.misses.data?.pipeline["should-fill"] ?? []).concat(data.misses.data?.pipeline["observing"] ?? []).find((entry) => entry.query === row.title);
-  const remaining = item?.remainingDays ?? null;
-  const hits = item?.hits ?? 0;
-  return InspectorFrame({
-    title: `\u7F3A\uFF1A${clip(row.title, 40)}`,
-    sub: `${row.group} \xB7 ${row.state}`,
-    body: (0, import_react13.createElement)(
-      "div",
-      null,
-      Props({
-        rows: [
-          { label: "\u88AB\u95EE", value: `${num(row.num)} \u6B21` },
-          { label: "\u4F1A\u8BDD", value: `${num(item?.sessions ?? 0)} \u4E2A` },
-          { label: "\u9608\u503C", value: `${num(threshold)} \u6B21\u8D77\u5EFA\u8BAE\u8865` },
-          { label: "\u72B6\u6001", value: row.state },
-          {
-            label: "\u9A8C\u8BC1\u671F",
-            value: remaining === null ? "\u672A\u8FDB\u5165\uFF08\u8349\u7A3F\u751F\u6210\u540E\u624D\u5F00\u59CB\u8BA1\u65F6\uFF09" : `\u8FD8\u5269 ${num(remaining)} \u5929 \xB7 \u547D\u4E2D ${num(hits)} \u6B21`
-          }
-        ]
-      }),
-      (0, import_react13.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u751F\u6210\u8349\u7A3F\u53EA\u4F1A\u8FDB INBOX\uFF0C\u843D\u6863\u4ECD\u9700\u4F60\u70B9\u5934\u3002\u5199\u5B8C\u540E 7 \u5929\u5185\u6709\u547D\u4E2D\u624D\u7B97\u9A8C\u8BC1\u901A\u8FC7\uFF1B\u4E00\u76F4\u6CA1\u4EBA\u518D\u95EE\uFF0C\u8FD9\u6761\u4F1A\u81EA\u5DF1\u6C89\u4E0B\u53BB\uFF0C\u4E0D\u5360\u8BB0\u5FC6\u3002"
-      ),
-      fillable ? null : (0, import_react13.createElement)(
-        "div",
-        { className: "mo-verdicts" },
-        (0, import_react13.createElement)(
-          "div",
-          { className: "mo-verdict mo-verdict-warn" },
-          (0, import_react13.createElement)("span", { className: "mo-verdict-tag" }, "\u672A\u8FBE\u7EBF"),
-          (0, import_react13.createElement)("span", null, `\u8FD8\u6CA1\u6709\u5230\u8BE5\u8865\u7684\u65F6\u5019\uFF1A\u95EE\u6EE1 ${num(threshold)} \u6B21\u624D\u7B97\u5E38\u6001\u7F3A\u53E3\u3002\u8981\u8865\u4E5F\u53EF\u4EE5\uFF0C\u53EA\u662F\u5B83\u53EF\u80FD\u53EA\u7528\u5230\u4E00\u6B21\u3002`)
-        )
-      ),
-      (0, import_react13.createElement)("p", { className: "mo-insp-label" }, "\u5DF2\u7ECF\u8865\u4E0A\u4E86\uFF1F\u628A\u5185\u5BB9\u5199\u5728\u8FD9\u91CC"),
-      (0, import_react13.createElement)("textarea", {
-        className: "mo-reason-input",
-        "aria-label": "\u8865\u4E0A\u7684\u5185\u5BB9",
-        placeholder: "\u4F8B\uFF1Agrep \u8BFB\u4E0D\u5230\u6587\u4EF6\u662F\u56E0\u4E3A\u8DEF\u5F84\u91CC\u6709\u4E2D\u6587\uFF0C\u6539\u7528 Get-Content -Encoding UTF8",
-        value: content,
-        onChange: (event) => {
-          setContent(event.target.value);
-        }
-      }),
-      (0, import_react13.createElement)(
-        "p",
-        { className: "mo-check-line" },
-        TextLink({
-          children: "\u8FD9\u6761\u4E0D\u662F\u95EE\u9898\uFF0C\u5220\u6389",
-          actName: "miss-delete",
-          onClick: () => {
-            run(async () => {
-              await deleteMiss(row.title);
-            }, "\u5DF2\u5220\u6389\u8FD9\u6761\u672A\u547D\u4E2D\u8BB0\u5F55");
-          }
-        })
-      )
-    ),
-    foot: (0, import_react13.createElement)(
-      "div",
-      { style: { display: "flex", gap: "var(--mo-s2)" } },
-      BtnGhost({ children: "\u53BB\u770B\u8BB0\u5FC6", actName: "go-memory", onClick: () => {
-        goto("memory");
-      } }),
-      BtnGhost({
-        children: pending ? "\u751F\u6210\u4E2D\u2026" : "\u5199\u8349\u7A3F",
-        actName: "draft-miss",
-        disabled: pending,
-        onClick: () => {
-          run(async () => {
-            await draftMiss(row.title);
-          }, "\u8349\u7A3F\u5DF2\u5199\u8FDB INBOX \xB7 \u843D\u6863\u4ECD\u8981\u4F60\u70B9\u5934");
-        }
-      }),
-      BtnInk({
-        children: pending ? "\u63D0\u4EA4\u4E2D\u2026" : "\u786E\u8BA4\u5DF2\u8865",
-        actName: "miss-confirm",
-        disabled: pending || content.trim() === "",
-        onClick: () => {
-          run(async () => {
-            await confirmMiss(row.title, content);
-          }, "\u5DF2\u843D\u4E00\u6761\u8BB0\u5FC6\uFF0C\u5E76\u628A\u8FD9\u95EE\u9898\u6807\u4E3A\u5DF2\u9A8C\u8BC1");
-        }
-      })
-    )
-  });
-}
-function TodoInspector(props) {
-  const found = selectedRow(props);
-  if (found === void 0) {
-    return InspectorFrame({
-      title: "\u9009\u4E00\u6761\u5F85\u529E",
-      sub: "\u5DE6\u8FB9\u70B9\u4E00\u884C\uFF0C\u8FD9\u91CC\u51FA\u52A8\u4F5C",
-      body: (0, import_react13.createElement)(
-        "p",
-        { className: "mo-insp-text" },
-        "\u5F85\u62CD\u677F\u7684\u6761\u76EE\u53EA\u6709\u4EBA\u80FD\u6539\u72B6\u6001\uFF1B\u7CFB\u7EDF\u81EA\u52A8\u5347\u7EA7\u6700\u591A\u5230\u300C\u89C2\u5BDF\u5230\u300D\uFF0C\u4E0D\u4F1A\u66FF\u4F60\u786E\u8BA4\u3002"
-      )
-    });
-  }
-  if (found.row.kind === "decide") return (0, import_react13.createElement)(DecideInspector, { key: found.row.key, row: found.row, props });
-  if (found.row.kind === "flow") return (0, import_react13.createElement)(FlowInspector, { key: found.row.key, row: found.row, props });
-  return (0, import_react13.createElement)(RefillInspector, { key: found.row.key, row: found.row, props });
-}
-
-// src/client/panel.ts
+var COST_COLOR = {
+  frame: "var(--cost-index)",
+  catalog: "var(--cost-rules)",
+  pinned: "var(--cost-resident)"
+};
 function PanelIcon({ size }) {
-  return (0, import_react14.createElement)(MemoryIcon, { size: typeof size === "number" ? size : 18 });
-}
-var STATUS_LEFT = "\u4F30\u7B97\u53E3\u5F84\uFF1ACJK 1 \u5B57 \u2248 1 token\uFF0C\u5176\u4F59 4 \u5B57\u7B26 \u2248 1 token\uFF1B\u975E tokenizer \u7CBE\u786E\u503C\uFF0C\u4EC5\u7528\u4E8E\u76F8\u5BF9\u6BD4\u8F83";
-function defaultKeyOf(pane, props) {
-  const { counts, data } = props;
-  if (pane === "today") {
-    const clues = cluesOf({
-      snapshot: data.snapshot.data,
-      overview: data.overview.data,
-      inbox: data.inbox.data,
-      misses: data.misses.data
-    });
-    return clues[0]?.id ?? "";
-  }
-  if (pane === "todo") {
-    const sections = todoSectionsOf({
-      snapshot: data.snapshot.data,
-      inbox: data.inbox.data,
-      misses: data.misses.data
-    });
-    for (const section of sections) {
-      if (section.rows.length > 0) return section.rows[0].key;
-    }
-    return "";
-  }
-  if (pane === "memory") {
-    const rows = memoryRowsOf(data.snapshot.data, "content", "");
-    return rows[0]?.id ?? "";
-  }
-  if (pane === "health") return "b:injected";
-  void counts;
-  return "";
+  return h2(MemoryIcon, { size: typeof size === "number" ? size : 18 });
 }
 function MemoryOpsPage(props) {
   const ctx = props.ctx;
   const data = useWorkbenchData(ctx);
-  const [pane, setPane] = (0, import_react14.useState)("today");
-  const [picked, setPicked] = (0, import_react14.useState)({
-    today: "",
-    capture: "",
-    todo: "",
-    memory: "",
-    health: ""
-  });
-  const [draft, setDraft] = (0, import_react14.useState)("");
-  const [notice, setNotice] = (0, import_react14.useState)(null);
-  const [pending, setPending] = (0, import_react14.useState)(false);
-  const [bandFolded, setBandFolded] = (0, import_react14.useState)(false);
-  const [live, setLive] = (0, import_react14.useState)("");
-  const liveTimer = (0, import_react14.useRef)(null);
-  const paneRef = (0, import_react14.useRef)("today");
-  (0, import_react14.useEffect)(() => {
-    paneRef.current = pane;
-  }, [pane]);
-  (0, import_react14.useEffect)(() => () => {
-    if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
-  }, []);
+  const [route, setRoute] = (0, import_react7.useState)("today");
+  const [face, setFace] = (0, import_react7.useState)("content");
+  const [selectedPath, setSelectedPath] = (0, import_react7.useState)("");
+  const [query, setQuery] = (0, import_react7.useState)("");
+  const [domain, setDomain] = (0, import_react7.useState)("all");
+  const [tier, setTier] = (0, import_react7.useState)("all");
+  const [status, setStatus] = (0, import_react7.useState)("all");
+  const [notice, setNotice] = (0, import_react7.useState)(null);
+  const [pending, setPending] = (0, import_react7.useState)(false);
+  const [ledgerOpen, setLedgerOpen] = (0, import_react7.useState)(false);
+  const [rejectPath, setRejectPath] = (0, import_react7.useState)("");
+  const [rejectReason, setRejectReason] = (0, import_react7.useState)("");
+  const busy = (0, import_react7.useRef)(false);
   const requestedPane = usePaneRequest();
-  (0, import_react14.useEffect)(() => {
+  (0, import_react7.useEffect)(() => {
     const next = consumePaneRequest();
     if (next === void 0) return;
-    setPane(next);
+    const map = { today: "today", todo: "todo", memory: "library", health: "rhythm", capture: "todo" };
     setNotice(null);
+    setRoute(map[next] ?? "today");
   }, [requestedPane]);
-  const counts = countsOf({
-    snapshot: data.snapshot.data,
-    overview: data.overview.data,
-    inbox: data.inbox.data,
-    misses: data.misses.data
-  });
-  const isEmpty = (() => {
-    if (pane === "today" || pane === "todo") return counts.urgent === 0;
-    if (pane === "capture") return counts.capturedToday === 0;
-    if (pane === "memory") return counts.entries === 0;
-    return counts.catalog === 0 && counts.injected === 0;
-  })();
-  const phase = phaseOf(sourcesFor(pane, data), isEmpty);
-  const selected = picked[pane] !== "" ? picked[pane] : defaultKeyOf(pane, { counts, data });
-  const announce = (0, import_react14.useCallback)((text) => {
-    if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
-    setLive("");
-    liveTimer.current = window.setTimeout(() => {
-      setLive(text);
-      liveTimer.current = null;
-    }, 30);
-  }, []);
-  const busy = (0, import_react14.useRef)(false);
-  const run = (0, import_react14.useCallback)((action, success, undo) => {
+  const run = (0, import_react7.useCallback)((action, success, undo) => {
     if (busy.current) return;
     busy.current = true;
     setPending(true);
     void action().then(() => {
-      if (success !== void 0) {
-        const next = { ok: true, text: success };
-        if (undo !== void 0) {
-          next.undo = {
-            label: undo.label,
-            act: () => {
-              if (busy.current) return;
-              busy.current = true;
-              setPending(true);
-              void undo.run().then(() => {
-                setNotice({ ok: true, text: "\u5DF2\u64A4\u9500" });
-                announce("\u5DF2\u64A4\u9500");
-                setPicked((prev) => ({ ...prev, [paneRef.current]: "" }));
-                data.reloadAll();
-              }).catch((error) => {
-                setNotice({ ok: false, text: hintOf(error), kind: classify(error) });
-              }).finally(() => {
-                busy.current = false;
-                setPending(false);
-              });
-            }
-          };
+      setNotice(success === void 0 ? null : {
+        ok: true,
+        text: success,
+        undo: undo === void 0 ? void 0 : () => {
+          void undo().then(() => {
+            setNotice({ ok: true, text: "\u5DF2\u64A4\u9500" });
+            data.reloadAll();
+          }).catch((error) => {
+            setNotice({ ok: false, text: hintOf(error) });
+          });
         }
-        setNotice(next);
-        announce(success);
-      }
-      setPicked((prev) => ({ ...prev, [paneRef.current]: "" }));
+      });
       data.reloadAll();
     }).catch((error) => {
-      const text = hintOf(error);
-      setNotice({ ok: false, text, kind: classify(error) });
-      announce(text);
+      setNotice({ ok: false, text: hintOf(error) });
     }).finally(() => {
       busy.current = false;
       setPending(false);
     });
-  }, [data, announce]);
-  const goto = (0, import_react14.useCallback)((next, key) => {
-    setPane(next);
-    setNotice(null);
-    if (key !== void 0) setPicked((prev) => ({ ...prev, [next]: key }));
-  }, []);
-  const onSelect = (0, import_react14.useCallback)((key) => {
-    setPicked((prev) => ({ ...prev, [pane]: key }));
-    setNotice(null);
-  }, [pane]);
-  const paneProps = {
-    data,
-    phase,
-    counts,
-    sel: selected,
-    onSelect,
-    draft,
-    onDraft: setDraft,
-    run,
-    pending,
-    notice,
-    goto
-  };
-  const lede = ledeFor(pane, phase, counts);
-  let center;
-  let inspector;
-  if (pane === "capture") {
-    center = (0, import_react14.createElement)(CaptureCenter, { ...paneProps });
-    inspector = (0, import_react14.createElement)(CaptureInspector, { ...paneProps });
-  } else if (pane === "todo") {
-    center = (0, import_react14.createElement)(TodoCenter, { ...paneProps });
-    inspector = (0, import_react14.createElement)(TodoInspector, { ...paneProps });
-  } else if (pane === "memory") {
-    center = (0, import_react14.createElement)(MemoryCenter, { ...paneProps });
-    inspector = (0, import_react14.createElement)(MemoryInspector, { ...paneProps });
-  } else if (pane === "health") {
-    center = (0, import_react14.createElement)(HealthCenter, { ...paneProps });
-    inspector = (0, import_react14.createElement)(HealthInspector, { ...paneProps });
-  } else {
-    center = (0, import_react14.createElement)(TodayCenter, { ...paneProps });
-    inspector = (0, import_react14.createElement)(TodayInspector, { ...paneProps });
-  }
-  if (phase === "error") {
-    inspector = InspectorFrame({
-      title: "\u8BFB\u4E0D\u5230\u6570\u636E",
-      sub: "state = error",
-      body: (0, import_react14.createElement)(
-        "div",
-        null,
-        (0, import_react14.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "\u8FD9\u4E00\u5C4F\u8BFB\u4E0D\u5230\uFF0C\u68C0\u89C6\u680F\u4E0D\u5C55\u793A\u7F13\u5B58\u5185\u5BB9\u2014\u2014\u907F\u514D\u7528\u65E7\u5185\u5BB9\u5192\u5145\u65B0\u4E8B\u5B9E\u3002\u4E2D\u680F\u6709\u539F\u56E0\u4E0E\u4E0B\u4E00\u6B65\u3002"
-        ),
-        (0, import_react14.createElement)(
-          "p",
-          { className: "mo-check-line" },
-          "\u5DE6\u8F68\u8BA1\u6570\u4E0E\u9876\u6761\u8BFB\u6570\u540C\u6837\u662F\u300C\u2014\u300D\uFF1A\u8BFB\u4E0D\u5230\u4E0D\u7B49\u4E8E 0\uFF0C\u7A7A\u4E5F\u4E0D\u7B49\u4E8E 0\u3002"
-        )
-      ),
-      foot: BtnGhost({ children: "\u91CD\u8BD5", actName: "retry", onClick: () => {
-        data.reloadAll();
-      } }),
-      phase
-    });
-  } else if (phase === "loading") {
-    inspector = InspectorFrame({
-      title: "\u8BFB\u53D6\u4E2D",
-      sub: "\u6B63\u5728\u53D6\u8FD9\u4E00\u9875",
-      body: Skeleton({ rows: 3, label: "\u8BFB\u53D6\u4E2D\uFF1A\u68C0\u89C6\u680F\u5185\u5BB9\u968F\u9009\u4E2D\u9879\u66FF\u6362" }),
-      phase
-    });
-  } else if (phase === "empty") {
-    inspector = InspectorFrame({
-      title: "\u6CA1\u6709\u53EF\u9009\u7684\u6761\u76EE",
-      sub: "state = empty\uFF08\u4E0D\u662F error\uFF09",
-      body: (0, import_react14.createElement)(
-        "div",
-        null,
-        (0, import_react14.createElement)(
-          "p",
-          { className: "mo-insp-text" },
-          "\u7A7A\u6001\u4E0B\u6CA1\u6709\u6761\u76EE\u53EF\u9009\u3002\u7528\u4E2D\u680F\u7ED9\u7684\u51FA\u53E3\u7EE7\u7EED\uFF0C\u522B\u5728\u8FD9\u91CC\u627E\u4E0D\u5B58\u5728\u7684\u8BE6\u60C5\u3002"
-        ),
-        (0, import_react14.createElement)(
-          "p",
-          { className: "mo-check-line" },
-          "\u7A7A \u2260 \u8BFB\u4E0D\u5230\uFF1A\u8FD9\u91CC\u7684 0 \u662F\u6570\u51FA\u6765\u7684 0\uFF0C\u9876\u6761\u4E0E\u5DE6\u8F68\u90FD\u663E\u793A 0\u3002"
-        )
-      ),
-      phase
-    });
-  }
-  const unit = (() => {
-    if (pane === "capture") return "\u6761\u4ECA\u5929\u5DF2\u8BB0";
-    if (pane === "todo") return "\u4EF6\u538B\u7740";
-    if (pane === "memory") return "\u6761\u8BB0\u5FC6";
-    if (pane === "health") return "tokens / \u8BF7\u6C42";
-    return "\u4EF6\u8981\u52A8\u624B";
-  })();
-  return (0, import_react14.createElement)(Stage, {
-    pane,
-    phase,
-    counts,
-    lede,
-    figure: figureFor(pane, phase, counts),
-    unit,
-    bandNote: bandNoteFor(pane, phase, counts),
-    bandFigure: bandFigureFor(phase, counts),
-    bandFolded,
-    onToggleBand: () => {
-      setBandFolded((value) => !value);
-    },
-    onGoto: (next) => {
-      goto(next);
-    },
-    center,
-    inspector,
-    notice,
-    statusLeft: STATUS_LEFT,
-    statusRight: statusRightOf({ snapshot: data.snapshot.data, overview: data.overview.data, phase }),
-    live
+  }, [data]);
+  const act = (0, import_react7.useCallback)((button) => {
+    const { kind, path, query: missQuery, lineIndex } = button;
+    if (kind === "open-detail") {
+      if (path !== void 0) {
+        setSelectedPath(path);
+        setRoute("detail");
+      }
+      return;
+    }
+    if (kind === "open-ledger") {
+      setLedgerOpen(true);
+      return;
+    }
+    if (kind === "goto-library") {
+      setRoute("library");
+      return;
+    }
+    if (kind === "goto-todo") {
+      setRoute("todo");
+      return;
+    }
+    if (kind === "goto-rhythm") {
+      setRoute("rhythm");
+      return;
+    }
+    if (kind === "confirm" && path !== void 0) {
+      run(async () => {
+        await confirmEntry(path);
+      }, "\u5DF2\u786E\u8BA4 \xB7 \u8FDB\u5165\u68C0\u7D22\u4E0E\u63A8\u9001\u901A\u9053");
+      return;
+    }
+    if (kind === "reject" && path !== void 0) {
+      setRejectPath(path);
+      setRejectReason("");
+      return;
+    }
+    if (kind === "archive" && path !== void 0) {
+      run(async () => {
+        await archiveEntry(path);
+      }, "\u5DF2\u5F52\u6863\uFF08\u672A\u5220\u9664\uFF0C\u53EF\u8FFD\u6EAF\uFF09");
+      return;
+    }
+    if (kind === "keep" && path !== void 0) {
+      run(async () => {
+        await keepEntry(path);
+      }, "\u5DF2\u518D\u7559 90 \u5929");
+      return;
+    }
+    if (kind === "restore" && path !== void 0) {
+      run(async () => {
+        await restoreEntry(path);
+      }, "\u5DF2\u6062\u590D\u4E3A\u5DF2\u786E\u8BA4");
+      return;
+    }
+    if (kind === "draft" && missQuery !== void 0) {
+      run(async () => {
+        await draftMiss(missQuery);
+      }, "\u8349\u7A3F\u5DF2\u5199\u8FDB INBOX \xB7 \u843D\u6863\u4ECD\u8981\u4F60\u70B9\u5934");
+      return;
+    }
+    if (kind === "dismiss" && missQuery !== void 0) {
+      run(async () => {
+        await dismissMiss(missQuery);
+      }, "30 \u5929\u5185\u4E0D\u518D\u51FA\u73B0\uFF08\u8BA1\u6570\u4FDD\u7559\uFF09");
+      return;
+    }
+    if (kind === "expire" && missQuery !== void 0) {
+      run(async () => {
+        await expireMiss(missQuery);
+      }, "\u5DF2\u9000\u56DE\u5F85\u8865\u5E93\uFF08\u9A8C\u8BC1\u8BB0\u5F55\u4FDD\u7559\uFF09");
+      return;
+    }
+    if (kind === "done" && lineIndex !== void 0) {
+      run(async () => {
+        await setInboxState(lineIndex, "done");
+      }, "\u5DF2\u6807\u5B8C\u6210");
+      return;
+    }
+    if (kind === "drop" && lineIndex !== void 0) {
+      run(async () => {
+        await setInboxState(lineIndex, "dropped");
+      }, "\u5DF2\u4E22\u6389");
+      return;
+    }
+  }, [run]);
+  const togglePin = (0, import_react7.useCallback)((path, pinned) => {
+    run(
+      async () => {
+        await setPinned(path, pinned);
+      },
+      pinned ? "\u5DF2\u6253\u5F00\u7F6E\u9876\uFF08\u6BCF\u4E2A\u8BF7\u6C42\u90FD\u4F1A\u4E3A\u5B83\u4ED8\u8D39\uFF09" : "\u5DF2\u5173\u95ED\u7F6E\u9876\uFF08\u6BCF\u4E2A\u8BF7\u6C42\u5C11\u4ED8\u4E00\u6B21\uFF09",
+      async () => {
+        await setPinned(path, !pinned);
+      }
+    );
+  }, [run]);
+  const dropCard = (0, import_react7.useCallback)((column, path) => {
+    if (column === "review") {
+      run(async () => {
+        await deferEntry(path);
+      }, "\u5DF2\u6807\u5F85\u590D\u6838\uFF08\u964D\u6743\u4FDD\u7559\uFF09");
+      return;
+    }
+    if (column === "archived") {
+      run(async () => {
+        await archiveEntry(path);
+      }, "\u5DF2\u5F52\u6863\uFF08\u672A\u5220\u9664\uFF09");
+      return;
+    }
+  }, [run]);
+  const counts = countsOf({
+    snapshot: data.snapshot.data,
+    overview: data.overview.data,
+    bill: data.bill.data,
+    inbox: data.inbox.data,
+    misses: data.misses.data,
+    rhythm: data.rhythm.data
   });
+  const filter = { domain, tier, status, query };
+  const viewCtx = {
+    data,
+    counts,
+    pending,
+    act,
+    run,
+    openLedger: () => {
+      setLedgerOpen(true);
+    },
+    go: (next) => {
+      setNotice(null);
+      setRoute(next);
+    },
+    openDetail: (path) => {
+      setNotice(null);
+      setSelectedPath(path);
+      setRoute("detail");
+    },
+    requestReject: (path) => {
+      setRejectPath(path);
+      setRejectReason("");
+    },
+    togglePin,
+    dropCard,
+    face,
+    setFace,
+    filter,
+    setFilter: (next) => {
+      setDomain(next.domain);
+      setTier(next.tier);
+      setStatus(next.status);
+      setQuery(next.query);
+    }
+  };
+  const openReject = rejectPath !== "";
+  const submitReject = () => {
+    const path = rejectPath;
+    const reason = rejectReason.trim();
+    if (path === "" || reason === "") return;
+    setRejectPath("");
+    setRejectReason("");
+    run(
+      async () => {
+        await rejectEntry(path, reason);
+      },
+      "\u5DF2\u9A73\u56DE \xB7 30 \u5929\u9759\u9ED8\uFF08\u53EF\u64A4\u9500\uFF09",
+      async () => {
+        await undoReject(path);
+      }
+    );
+  };
+  (0, import_react7.useEffect)(() => {
+    if (!ledgerOpen) return;
+    const onKey = (event) => {
+      if (event.key === "Escape") setLedgerOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [ledgerOpen]);
+  let content;
+  if (route === "todo") content = h2(TodoView, { ctx: viewCtx });
+  else if (route === "library") content = h2(LibraryView, { ctx: viewCtx });
+  else if (route === "rhythm") content = h2(RhythmView, { ctx: viewCtx });
+  else if (route === "detail") content = h2(DetailRoute, { ctx: viewCtx, path: selectedPath });
+  else content = h2(TodayView, { ctx: viewCtx });
+  const activeRoute = route === "detail" ? "library" : route;
+  return h2(
+    "div",
+    { className: "mo10", "data-theme": "dark", "data-route": route },
+    h2(Topbar, {
+      route: activeRoute,
+      resident: counts.resident,
+      query,
+      onQuery: (value) => {
+        setQuery(value);
+        setRoute(value === "" ? route : "library");
+      },
+      onNav: (next) => {
+        setNotice(null);
+        setRoute(next);
+      },
+      onLedger: () => {
+        setLedgerOpen(true);
+      }
+    }),
+    notice === null ? null : h2(
+      "div",
+      { className: "mo10-notice", "data-tone": notice.ok ? "ok" : "err", role: "status" },
+      h2("span", null, notice.text),
+      notice.undo === void 0 ? null : h2("button", { type: "button", onClick: notice.undo }, "\u64A4\u9500")
+    ),
+    h2("main", { className: "mo10-main", id: "mo10-pane" }, content),
+    ledgerOpen ? h2(LedgerDrawer, {
+      bill: data.bill.data,
+      pending,
+      onClose: () => {
+        setLedgerOpen(false);
+      },
+      onToggle: togglePin
+    }) : null,
+    openReject ? h2(RejectDialog, {
+      reason: rejectReason,
+      onReason: setRejectReason,
+      onCancel: () => {
+        setRejectPath("");
+        setRejectReason("");
+      },
+      onConfirm: submitReject
+    }) : null
+  );
+}
+function Topbar({ route, resident, query, onQuery, onNav, onLedger }) {
+  return h2(
+    "header",
+    { className: "mo10-topbar" },
+    h2("div", { className: "mo10-brand" }, h2("span", { className: "mo10-mark" }), "\u8BB0\u5FC6\u5E93"),
+    h2(
+      "nav",
+      { className: "mo10-nav", role: "tablist", "aria-label": "\u5DE5\u4F5C\u9762" },
+      NAV.map((item) => h2("button", {
+        key: item.id,
+        type: "button",
+        role: "tab",
+        className: `mo10-navbtn${route === item.id ? " on" : ""}`,
+        "aria-selected": route === item.id ? "true" : "false",
+        onClick: () => {
+          onNav(item.id);
+        }
+      }, item.label))
+    ),
+    h2("div", { className: "mo10-grow" }),
+    h2(
+      "label",
+      { className: "mo10-search" },
+      h2("span", { "aria-hidden": "true" }, "\u2315"),
+      h2("input", {
+        type: "search",
+        value: query,
+        placeholder: "\u641C\u7D22\u8BB0\u5FC6 / \u547D\u4EE4",
+        "aria-label": "\u641C\u7D22\u8BB0\u5FC6\u6216\u547D\u4EE4",
+        onChange: (event) => {
+          onQuery(event.target.value);
+        }
+      })
+    ),
+    h2("button", {
+      type: "button",
+      className: "mo10-ledgerbtn",
+      onClick: onLedger,
+      title: "\u8D26\u672C\uFF1A\u6BCF\u8BF7\u6C42\u6210\u672C\u62C6\u6210\u53EF\u5173\u7684\u884C"
+    }, "\u8D26\u672C ", h2("b", null, num(resident))),
+    h2("button", { type: "button", className: "mo10-avatar", title: "\u6211", "aria-label": "\u6211" }, "\u6211")
+  );
+}
+function StateBlock({ phase, retry, title, text }) {
+  if (phase === "loading") {
+    return h2(
+      "div",
+      { className: "mo10-skel", "aria-label": "\u8BFB\u53D6\u4E2D" },
+      Array.from({ length: 5 }, (_, index) => h2("i", { key: index }))
+    );
+  }
+  return h2(
+    "div",
+    { className: "mo10-state", role: phase === "error" ? "alert" : "status" },
+    h2("h3", null, title),
+    h2("p", null, text),
+    phase === "error" ? Btn({ label: "\u91CD\u8BD5", onClick: retry }) : null
+  );
+}
+function panel(title, note, body) {
+  return h2(
+    "section",
+    { className: "mo10-panel" },
+    h2("div", { className: "mo10-panel-h" }, h2("span", null, title), h2("span", { className: "mo10-hint" }, note)),
+    body
+  );
+}
+function badges(items) {
+  return h2(
+    "span",
+    { style: { display: "inline-flex", gap: 6, flexWrap: "wrap" } },
+    items.map((item, index) => h2(Badge2, { key: index, label: item.label, cls: item.cls }))
+  );
+}
+function TodayView({ ctx }) {
+  const { data, counts, act, openLedger, togglePin, pending } = ctx;
+  const phase = phaseOf([data.snapshot, data.overview, data.bill, data.misses, data.rhythm], counts.entries === 0 && counts.flow === 0);
+  if (phase !== "ready") {
+    return StateBlock({
+      phase: phase === "error" ? "error" : phase === "empty" ? "empty" : "loading",
+      retry: data.reloadAll,
+      title: phase === "error" ? "\u8BFB\u4E0D\u5230\u4ECA\u5929\u7684\u6570\u636E" : "\u73B0\u5728\u6CA1\u6709\u538B\u7740\u7684\u4E8B",
+      text: phase === "error" ? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u5E93\u6587\u4EF6\u8FD8\u5728\uFF0C\u91CD\u53D6\u4E00\u6B21\u5C31\u597D\u3002" : "\u5F85\u62CD\u677F 0 \u6761\u3001\u6D41\u8F6C\u4E2D 0 \u6761\u3001\u5F85\u8865\u5E93 0 \u6761\u2014\u2014\u7A7A\u6001\u8BF4\u771F\u8BDD\uFF0C\u4E0D\u51D1\u6570\u3002"
+    });
+  }
+  const bill = data.bill.data;
+  const rows = bill?.rows ?? [];
+  const total = bill?.total ?? counts.resident ?? 0;
+  const items = todayActions({
+    snapshot: data.snapshot.data,
+    overview: data.overview.data,
+    bill,
+    inbox: data.inbox.data,
+    misses: data.misses.data,
+    rhythm: data.rhythm.data
+  });
+  const misses = data.misses.data;
+  const overview = data.overview.data;
+  const retireCount = counts.retire;
+  const staleCount = counts.stale;
+  const fillCount = counts.fillable;
+  const pendingCount = counts.pending;
+  return h2(
+    "div",
+    { className: "mo10-today" },
+    /* T0：每请求成本（第一指标，不该需要用户去找） */
+    h2(
+      "section",
+      { className: "mo10-coststrip", "aria-label": "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C" },
+      h2(
+        "div",
+        null,
+        h2("div", { className: "label" }, "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C"),
+        h2("div", { className: "big" }, num(total), " ", h2("small", null, "tokens / \u8BF7\u6C42")),
+        h2(
+          "div",
+          { className: "label" },
+          counts.injected === null ? "\u7F6E\u9876\u6CE8\u5165\u6BB5\u7B97\u4E0D\u51FA\u6765\uFF08\u2014\uFF09" : `\u5176\u4E2D ${num(counts.injected)} \u5F53\u524D\u53EF\u5173`
+        )
+      ),
+      h2(
+        "div",
+        null,
+        StackBar({ segments: rows.map((row) => ({ value: row.tokens, color: COST_COLOR[row.id] ?? "var(--cost-index)" })) }),
+        h2(
+          "div",
+          { className: "mo10-legend" },
+          rows.map((row) => h2(
+            "span",
+            { key: row.id },
+            h2("span", { className: "mo10-lg", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
+            row.name,
+            " ",
+            h2("b", null, num(row.tokens))
+          ))
+        )
+      ),
+      h2("div", { className: "mo10-grow" }),
+      Btn({
+        label: `\u5C55\u5F00\u53EF\u5173\u7684 ${num(bill?.closableRows ?? 0)} \u884C \u2192`,
+        onClick: openLedger,
+        primary: true
+      })
+    ),
+    h2(
+      "div",
+      { className: "mo10-kpis" },
+      kpi(
+        "\u547D\u4E2D\u7387",
+        pct(overview?.kpi.hitRate),
+        "\u8FD1 30 \u5929 \xB7 \u89C2\u5BDF\u76EE\u6807",
+        Donut({ value: overview?.kpi.hitRate ?? null, size: 52 })
+      ),
+      kpi(
+        "\u8FC7\u671F\u7387",
+        pct(overview?.kpi.expireRate),
+        "\u9010\u6708\u4E0B\u964D\u76EE\u6807",
+        Donut({ value: overview?.kpi.expireRate ?? null, size: 52, color: "var(--status-danger)" })
+      ),
+      kpi(
+        "\u5F85\u4F60\u5904\u7406",
+        `${num(pendingCount + staleCount)} \u6761`,
+        "\u5F85\u62CD\u677F / \u5F85\u590D\u6838",
+        MiniBars({ values: [pendingCount, staleCount, counts.archived], width: 62, height: 30 })
+      ),
+      kpi(
+        "\u672C\u5468\u7EF4\u62A4",
+        `${num(counts.cards)} \u4EF6`,
+        `\u5230\u671F ${num(retireCount)} \xB7 \u8865\u5E93 ${num(fillCount)}`,
+        MiniBars({ values: [retireCount, staleCount, fillCount], width: 62, height: 30, color: "var(--cost-resident)" })
+      )
+    ),
+    h2(
+      "div",
+      { className: "mo10-main2" },
+      panel(
+        "\u4ECA\u5929\u8BE5\u505A\u4EC0\u4E48",
+        "\u6BCF\u6761\u7EBF\u7D22\u90FD\u843D\u5230\u4E00\u4E2A\u52A8\u4F5C",
+        h2(
+          "div",
+          { className: "mo10-panel-b", style: { padding: "4px 10px", overflow: "auto" } },
+          items.length === 0 ? h2(
+            "div",
+            { className: "mo10-muted", style: { padding: 26, textAlign: "center" } },
+            "\u4ECA\u5929\u6CA1\u6709\u9700\u8981\u4F60\u5904\u7406\u7684\u4E8B \u2014\u2014 \u7A7A\u6001\u8BF4\u771F\u8BDD\uFF0C\u4E0D\u51D1\u6570\u3002"
+          ) : items.map((item) => actionRow(item, act))
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-rightcol" },
+        panel(
+          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+          "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
+          h2(
+            "div",
+            { className: "mo10-panel-b", style: { paddingTop: 6 } },
+            ledgerRows(rows, data, pending, togglePin, openLedger)
+          )
+        ),
+        panel(
+          "\u53EC\u56DE\u5065\u5EB7",
+          "\u641C\u5230 \u2260 \u7528\u5230",
+          h2(
+            "div",
+            { className: "mo10-panel-b" },
+            h2(
+              "div",
+              { className: "mo10-health3", style: { marginBottom: 12 } },
+              Donut({ value: overview?.kpi.hitRate ?? null, size: 72 }),
+              h2(
+                "div",
+                null,
+                KV({ label: "\u547D\u4E2D\u7387", value: pct(overview?.kpi.hitRate) }),
+                KV({ label: "\u672A\u547D\u4E2D\u603B\u6570", value: num(misses?.total ?? null) })
+              )
+            ),
+            h2("div", { className: "mo10-sec", style: { marginBottom: 8 } }, "\u8FC7\u671F\u6F0F\u6597"),
+            funnelRow("\u5728\u7528", counts.confirmed, Math.max(1, counts.entries), "var(--cost-index)"),
+            funnelRow("\u6807\u7070", counts.stale, Math.max(1, counts.entries), "var(--status-warn)"),
+            funnelRow("\u5DF2\u5F52\u6863", counts.archived, Math.max(1, counts.entries), "var(--text-muted)"),
+            h2("div", { className: "mo10-sec", style: { margin: "14px 0 6px" } }, "\u672A\u547D\u4E2D\u6309\u72B6\u6001"),
+            missingBars(misses)
+          )
+        )
+      )
+    )
+  );
+}
+function kpi(label, value, sub, viz) {
+  return h2(
+    "div",
+    { className: "mo10-kpi" },
+    h2("div", { className: "label" }, label),
+    h2("div", { className: "val" }, value),
+    h2("div", { className: "sub" }, sub),
+    h2("div", { className: "viz" }, viz)
+  );
+}
+function actionRow(item, act) {
+  const tone = item.tone === "err" ? "var(--status-danger-strong)" : item.tone === "warn" ? "var(--tier-inference-dot)" : "var(--text-muted)";
+  return h2(
+    "div",
+    { key: item.id, className: "mo10-act" },
+    h2("span", { className: "mo10-dot", style: { background: tone } }),
+    h2(
+      "div",
+      { className: "txt" },
+      h2("div", { className: "t" }, item.title),
+      h2("div", { className: "m" }, badges(item.badges), h2("span", null, item.meta))
+    ),
+    h2("div", { className: "mo10-impact" }, item.impact),
+    h2(
+      "div",
+      { className: "mo10-actbtns" },
+      item.buttons.map((button, index) => h2(Btn, {
+        key: index,
+        label: button.label,
+        primary: button.primary === true,
+        small: true,
+        onClick: () => {
+          act(button);
+        }
+      }))
+    )
+  );
+}
+function ledgerRows(rows, data, pending, toggle, openLedger) {
+  const bill = data.bill.data;
+  const max = Math.max(1, ...rows.map((row) => row.tokens));
+  return h2(
+    "div",
+    null,
+    rows.map((row) => h2(
+      "div",
+      { key: row.id, className: `mo10-lrow${row.tokens === 0 ? " mo10-off" : ""}` },
+      h2("span", { className: "mo10-dot", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
+      h2("span", { className: "nm", title: row.name }, row.name),
+      h2(
+        "div",
+        { className: "bar" },
+        h2(
+          "div",
+          { className: "mo10-tinybar" },
+          h2("i", { style: { width: `${(row.tokens / max * 100).toFixed(0)}%`, background: COST_COLOR[row.id] ?? "var(--cost-index)" } })
+        )
+      ),
+      h2("span", { className: "tk" }, num(row.tokens)),
+      row.closable ? Btn({ label: "\u8D26\u672C", small: true, onClick: openLedger }) : h2("span", { className: "tk", style: { width: 26, textAlign: "center" } }, "\u2014")
+    )),
+    bill !== void 0 && bill.pinnedEntries.length > 0 ? h2(
+      "div",
+      null,
+      h2("div", { className: "mo10-sec", style: { margin: "12px 0 4px" } }, "\u7F6E\u9876\u9010\u6761 \xB7 \u5173\u6389\u7ACB\u523B\u7701"),
+      bill.pinnedEntries.map((entry) => h2(
+        "div",
+        { key: entry.path, className: "mo10-lrow" },
+        h2("span", { className: "mo10-dot", style: { background: "var(--cost-resident)" } }),
+        h2("span", { className: "nm", title: entry.title }, entry.title),
+        h2(
+          "div",
+          { className: "bar" },
+          h2("div", { className: "mo10-tinybar" }, h2("i", { style: { width: "100%", background: "var(--cost-resident)" } }))
+        ),
+        h2("span", { className: "tk" }, num(entry.tokens)),
+        Btn({ label: "\u5173", small: true, disabled: pending, onClick: () => {
+          toggle(entry.path, false);
+        } })
+      ))
+    ) : null,
+    bill !== void 0 && rows.length > 0 ? h2(
+      "p",
+      { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 8, lineHeight: 1.5 } },
+      "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE\uFF0C\u4E0D\u5F00\u653E\u81EA\u7531\u914D\u7F6E\uFF1Askill \u4E0E\u6846\u67B6\u8981\u7528\u6237\u53BB\u5916\u90E8\u8C03\u6574\uFF0C\u7F6E\u9876\u662F\u552F\u4E00\u80FD\u76F4\u63A5\u5173\u7684\u884C\u3002"
+    ) : null
+  );
+}
+function funnelRow(label, value, denominator, color) {
+  return h2(
+    "div",
+    { className: "mo10-fn" },
+    h2("span", { className: "fl" }, label),
+    h2("div", { className: "fb", style: { width: `${Math.max(4, Math.min(100, value / denominator * 100))}%`, background: color } }),
+    h2("span", { className: "fv" }, num(value))
+  );
+}
+function missingBars(misses) {
+  if (misses === void 0) return h2("span", { className: "mo10-muted" }, "\u2014");
+  const counts = misses.counts;
+  return h2(
+    "div",
+    null,
+    ["observing", "should-fill", "drafting", "verifying", "verified"].map((stage) => h2(
+      "div",
+      { key: stage, className: "mo10-brow" },
+      h2("span", { className: "bl" }, stageName(stage)),
+      h2("div", { className: "bt" }, h2("i", {
+        style: {
+          width: `${Math.min(100, (counts[stage] ?? 0) / Math.max(1, misses.total) * 100)}%`,
+          background: stage === "should-fill" ? "var(--status-danger-strong)" : "var(--cost-resident)"
+        }
+      })),
+      h2("span", { className: "bv" }, num(counts[stage] ?? 0))
+    ))
+  );
+}
+function stageName(stage) {
+  if (stage === "observing") return "\u89C2\u5BDF\u4E2D";
+  if (stage === "should-fill") return "\u8BE5\u8865\u4E86";
+  if (stage === "drafting") return "\u8349\u7A3F";
+  if (stage === "verifying") return "\u9A8C\u8BC1\u4E2D";
+  return "\u5DF2\u9A8C\u8BC1";
+}
+function TodoView({ ctx }) {
+  const { data, counts, act, dropCard, openDetail } = ctx;
+  const phase = phaseOf([data.snapshot, data.inbox, data.misses], counts.pending + counts.stale + counts.fillable + counts.flow === 0);
+  if (phase !== "ready") {
+    return StateBlock({
+      phase: phase === "error" ? "error" : phase === "empty" ? "empty" : "loading",
+      retry: data.reloadAll,
+      title: phase === "error" ? "\u8BFB\u4E0D\u5230\u5F85\u529E" : "\u4E09\u6BB5\u90FD\u7A7A\u4E86",
+      text: phase === "error" ? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u5F85\u529E\u4E0D\u4F1A\u6D88\u5931\u2014\u2014\u5E93\u6587\u4EF6\u8FD8\u5728\u3002" : "\u5F85\u62CD\u677F 0\u3001\u6D41\u8F6C\u4E2D 0\u3001\u5F85\u8865\u5E93 0\u3002\u7A7A\u6BB5\u4E0D\u9690\u85CF\uFF0C\u4E5F\u4E0D\u51D1\u6570\u3002"
+    });
+  }
+  const columns = boardColumns({ snapshot: data.snapshot.data, inbox: data.inbox.data, misses: data.misses.data });
+  return h2(
+    "div",
+    { className: "mo10-boardwrap" },
+    h2(
+      "div",
+      { className: "mo10-subbar" },
+      h2("h2", null, "\u5F85\u529E \xB7 \u6309\u72B6\u6001\u6D41\u8F6C"),
+      h2("span", { className: "mo10-chip" }, "\u62D6\u62FD\u5361\u7247\u8DE8\u5217\u6D41\u8F6C\uFF08\u4E5F\u53EF\u7528\u5361\u7247\u6309\u94AE\uFF09"),
+      h2("div", { className: "mo10-grow" }),
+      h2("span", { className: "mo10-muted", style: { fontSize: "var(--fs-sm)" } }, todoJudge(counts))
+    ),
+    h2(
+      "div",
+      { className: "mo10-board" },
+      columns.map((column) => h2(BoardColumnView, { key: column.id, column, act, dropCard, openDetail }))
+    )
+  );
+}
+function BoardColumnView({ column, act, dropCard, openDetail }) {
+  const [over, setOver] = (0, import_react7.useState)(false);
+  const accepts = column.id === "review" || column.id === "archived";
+  return h2(
+    "section",
+    {
+      className: `mo10-col${over ? " drop" : ""}`,
+      onDragOver: (event) => {
+        if (!accepts) return;
+        event.preventDefault();
+        setOver(true);
+      },
+      onDragLeave: () => {
+        setOver(false);
+      },
+      onDrop: (event) => {
+        setOver(false);
+        if (!accepts) return;
+        event.preventDefault();
+        const path = event.dataTransfer.getData("text/mo10-path");
+        if (path !== "") dropCard(column.id, path);
+      }
+    },
+    h2(
+      "div",
+      { className: "mo10-col-h" },
+      h2("span", { className: "nm" }, column.name),
+      h2("span", { className: "cnt", style: { background: column.color } }, num(column.cards.length)),
+      h2("span", { className: "vol" }, column.volume > 0 ? `${num(column.volume)} tok` : "")
+    ),
+    h2("div", { className: "mo10-colbar", style: { background: column.color } }),
+    h2(
+      "div",
+      { className: "mo10-cards" },
+      column.cards.length === 0 ? h2("div", { className: "mo10-bempty" }, column.emptyText) : column.cards.map((card) => h2(BoardCardView, { key: card.id, card, act, openDetail }))
+    )
+  );
+}
+function BoardCardView({ card, act, openDetail }) {
+  const [dragging, setDragging] = (0, import_react7.useState)(false);
+  const max = 400;
+  return h2(
+    "div",
+    {
+      className: `mo10-card${card.info ? " info" : ""}${dragging ? " dragging" : ""}`,
+      draggable: !card.info && card.path !== void 0,
+      onDragStart: (event) => {
+        if (card.path === void 0) return;
+        event.dataTransfer.setData("text/mo10-path", card.path);
+        setDragging(true);
+      },
+      onDragEnd: () => {
+        setDragging(false);
+      },
+      onClick: card.path === void 0 ? void 0 : () => {
+        openDetail(card.path);
+      }
+    },
+    h2(
+      "div",
+      { className: "mo10-bhead" },
+      h2("div", { className: "bt" }, card.title),
+      card.info ? null : h2("span", { className: "mo10-grip", "aria-hidden": "true", title: "\u62D6\u52A8" }, "\u283F")
+    ),
+    h2(
+      "div",
+      { className: "bmeta" },
+      TierBadge({ tier: card.tier }),
+      StatusBadge({ status: card.status })
+    ),
+    card.tokens === null ? null : h2(
+      "div",
+      { className: "brow2" },
+      h2("span", { className: "blab" }, "\u4F53\u79EF"),
+      h2("span", { className: "tb2bar" }, h2("i", { style: { width: sizeWidth(card.tokens, max) } })),
+      h2("span", { className: "bnum" }, num(card.tokens))
+    ),
+    card.cites === null ? null : h2(
+      "div",
+      { className: "brow2" },
+      h2("span", { className: "blab" }, card.info ? "\u6B21\u6570" : "\u5F15\u7528"),
+      h2("span", { className: "bnum" }, `${num(card.cites)} ${card.info ? "\u6B21" : "\u6B21"}`)
+    ),
+    h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", lineHeight: 1.5 } }, card.meta),
+    h2(
+      "div",
+      { className: "bacts", onClick: (event) => {
+        event.stopPropagation();
+      } },
+      card.actions.map((button, index) => h2(Btn, {
+        key: index,
+        label: button.label,
+        primary: button.primary === true,
+        small: true,
+        onClick: () => {
+          act(button);
+        }
+      }))
+    )
+  );
+}
+function LibraryView({ ctx }) {
+  const { data, counts, filter, setFilter, face, setFace, openDetail, togglePin, pending } = ctx;
+  const recallLog = useBridge("recallLog", { limit: 50 }, []);
+  const phase = phaseOf([data.snapshot], counts.entries === 0);
+  if (phase === "error") {
+    return StateBlock({ phase: "error", retry: data.reloadAll, title: "\u8BFB\u4E0D\u5230\u5E93", text: "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u5E93\u6587\u4EF6\u8FD8\u5728\u3002" });
+  }
+  if (phase === "loading") {
+    return StateBlock({ phase: "loading", retry: data.reloadAll, title: "\u8BFB\u53D6\u4E2D", text: "\u6B63\u5728\u626B\u63CF\u5E93\u3002" });
+  }
+  const entries = memoryEntries(data.snapshot.data);
+  const stats = domainStats(entries);
+  const rows = libraryRows(entries, filter, face === "cost" ? "cost" : "content");
+  if (counts.entries === 0 && filter.query === "" && filter.domain === "all") {
+    return h2(
+      "div",
+      { className: "mo10-lib" },
+      h2("div", { className: "mo10-subbar" }, h2("h2", null, "\u6211\u5230\u5E95\u6709\u4EC0\u4E48\uFF1F")),
+      h2(VisibilityExplainer, { ctx })
+    );
+  }
+  return h2(
+    "div",
+    { className: "mo10-lib" },
+    h2(
+      "div",
+      { className: "mo10-subbar" },
+      h2("h2", null, "\u6211\u5230\u5E95\u6709\u4EC0\u4E48\uFF1F"),
+      h2(
+        "div",
+        { className: "mo10-seg", role: "tablist", "aria-label": "\u5E93\u89C6\u56FE" },
+        [["content", "\u5185\u5BB9\u9762"], ["cost", "\u6210\u672C\u9762"], ["recall", "\u53EC\u56DE\u9762"], ["compare", "\u5BF9\u7167"]].map(([id, label]) => h2("button", {
+          key: id,
+          type: "button",
+          role: "tab",
+          className: face === id ? "on" : "",
+          "aria-selected": face === id ? "true" : "false",
+          onClick: () => {
+            setFace(id);
+          }
+        }, label))
+      ),
+      h2("span", { className: "mo10-chip" }, `${filter.domain === "all" ? "\u5168\u90E8\u57DF" : filter.domain}`),
+      h2("span", { className: "mo10-chip" }, filter.tier === "all" ? "\u5168\u90E8\u5C42\u7EA7" : tierLabel(filter.tier)),
+      h2("div", { className: "mo10-grow" }),
+      h2("span", { className: "mo10-muted", style: { fontSize: "var(--fs-sm)" } }, `${num(rows.length)} / ${num(entries.length)} \u6761 \xB7 \u6392\u5E8F\uFF1A${face === "cost" ? "\u4F53\u79EF \u2193" : "\u5F15\u7528 \u2193"}`)
+    ),
+    h2(
+      "div",
+      { className: "mo10-libbody" },
+      h2(LibraryFilters, { stats, entries, filter, onFilter: setFilter }),
+      face === "recall" ? h2(RecallFace, { ctx, log: recallLog }) : face === "compare" ? h2(
+        "div",
+        { style: { display: "grid", gridTemplateColumns: "1fr 1.1fr", gap: 12, minHeight: 0 } },
+        h2(LibraryList, { rows, openDetail }),
+        h2(
+          "div",
+          { style: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflow: "auto" } },
+          h2(CostMap, { stats, ctx }),
+          panel(
+            "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+            "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
+            h2(
+              "div",
+              { className: "mo10-panel-b", style: { paddingTop: 6 } },
+              ledgerRows(data.bill.data?.rows ?? [], data, pending, togglePin, ctx.openLedger)
+            )
+          )
+        )
+      ) : face === "cost" ? h2(
+        "div",
+        { className: "mo10-costpane" },
+        h2(CostMap, { stats, ctx }),
+        panel(
+          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+          "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
+          h2(
+            "div",
+            { className: "mo10-panel-b", style: { paddingTop: 6 } },
+            ledgerRows(data.bill.data?.rows ?? [], data, pending, togglePin, ctx.openLedger)
+          )
+        )
+      ) : h2(LibraryList, { rows, openDetail })
+    )
+  );
+}
+function LibraryFilters({ stats, entries, filter, onFilter }) {
+  const maxTokens = Math.max(1, ...stats.map((item) => item.tokens));
+  const tiers = [
+    { id: "all", label: "\u5168\u90E8" },
+    { id: "fact", label: "\u4E8B\u5B9E" },
+    { id: "principle", label: "\u539F\u5219" },
+    { id: "inference", label: "\u63A8\u65AD" }
+  ];
+  function tierCount(id) {
+    return id === "all" ? entries.length : entries.filter((entry) => tierOf(entry) === id).length;
+  }
+  return h2(
+    "aside",
+    { className: "mo10-filters" },
+    h2(
+      "div",
+      { className: "mo10-fbox" },
+      h2("div", { className: "mo10-sec" }, "\u6309\u57DF"),
+      h2(
+        "button",
+        {
+          type: "button",
+          className: `mo10-fitem${filter.domain === "all" ? " on" : ""}`,
+          onClick: () => {
+            onFilter({ ...filter, domain: "all" });
+          }
+        },
+        h2("span", { style: { width: 62 } }, "\u5168\u90E8"),
+        h2("span", { className: "fb" }, h2("i", { style: { width: "100%" } })),
+        h2("span", { className: "fc" }, num(entries.length))
+      ),
+      stats.map((item) => h2(
+        "button",
+        {
+          key: item.domain,
+          type: "button",
+          className: `mo10-fitem${filter.domain === item.domain ? " on" : ""}`,
+          onClick: () => {
+            onFilter({ ...filter, domain: item.domain });
+          }
+        },
+        h2("span", { style: { width: 62 } }, item.domain),
+        h2("span", { className: "fb" }, h2("i", { style: { width: `${(item.tokens / maxTokens * 100).toFixed(0)}%` } })),
+        h2("span", { className: "fc" }, num(item.count))
+      ))
+    ),
+    h2(
+      "div",
+      { className: "mo10-fbox" },
+      h2("div", { className: "mo10-sec" }, "\u6309\u53EF\u4FE1\u5C42\u7EA7"),
+      tiers.map((item) => h2(
+        "button",
+        {
+          key: item.id,
+          type: "button",
+          className: `mo10-fitem${filter.tier === item.id ? " on" : ""}`,
+          onClick: () => {
+            onFilter({ ...filter, tier: item.id });
+          }
+        },
+        h2("span", { style: { width: 62 } }, item.label),
+        h2("span", { className: "fb" }, h2("i", { style: { width: `${(tierCount(item.id) / Math.max(1, entries.length) * 100).toFixed(0)}%`, background: item.id === "fact" ? "var(--tier-fact-dot)" : item.id === "principle" ? "var(--tier-principle-dot)" : item.id === "inference" ? "var(--tier-inference-dot)" : "var(--interactive-primary)" } })),
+        h2("span", { className: "fc" }, num(tierCount(item.id)))
+      ))
+    ),
+    statusBox(entries, filter, onFilter)
+  );
+}
+function statusBox(entries, filter, onFilter) {
+  const rows = [
+    { id: "all", label: "\u5168\u90E8" },
+    { id: "confirmed", label: "\u5DF2\u786E\u8BA4" },
+    { id: "stale", label: "\u5F85\u590D\u6838" },
+    { id: "hypothesis", label: "\u5019\u9009" },
+    { id: "archived", label: "\u5DF2\u5F52\u6863" }
+  ];
+  const countOf = (id) => id === "all" ? entries.length : entries.filter((entry) => entry.status === id).length;
+  return h2(
+    "div",
+    { className: "mo10-fbox" },
+    h2("div", { className: "mo10-sec" }, "\u6309\u72B6\u6001"),
+    rows.map((row) => h2(
+      "button",
+      {
+        key: row.id,
+        type: "button",
+        className: `mo10-fitem${filter.status === row.id ? " on" : ""}`,
+        onClick: () => {
+          onFilter({ ...filter, status: row.id });
+        }
+      },
+      h2("span", { style: { width: 62 } }, row.label),
+      h2("span", { className: "fb" }, h2("i", { style: { width: `${(countOf(row.id) / Math.max(1, entries.length) * 100).toFixed(0)}%` } })),
+      h2("span", { className: "fc" }, num(countOf(row.id)))
+    ))
+  );
+}
+function LibraryList({ rows, openDetail }) {
+  const max = Math.max(1, ...rows.map((entry) => entry.tokens));
+  return h2(
+    "div",
+    { className: "mo10-listpanel", style: { overflow: "auto", minHeight: 0 } },
+    h2(
+      "div",
+      { className: "mo10-panel-h", style: { borderBottom: "1px solid var(--border-default)" } },
+      h2("span", null, "\u5185\u5BB9\u9762 \xB7 \u53EF\u8BFB\u6761\u76EE"),
+      h2("span", { className: "mo10-hint" }, "\u70B9\u6761\u76EE\u770B\u300C\u51ED\u4EC0\u4E48\u76F8\u4FE1\u300D")
+    ),
+    rows.length === 0 ? h2(
+      "div",
+      { className: "mo10-state", style: { border: "none" } },
+      h2("h3", null, "\u8FD9\u6761\u7B5B\u9009\u4E0B\u6CA1\u6709\u6761\u76EE"),
+      h2("p", null, "\u6362\u4E00\u4E2A\u57DF / \u5C42\u7EA7\uFF0C\u6216\u6E05\u7A7A\u641C\u7D22\u3002\u7A7A\u4E0D\u662F\u8BFB\u4E0D\u5230\u2014\u2014\u7B5B\u9009\u6761\u4EF6\u6CA1\u6709\u5339\u914D\u5230\uFF0C\u548C\u5E93\u662F\u5426\u4E3A\u7A7A\u662F\u4E24\u4EF6\u4E8B\u3002")
+    ) : rows.map((entry) => h2(
+      "button",
+      {
+        key: entry.path,
+        type: "button",
+        className: "mo10-li",
+        onClick: () => {
+          openDetail(entry.path);
+        }
+      },
+      h2("span", { className: "mo10-dot", style: { background: entry.origin === "G1" ? "var(--tier-fact-dot)" : entry.status === "confirmed" ? "var(--tier-principle-dot)" : "var(--tier-inference-dot)" } }),
+      h2(
+        "span",
+        { className: "txt" },
+        h2("span", { className: "t" }, entry.title),
+        h2(
+          "span",
+          { className: "m" },
+          TierBadge({ tier: tierOf(entry) }),
+          StatusBadge({ status: entry.status }),
+          entry.pinned ? Badge2({ label: "\u5E38\u9A7B", cls: "mo10-b-gray" }) : null,
+          entry.unscoped ? Badge2({ label: "\u672A\u5F52\u7C7B", cls: "mo10-b-bad" }) : null,
+          h2("span", null, `${entry.domainLabel} \xB7 \u5F15\u7528 ${num(entry.citeCount)} \u6B21`)
+        )
+      ),
+      h2(
+        "span",
+        { className: "right" },
+        h2(
+          "span",
+          { className: "sz" },
+          h2("span", { className: "mo10-tinybar", style: { display: "block" } }, h2("i", { style: { width: sizeWidth(entry.tokens, max), background: entry.pinned ? "var(--cost-resident)" : void 0 } })),
+          h2("span", { className: "tk" }, `${num(entry.tokens)} tok`)
+        )
+      )
+    ))
+  );
+}
+function CostMap({ stats, ctx }) {
+  const W = 1e3;
+  const H = 320;
+  const rects = squarify(stats, W, H);
+  const maxCites = Math.max(1, ...stats.map((item) => item.cites));
+  return panel(
+    "\u6210\u672C\u9762 \xB7 \u9762\u79EF = token\uFF0C\u989C\u8272 = \u5F15\u7528\u70ED\u5EA6",
+    "\u70B9\u65B9\u5757 \u2192 \u7B5B\u9009\u8BE5\u57DF",
+    h2(
+      "div",
+      { className: "mo10-panel-b" },
+      rects.length === 0 ? h2("div", { className: "mo10-muted" }, "\u6CA1\u6709\u53EF\u7ED8\u5236\u7684\u57DF") : h2(
+        "div",
+        { className: "mo10-tmap", role: "group", "aria-label": "\u6210\u672C\u9762\u6811\u56FE\uFF1A\u9762\u79EF=token\uFF0C\u989C\u8272=\u5F15\u7528\u70ED\u5EA6" },
+        rects.map((rect) => h2(
+          "button",
+          {
+            key: rect.domain,
+            type: "button",
+            className: "mo10-tmblock",
+            style: {
+              left: `${rect.x / W * 100}%`,
+              top: `${rect.y / H * 100}%`,
+              width: `${rect.w / W * 100}%`,
+              height: `${rect.h / H * 100}%`,
+              background: heatColor(rect.cites, maxCites)
+            },
+            "aria-label": `${rect.domain}\uFF1A${rect.tokens} token\uFF0C\u5F15\u7528 ${rect.cites} \u6B21\uFF0C${rect.count} \u6761`,
+            onClick: () => {
+              ctx.setFilter({ ...ctx.filter, domain: rect.domain });
+              ctx.setFace("content");
+            }
+          },
+          h2("span", { className: "heat" }, `\u5F15\u7528 ${num(rect.cites)}`),
+          rect.w > 160 && rect.h > 80 ? h2("span", { className: "nm" }, rect.domain) : null,
+          rect.w > 160 && rect.h > 80 ? h2("span", { className: "tk" }, `${num(rect.tokens)} tok`) : null
+        ))
+      ),
+      h2(
+        "div",
+        { className: "mo10-legend2" },
+        h2("span", null, "\u5F15\u7528\u70ED\u5EA6"),
+        h2(
+          "div",
+          { className: "mo10-heatscale" },
+          h2("i", { style: { background: "#63B5A4" } }),
+          h2("i", { style: { background: "#3FA892" } }),
+          h2("i", { style: { background: "var(--teal-400)" } }),
+          h2("i", { style: { background: "var(--teal-500)" } })
+        ),
+        h2("span", null, "\u51B7 \u2192 \u70ED"),
+        h2("span", { style: { marginLeft: "auto" } }, "\u70B9\u65B9\u5757 \u2192 \u7B5B\u9009\u8BE5\u57DF")
+      )
+    )
+  );
+}
+function RecallFace({ ctx, log }) {
+  const [selected, setSelected] = (0, import_react7.useState)(null);
+  if (log.phase === "error") {
+    return StateBlock({ phase: "error", retry: log.reload, title: "\u8BFB\u4E0D\u5230\u53EC\u56DE\u8BB0\u5F55", text: log.error ?? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002" });
+  }
+  if (log.phase === "loading" || log.data === void 0) {
+    return StateBlock({ phase: "loading", retry: log.reload, title: "\u8BFB\u53D6\u4E2D", text: "\u6B63\u5728\u8BFB\u53EC\u56DE\u8BB0\u5F55\u3002" });
+  }
+  const records = log.data.records;
+  return h2(
+    "div",
+    { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, minHeight: 0, overflow: "auto" } },
+    h2(
+      "div",
+      { className: "mo10-listpanel", style: { overflow: "auto", minHeight: 0 } },
+      h2(
+        "div",
+        { className: "mo10-panel-h", style: { borderBottom: "1px solid var(--border-default)" } },
+        h2("span", null, "\u53EC\u56DE\u9762 \xB7 \u4F7F\u7528\u53F0\u8D26"),
+        h2("span", { className: "mo10-hint" }, "\u641C\u5230 \u2260 \u7528\u5230")
+      ),
+      records.length === 0 ? h2(
+        "div",
+        { className: "mo10-state", style: { border: "none" } },
+        h2("h3", null, "\u8FD8\u6CA1\u6709\u53EC\u56DE\u8BB0\u5F55"),
+        h2("p", null, log.data.note)
+      ) : records.map((record) => h2(
+        "button",
+        {
+          key: `${record.at}:${record.session}`,
+          type: "button",
+          className: "mo10-li",
+          onClick: () => {
+            setSelected({ at: record.at, session: record.session });
+          }
+        },
+        h2(
+          "span",
+          { className: "txt" },
+          h2("span", { className: "t" }, record.query === "" ? "\uFF08\u65E0\u5173\u952E\u8BCD\u8BB0\u5F55\uFF09" : record.query),
+          h2(
+            "span",
+            { className: "m" },
+            h2("span", null, `\u547D\u4E2D ${num(record.hits)} \u6761`),
+            h2("span", null, `\u6CE8\u5165 ${record.injectedTokens === null ? "\u2014" : `${num(record.injectedTokens)} tok`}`),
+            record.t !== record.at ? Badge2({ label: `\u65F6\u70B9 ${record.t.slice(0, 10)}`, cls: "mo10-b-inf" }) : null,
+            record.adoption === null ? Badge2({ label: "\u672A\u89C2\u6D4B\u5230\u91C7\u7EB3", cls: "mo10-b-gray" }) : Badge2({ label: `\u91C7\u7EB3 cited ${num(record.adoption.cited)} / human ${num(record.adoption.human)}`, cls: "mo10-b-gray" })
+          )
+        ),
+        h2("span", { className: "right" }, h2("span", { className: "tk" }, record.at.slice(5, 16)))
+      ))
+    ),
+    selected === null ? h2(
+      "div",
+      { className: "mo10-panel" },
+      h2("div", { className: "mo10-panel-b" }, h2("p", { className: "mo10-muted" }, "\u70B9\u5DE6\u8FB9\u4E00\u6761\u53EC\u56DE\u8BB0\u5F55\uFF0C\u8FD9\u91CC\u51FA\u9010\u6761\u547D\u4E2D\u4E0E\u91C7\u7EB3\u3002"))
+    ) : h2(RecallDetailPanel, { ctx, at: selected.at, session: selected.session })
+  );
+}
+function RecallDetailPanel({ ctx, at, session }) {
+  const detail = useBridge("recallDetail", { at, session }, [at, session]);
+  const [hint, setHint] = (0, import_react7.useState)("");
+  const [expanded, setExpanded] = (0, import_react7.useState)(false);
+  if (detail.phase === "error") {
+    return StateBlock({ phase: "error", retry: detail.reload, title: "\u8BFB\u4E0D\u5230\u8FD9\u6B21\u53EC\u56DE", text: detail.error ?? "" });
+  }
+  if (detail.data === void 0) {
+    return StateBlock({ phase: "loading", retry: detail.reload, title: "\u8BFB\u53D6\u4E2D", text: "\u6B63\u5728\u8BFB\u9010\u6761\u547D\u4E2D\u3002" });
+  }
+  const data = detail.data;
+  if (!data.found) {
+    return h2(
+      "div",
+      { className: "mo10-panel" },
+      h2("div", { className: "mo10-panel-b" }, h2("p", { className: "mo10-muted" }, data.reason ?? "\u8FD9\u6B21\u53EC\u56DE\u6CA1\u6709\u8BB0\u5F55\u3002"))
+    );
+  }
+  const hitRows = data.hits.map((hit) => {
+    const adoptRow = hit.adoption === "unobserved" ? h2(
+      "div",
+      { style: { display: "flex", gap: 6, marginTop: 6 } },
+      Btn({ label: "\u7528\u4E86\u5B83", small: true, onClick: () => {
+        ctx.run(async () => {
+          await adoptRecall([hit.id], "human", true);
+        }, "\u5DF2\u6807\uFF1A\u7528\u4E86\u5B83");
+      } }),
+      Btn({ label: "\u6CA1\u7528", small: true, onClick: () => {
+        ctx.run(async () => {
+          await adoptRecall([hit.id], "human", false);
+        }, "\u5DF2\u6807\uFF1A\u6CA1\u7528");
+      } })
+    ) : null;
+    return h2(
+      "div",
+      { key: hit.id, className: "mo10-lrow", style: { alignItems: "flex-start" } },
+      h2("span", { className: "mo10-dot", style: { background: "var(--interactive-primary)", marginTop: 6 } }),
+      h2(
+        "div",
+        { className: "bar" },
+        h2("div", { style: { fontSize: "var(--fs-sm)", fontWeight: 600 } }, hit.id),
+        h2(
+          "div",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 2 } },
+          `\u7406\u7531 ${hit.reason} \xB7 score ${hit.score} \xB7 \u6CE8\u5165 ${num(hit.tokens)} tok \xB7 \u91C7\u7EB3 `,
+          hit.adoption === "human" ? "human\uFF08\u4EBA\u5224\u65AD\uFF09" : hit.adoption === "cited" ? "cited\uFF08\u5BA2\u89C2\u5F15\u7528\uFF09" : "unobserved\uFF08\u672A\u89C2\u6D4B\uFF09"
+        ),
+        adoptRow
+      )
+    );
+  });
+  const excluded = data.excluded.length > 0 ? h2(
+    "div",
+    { style: { marginTop: 10 } },
+    h2("div", { className: "mo10-sec" }, "\u88AB\u65F6\u95F4\u8F74\u6392\u9664"),
+    data.excluded.map((item) => h2("div", {
+      key: item.id,
+      className: "mo10-muted",
+      style: { fontSize: "var(--fs-xs)", margin: "4px 0" }
+    }, `${item.id}\uFF1A${item.reason}`))
+  ) : null;
+  const explain = h2(
+    "div",
+    { style: { marginTop: 10 } },
+    Btn({
+      label: expanded ? "\u6536\u8D77\u56DB\u7C7B\u539F\u56E0" : "\u4E3A\u4EC0\u4E48\u6CA1\u6361\u56DE\u6765\uFF1F",
+      small: true,
+      onClick: () => {
+        setExpanded((value) => !value);
+        if (!expanded) {
+          whyNotRecalledCall(data.query ?? "").then((result) => {
+            setHint(result.reasonLabel ?? result.reason ?? (result.reasons !== void 0 && result.reasons.length > 0 ? result.reasons[0].title : "\u6CA1\u6709\u7ED3\u8BBA"));
+          }).catch((error) => {
+            setHint(hintOf(error));
+          });
+        }
+      }
+    }),
+    expanded ? h2(
+      "div",
+      { style: { marginTop: 8 } },
+      h2("p", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)" } }, "\u56DB\u7C7B\u539F\u56E0\uFF1A\u8BCD\u9879\u672A\u5339\u914D / \u88AB\u65F6\u95F4\u8F74\u8FC7\u6EE4 / \u88AB\u4F5C\u7528\u57DF\u8FC7\u6EE4 / \u88AB\u72B6\u6001\u6392\u9664\u3002"),
+      hint === "" ? null : h2("p", { style: { fontSize: "var(--fs-xs)", color: "var(--interactive-primary)" } }, hint)
+    ) : null
+  );
+  return h2(
+    "div",
+    { className: "mo10-panel", style: { overflow: "auto", minHeight: 0 } },
+    h2(
+      "div",
+      { className: "mo10-panel-h" },
+      h2("span", null, `\u53EC\u56DE\u660E\u7EC6 \xB7 ${(data.query ?? "") === "" ? "\u65E0\u5173\u952E\u8BCD" : clip(data.query ?? "", 18)}`),
+      h2("span", { className: "mo10-hint" }, `${(data.at ?? "").slice(0, 16)} \xB7 \u6CE8\u5165 ${data.injectedTokens === null ? "\u2014" : num(data.injectedTokens)} tok`)
+    ),
+    h2(
+      "div",
+      { className: "mo10-panel-b" },
+      hitRows,
+      data.hits.length === 0 ? h2("p", { className: "mo10-muted" }, "\u8FD9\u6B21\u53EC\u56DE\u6CA1\u6709\u547D\u4E2D\u660E\u7EC6\u3002") : null,
+      excluded,
+      explain
+    )
+  );
+}
+function VisibilityExplainer({ ctx }) {
+  const [result, setResult] = (0, import_react7.useState)(null);
+  const load = () => {
+    whyNotVisibleCall(ctx.data.cwd ?? void 0).then(setResult).catch(() => {
+      setResult(null);
+    });
+  };
+  (0, import_react7.useEffect)(() => {
+    load();
+  }, []);
+  return h2(
+    "div",
+    { className: "mo10-panel", style: { maxWidth: 760 } },
+    h2("div", { className: "mo10-panel-h" }, h2("span", null, "\u5E93\u4E3A\u4EC0\u4E48\u662F\u7A7A\u7684\uFF1F"), h2("span", { className: "mo10-hint" }, "\u4E09\u6761\u53EF\u8BCA\u65AD\u539F\u56E0")),
+    h2(
+      "div",
+      { className: "mo10-panel-b" },
+      h2(
+        "p",
+        { className: "mo10-muted", style: { fontSize: "var(--fs-sm)", lineHeight: 1.6 } },
+        "\u8FD9\u91CC\u4E0D\u5199\u300C\u6CA1\u6709\u8BB0\u5FC6\u300D\u3002\u7A7A\u5E93\u53EF\u80FD\u662F\u4E09\u79CD\u60C5\u51B5\u4E4B\u4E00\uFF1A\u5206\u652F\u4E0D\u5339\u914D / \u7236\u5B50\u5173\u7CFB\u672A\u58F0\u660E / \u5C1A\u672A\u5F52\u7C7B\u3002"
+      ),
+      (result?.reasons ?? [
+        { code: "branch-mismatch", title: "\u5206\u652F\u4E0D\u5339\u914D", detail: "\u6761\u76EE\u5206\u652F\u4E0E\u4F1A\u8BDD\u5206\u652F\u4E92\u4E0D\u4E3A\u524D\u7F00\u65F6\u4E0D\u53EF\u89C1\u3002", fix: { kind: "new-in-branch", label: "\u5728\u4F1A\u8BDD\u5206\u652F\u4E0B\u65B0\u5EFA" } },
+        { code: "parent-undeclared", title: "\u7236\u5B50\u5173\u7CFB\u672A\u58F0\u660E", detail: "\u6761\u76EE\u5C5E\u4E8E work/A\u3001\u4F1A\u8BDD\u5728 work/B\uFF0CA \u672A\u58F0\u660E parent\u3002", fix: { kind: "declare-parent", label: "\u58F0\u660E parent\uFF08\u9700\u4EBA\u786E\u8BA4\uFF09" } },
+        { code: "unscoped", title: "\u5C1A\u672A\u5F52\u7C7B", detail: "\u6761\u76EE\u8FD8\u6CA1\u843D\u5230\u5206\u652F\u76EE\u5F55\u3002", fix: { kind: "categorize", label: "\u4E00\u952E\u5F52\u7C7B" } }
+      ]).map((reason) => h2(
+        "div",
+        { key: reason.code, style: { marginTop: 12 } },
+        h2("div", { style: { fontWeight: 600, fontSize: "var(--fs-sm)" } }, reason.title),
+        h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", margin: "3px 0 6px" } }, reason.detail),
+        h2("span", { className: "mo10-chip" }, reason.fix.label)
+      ))
+    ),
+    h2("button", { type: "button", className: "mo10-btn", style: { marginTop: 12 }, onClick: load }, "\u91CD\u65B0\u8BCA\u65AD")
+  );
+}
+function RhythmView({ ctx }) {
+  const { data, counts, run, go } = ctx;
+  const now = /* @__PURE__ */ new Date();
+  const [selectedDay, setSelectedDay] = (0, import_react7.useState)(now.getDate());
+  const [confirmCard, setConfirmCard] = (0, import_react7.useState)("");
+  const phase = phaseOf([data.snapshot, data.rhythm, data.overview, data.misses], counts.entries === 0);
+  if (phase !== "ready") {
+    return StateBlock({
+      phase: phase === "error" ? "error" : phase === "empty" ? "empty" : "loading",
+      retry: data.reloadAll,
+      title: phase === "error" ? "\u8BFB\u4E0D\u5230\u8282\u5F8B" : "\u8FD9\u5468\u4E0D\u7528\u7BA1",
+      text: phase === "error" ? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002" : "\u6CA1\u6709\u5230\u671F\u3001\u951A\u70B9\u5931\u6548\u6216\u672A\u547D\u4E2D\u79EF\u538B\u2014\u2014\u7A7A\u6001\u8BF4\u771F\u8BDD\uFF0C\u4E0D\u51D1\u6570\u3002"
+    });
+  }
+  const rhythm = data.rhythm.data;
+  const cards = rhythm?.cards ?? [];
+  const entries = memoryEntries(data.snapshot.data);
+  const days = calendarOf(entries, now.getFullYear(), now.getMonth());
+  const dayInfo = days.find((day) => day.day === selectedDay);
+  const overview = data.overview.data;
+  const misses = data.misses.data;
+  return h2(
+    "div",
+    { className: "mo10-rhythm" },
+    h2(
+      "div",
+      { className: "mo10-calcol" },
+      h2(
+        "div",
+        { className: "mo10-hero" },
+        h2("div", { className: "date" }, `\u4ECA\u5929 \xB7 ${now.getFullYear()} \u5E74 ${now.getMonth() + 1} \u6708 ${now.getDate()} \u65E5`),
+        h2("div", { className: "judge" }, rhythmJudge(counts)),
+        h2(
+          "div",
+          { className: "duo" },
+          Donut({ value: counts.entries === 0 ? null : (counts.pending + counts.stale) / counts.entries, size: 66, color: "var(--interactive-primary)" }),
+          KV({ label: "\u5F85\u4F60\u62CD\u677F", value: `${num(counts.pending)} \u6761` }),
+          KV({ label: "\u5F85\u590D\u6838", value: `${num(counts.stale)} \u6761` }),
+          KV({ label: "\u5F85\u8865\u5E93", value: `${num(counts.fillable + counts.observing + counts.verifying)} \u6761` })
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-panel" },
+        h2("div", { className: "mo10-panel-h" }, h2("span", null, `${now.getMonth() + 1} \u6708 ${selectedDay} \u65E5\u7684\u7EF4\u62A4`), h2("span", { className: "mo10-hint" }, "\u70B9\u65E5\u5386\u4EFB\u610F\u4E00\u5929")),
+        h2(
+          "div",
+          { className: "mo10-panel-b" },
+          dayInfo === void 0 || dayInfo.count === 0 ? h2("p", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)" } }, "\u8FD9\u5929\u65E0\u9700\u7EF4\u62A4\u3002") : h2("ul", { className: "mo10-vis" }, dayInfo.items.map((title, index) => h2("li", { key: index, className: "ok" }, title))),
+          Btn({ label: "\u56DE\u4ECA\u5929\u5904\u7406", primary: true, onClick: () => {
+            go("today");
+          } })
+        )
+      )
+    ),
+    h2(
+      "div",
+      { className: "mo10-calcol" },
+      h2(
+        "div",
+        { className: "mo10-calpanel" },
+        h2(
+          "div",
+          { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap", gap: 8 } },
+          h2("span", { style: { fontSize: "var(--fs-lg)", fontWeight: 700 } }, `${now.getFullYear()} \u5E74 ${now.getMonth() + 1} \u6708 \xB7 \u7EF4\u62A4\u8D1F\u8377`),
+          h2("span", { className: "mo10-chip" }, "\u989C\u8272\u8D8A\u6DF1 = \u5F53\u5929\u79EF\u4E0B\u7684\u5F85\u7EF4\u62A4\u6761\u76EE\u8D8A\u591A")
+        ),
+        h2("div", { className: "mo10-wk" }, ["\u4E00", "\u4E8C", "\u4E09", "\u56DB", "\u4E94", "\u516D", "\u65E5"].map((label) => h2("span", { key: label }, label))),
+        h2(
+          "div",
+          { className: "mo10-cal" },
+          calendarCells(days, selectedDay, (day) => {
+            setSelectedDay(day);
+          })
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-three" },
+        cards.length === 0 ? h2(
+          "div",
+          { className: "mo10-task" },
+          h2("div", { className: "tag" }, "\u8FD9\u5468"),
+          h2("div", { className: "tt" }, "\u8FD9\u5468\u4E0D\u7528\u7BA1"),
+          h2("div", { className: "imp" }, "\u6CA1\u6709\u5230\u671F\u9000\u5F79\u3001\u951A\u70B9\u5931\u6548\u6216\u672A\u547D\u4E2D\u79EF\u538B\u3002\u7A7A\u6001\u8BF4\u771F\u8BDD\uFF0C\u4E0D\u51D1\u6570\u3002")
+        ) : cards.map((card) => h2(
+          "div",
+          { key: card.id, className: "mo10-task" },
+          h2("div", { className: "tag" }, card.tag),
+          h2("div", { className: "tt" }, card.title),
+          h2("div", { className: "imp" }, card.impact.summary),
+          card.impact.tokens === null ? null : MiniBars({ values: [card.impact.entries, Math.max(1, card.impact.tokens)], width: 120, height: 26, color: "var(--cost-reclaim)" }),
+          h2("div", { className: "cost" }, card.costOfInaction),
+          h2(
+            "div",
+            { style: { marginTop: "auto", paddingTop: 8 } },
+            Btn({
+              label: confirmCard === card.id ? "\u786E\u8BA4\u6267\u884C" : card.action.label,
+              primary: true,
+              onClick: () => {
+                if (card.action.kind === "archive") {
+                  if (confirmCard !== card.id) {
+                    setConfirmCard(card.id);
+                    return;
+                  }
+                  const paths = card.action.paths ?? [];
+                  setConfirmCard("");
+                  run(async () => {
+                    await archiveMany(paths);
+                  }, `\u5DF2\u5F52\u6863 ${paths.length} \u6761`);
+                  return;
+                }
+                go(card.action.kind === "fill" ? "todo" : "todo");
+              }
+            })
+          )
+        ))
+      ),
+      h2(
+        "div",
+        { className: "mo10-panel" },
+        h2("div", { className: "mo10-panel-h" }, h2("span", null, "\u7EF4\u62A4\u8D1F\u8377 \xB7 \u4E09\u6E90"), h2("span", { className: "mo10-hint" }, "\u6700\u591A 3 \u4EF6\uFF0C\u4E0D\u51D1\u6570")),
+        h2(
+          "div",
+          { className: "mo10-panel-b" },
+          MiniBars({ values: cards.map((card) => card.impact.entries), width: 300, height: 56, color: "var(--cost-reclaim)" })
+        )
+      )
+    ),
+    h2(
+      "div",
+      { className: "mo10-calcol" },
+      h2(
+        "div",
+        { className: "mo10-panel" },
+        h2("div", { className: "mo10-panel-h" }, h2("span", null, "\u8FC7\u671F\u7387 \xB7 \u9010\u6708\u4E0B\u964D")),
+        h2(
+          "div",
+          { className: "mo10-panel-b" },
+          h2(
+            "div",
+            { style: { display: "flex", gap: 20, fontSize: "var(--fs-xs)", color: "var(--text-muted)" } },
+            h2("span", null, "\u672C\u6708 ", h2("b", { style: { color: "var(--text-primary)", fontFamily: "var(--font-mono)" } }, pct(overview?.kpi.expireRate))),
+            h2("span", null, "\u76EE\u6807 ", h2("b", { style: { color: "var(--text-primary)" } }, "\u9010\u6708\u4E0B\u964D"))
+          ),
+          h2(
+            "div",
+            { style: { marginTop: 10 } },
+            Spark({ values: [overview?.kpi.expireRate ?? 0], width: 240, height: 60, color: "var(--status-danger)" })
+          ),
+          h2(
+            "p",
+            { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 6 } },
+            "\u5F53\u524D\u53EA\u6709\u672C\u6708\u53E3\u5F84\uFF1B\u6CA1\u6709\u5386\u53F2\u5E8F\u5217\uFF0C\u5C31\u4E0D\u753B\u5047\u8D8B\u52BF\u3002"
+          )
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-panel" },
+        h2("div", { className: "mo10-panel-h" }, h2("span", null, "\u547D\u4E2D\u7387")),
+        h2(
+          "div",
+          { className: "mo10-panel-b", style: { display: "flex", gap: 12, alignItems: "center" } },
+          Donut({ value: overview?.kpi.hitRate ?? null, size: 64 }),
+          KV({ label: "\u53E3\u5F84", value: "30 \u5929\u5185 cite \xF7 recall" })
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-panel" },
+        h2("div", { className: "mo10-panel-h" }, h2("span", null, "\u672A\u547D\u4E2D \xB7 \u6309\u72B6\u6001")),
+        h2("div", { className: "mo10-panel-b" }, missingBars(misses)),
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", padding: "0 14px 12px" } },
+          "\u6CA1\u6709\u5F85\u529E\u65F6\u8FD9\u91CC\u5199\u300C\u8FD9\u5468\u4E0D\u7528\u7BA1\u300D\uFF0C\u7EDD\u4E0D\u51D1\u6570\u3002"
+        )
+      )
+    )
+  );
+}
+function calendarCells(days, selected, onSelect) {
+  const first = new Date(days.length > 0 ? (/* @__PURE__ */ new Date()).getFullYear() : 0, (/* @__PURE__ */ new Date()).getMonth(), 1);
+  const offset = (first.getDay() + 6) % 7;
+  const cells = [];
+  for (let index = 0; index < offset; index += 1) cells.push(h2("span", { key: `b${index}`, className: "mo10-day blank" }));
+  for (const day of days) {
+    cells.push(h2("button", {
+      key: day.day,
+      type: "button",
+      className: `mo10-day${day.level > 0 ? ` h${day.level}` : ""}${selected === day.day ? " sel" : ""}`,
+      "aria-label": `${day.day} \u65E5\uFF0C\u7EF4\u62A4\u8D1F\u8377 ${day.count}`,
+      title: day.count === 0 ? "\u8BE5\u65E5\u65E0\u9700\u7EF4\u62A4" : day.items.join(" / "),
+      onClick: () => {
+        onSelect(day.day);
+      }
+    }, day.day));
+  }
+  return cells;
+}
+function DetailRoute({ ctx, path }) {
+  if (ctx.data.snapshot.data === void 0) {
+    return StateBlock({ phase: "loading", retry: ctx.data.reloadAll, title: "\u8BFB\u53D6\u4E2D", text: "\u6B63\u5728\u8BFB\u5E93\u3002" });
+  }
+  if (ctx.counts.entries === 0) {
+    return h2("div", { style: { padding: 12 } }, h2(VisibilityExplainer, { ctx }));
+  }
+  return h2(DetailView, { ctx, path });
+}
+function DetailView({ ctx, path }) {
+  const entries = memoryEntries(ctx.data.snapshot.data);
+  const selected = path !== "" ? path : entries[0]?.path ?? "";
+  const detail = useBridge("detail", { path: selected }, [selected]);
+  const evidence = useBridge("evidence", { path: selected }, [selected]);
+  const why = useBridge("whyNotVisible", { path: selected }, [selected]);
+  if (selected === "") {
+    return h2("div", { className: "mo10-state" }, h2("h3", null, "\u9009\u4E00\u6761\u8BB0\u5FC6"), h2("p", null, "\u5DE6\u8FB9\u70B9\u4E00\u884C\uFF0C\u8FD9\u91CC\u51FA\u6B63\u6587\u3001\u53CC\u65F6\u95F4\u8F74\u4E0E\u8BC1\u636E\u94FE\u3002"));
+  }
+  if (detail.phase === "error") {
+    return StateBlock({ phase: "error", retry: detail.reload, title: "\u8BFB\u4E0D\u5230\u8FD9\u6761\u8BB0\u5FC6", text: detail.error ?? "" });
+  }
+  if (detail.data === void 0) {
+    return StateBlock({ phase: "loading", retry: detail.reload, title: "\u8BFB\u53D6\u4E2D", text: "\u6B63\u5728\u8BFB\u8FD9\u6761\u8BB0\u5FC6\u3002" });
+  }
+  const memory = detail.data;
+  const entry = memory.entry;
+  const tier = tierOf(entry);
+  const cites = memory.trust.citeCount;
+  const maxTokens = 600;
+  const ev = evidence.data;
+  const diagnosis = why.data;
+  return h2(
+    "div",
+    { className: "mo10-detail" },
+    h2(
+      "div",
+      { className: "mo10-crumbs" },
+      Btn({ label: "\u2190 \u8FD4\u56DE\u5E93", small: true, onClick: () => {
+        ctx.go("library");
+      } }),
+      h2("span", { className: "mo10-muted" }, `/ ${entry.domainLabel}`)
+    ),
+    h2(
+      "div",
+      { className: "mo10-dbody" },
+      h2(
+        "div",
+        { className: "mo10-dleft" },
+        entries.map((item) => h2(
+          "button",
+          {
+            key: item.path,
+            type: "button",
+            className: `mo10-li${item.path === entry.path ? " sel" : ""}`,
+            onClick: () => {
+              ctx.openDetail(item.path);
+            }
+          },
+          h2("span", { className: "mo10-dot", style: { background: item.origin === "G1" ? "var(--tier-fact-dot)" : item.status === "confirmed" ? "var(--tier-principle-dot)" : "var(--tier-inference-dot)" } }),
+          h2(
+            "span",
+            { className: "txt" },
+            h2("span", { className: "t" }, item.title),
+            h2("span", { className: "m" }, `${item.domainLabel} \xB7 \u5F15\u7528 ${num(item.citeCount)} \u6B21`)
+          )
+        ))
+      ),
+      h2(
+        "div",
+        { className: "mo10-dcenter" },
+        h2(
+          "div",
+          { className: "mo10-dhead" },
+          h2("div", { className: "t" }, entry.title),
+          h2(
+            "div",
+            { className: "meta" },
+            TierBadge({ tier }),
+            StatusBadge({ status: entry.status }),
+            entry.pinned ? Badge2({ label: "\u5E38\u9A7B\u63A8\u9001", cls: "mo10-b-gray" }) : null,
+            entry.unscoped ? Badge2({ label: "\u672A\u5F52\u7C7B", cls: "mo10-b-bad" }) : null,
+            h2(
+              "span",
+              { className: "mo10-muted", style: { fontSize: "var(--fs-xs)" } },
+              `${entry.domainLabel} \xB7 \u5F15\u7528 ${num(cites)} \u6B21`
+            )
+          )
+        ),
+        h2("div", { className: "mo10-content" }, memory.entry.body),
+        doubleAxis(entry.asOf, entry.observedAt),
+        evidenceBlock(ev)
+      ),
+      h2(
+        "div",
+        { className: "mo10-dright" },
+        h2(
+          "div",
+          { className: "mo10-sbox" },
+          h2("div", { className: "label" }, "\u88AB\u5F15\u7528"),
+          h2("div", { className: "big" }, num(cites), " ", h2("small", null, "\u6B21")),
+          h2("div", { className: "mo10-chart" }, MiniBars({ values: [Math.max(1, cites)], width: 240, height: 44 }))
+        ),
+        h2(
+          "div",
+          { className: "mo10-sbox" },
+          h2("div", { className: "label" }, "\u6210\u672C"),
+          h2("div", { className: "big" }, num(entry.tokens), " ", h2("small", null, "tok / \u8BF7\u6C42")),
+          h2(
+            "div",
+            { className: "mo10-tinybar", style: { height: 8, marginTop: 8 } },
+            h2("i", { style: { width: sizeWidth(entry.tokens, maxTokens), background: entry.pinned ? "var(--cost-resident)" : "var(--interactive-primary)" } })
+          ),
+          h2(
+            "div",
+            { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 6 } },
+            entry.pinned ? "\u5C5E\u300C\u5E38\u9A7B\u63A8\u9001\u300D\uFF1A\u6BCF\u4E2A\u8BF7\u6C42\u90FD\u8981\u4ED8\uFF0C\u5173\u6389\u53EF\u7701\u3002" : "\u5C5E\u300C\u6309\u9700\u6210\u672C\u300D\uFF1A\u547D\u4E2D\u624D\u8BFB\uFF0C\u4E0D\u8FDB\u5E38\u9A7B\u3002"
+          )
+        ),
+        h2(
+          "div",
+          { className: "mo10-sbox" },
+          h2("div", { className: "label", style: { marginBottom: 6 } }, "\u53EF\u89C1\u6027\u8BCA\u65AD"),
+          visibilityList(diagnosis, entry, ctx, ev)
+        ),
+        h2(
+          "div",
+          { className: "mo10-acts" },
+          entry.pinned ? Btn({ label: "\u5173\u95ED\u7F6E\u9876\uFF08\u6BCF\u8BF7\u6C42\u5C11\u4ED8\uFF09", onClick: () => {
+            ctx.togglePin(entry.path, false);
+          }, primary: true }) : Btn({ label: "\u786E\u8BA4\uFF08\u5199\u5165\u68C0\u7D22\uFF09", onClick: () => {
+            ctx.act({ kind: "confirm", path: entry.path, label: "\u786E\u8BA4" });
+          }, primary: true }),
+          Btn({ label: "\u9A73\u56DE", onClick: () => {
+            ctx.requestReject(entry.path);
+          } }),
+          entry.status === "archived" ? Btn({ label: "\u6062\u590D", onClick: () => {
+            ctx.act({ kind: "restore", path: entry.path, label: "\u6062\u590D" });
+          } }) : Btn({ label: "\u5F52\u6863", danger: true, onClick: () => {
+            ctx.act({ kind: "archive", path: entry.path, label: "\u5F52\u6863" });
+          } })
+        )
+      )
+    )
+  );
+}
+function doubleAxis(asOf, observedAt) {
+  const today = Date.now();
+  const parse = (value) => {
+    const at2 = Date.parse(value);
+    return Number.isFinite(at2) ? at2 : null;
+  };
+  const asOfMs = parse(asOf);
+  const observedMs = parse(observedAt);
+  const points = [asOfMs, observedMs, today].filter((value) => value !== null);
+  const min = Math.min(...points) - 30 * 864e5;
+  const max = Math.max(...points) + 30 * 864e5;
+  const span = Math.max(1, max - min);
+  const at = (value) => value === null ? 0 : Math.max(0, Math.min(100, (value - min) / span * 100));
+  const todayPct = at(today);
+  const asOfPct = at(asOfMs);
+  const observedPct = at(observedMs);
+  return h2(
+    "div",
+    { className: "mo10-tw" },
+    h2("div", { className: "mo10-sec" }, "\u53CC\u65F6\u95F4\u8F74 \xB7 \u68C0\u7D22\u9ED8\u8BA4\u53EA\u8FD4\u56DE\u300C\u4E8B\u5B9E\u5DF2\u6210\u7ACB\u4E14\u5DF2\u5F97\u77E5\u300D"),
+    axisRow("\u4E8B\u5B9E\u65F6\u95F4\uFF1A\u8FD9\u4EF6\u4E8B\u4ECE\u4F55\u65F6\u6210\u7ACB", asOf, asOfPct, todayPct, "var(--interactive-primary)"),
+    axisRow("\u5F97\u77E5\u65F6\u95F4\uFF1A\u6211\u4EEC\u4F55\u65F6\u77E5\u9053\u5B83", observedAt, observedPct, todayPct, "var(--cost-resident)"),
+    h2(
+      "div",
+      { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 8 } },
+      "\u7EFF\u7EBF\uFF1D\u4ECA\u5929\u3002\u4E24\u6761\u7EBF\u90FD\u8986\u76D6\u7684\u533A\u95F4\u5185\uFF0C\u5B83\u624D\u53EF\u89C1\u3002\u65E5\u671F\u4E3A\u300C\u2014\u300D\u65F6\u4E0D\u53C2\u4E0E\u8FC7\u6EE4\uFF0C\u4E5F\u4E0D\u753B\u5047\u4F4D\u7F6E\u3002"
+    )
+  );
+}
+function axisRow(label, value, startPct, todayPct, color) {
+  const unknown = Number.isNaN(Date.parse(value));
+  return h2(
+    "div",
+    { className: "mo10-axis" },
+    h2("div", { className: "lab" }, h2("span", null, label), h2("span", null, unknown ? "\u2014\uFF08\u65E5\u671F\u7F3A\u5931\uFF09" : value)),
+    h2(
+      "div",
+      { className: "track" },
+      unknown ? null : h2("i", { style: { left: `${startPct}%`, width: `${Math.max(0, 100 - startPct)}%`, background: color } }),
+      unknown ? null : h2("span", { className: "mk", style: { left: `${startPct}%` } }),
+      h2("span", { className: "mk", style: { left: `${todayPct}%`, background: "var(--status-ok)" } })
+    )
+  );
+}
+function evidenceBlock(ev) {
+  if (ev === void 0) {
+    return h2(
+      "div",
+      { className: "mo10-evi" },
+      h2("div", { className: "mo10-evi-h" }, h2("span", null, "\u8BC1\u636E\u94FE \xB7 \u4E3A\u4EC0\u4E48\u76F8\u4FE1\u5B83"), h2("span", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)" } }, "\u53EA\u80FD\u8FFD\u52A0\uFF0C\u4E0D\u53EF\u7F16\u8F91")),
+      h2("div", { style: { padding: "10px 4px" } }, h2("p", { className: "mo10-muted" }, "\u8BC1\u636E\u94FE\u8BFB\u53D6\u4E2D\uFF08\u2014\uFF09\u3002"))
+    );
+  }
+  return h2(
+    "div",
+    { className: "mo10-evi" },
+    h2(
+      "div",
+      { className: "mo10-evi-h" },
+      h2("span", null, "\u8BC1\u636E\u94FE \xB7 \u4E3A\u4EC0\u4E48\u76F8\u4FE1\u5B83"),
+      h2("span", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)" } }, ev.basis === "" ? "\u53EA\u80FD\u8FFD\u52A0\uFF0C\u4E0D\u53EF\u7F16\u8F91" : ev.basis)
+    ),
+    h2(
+      "div",
+      { style: { padding: "6px 0 10px 4px" } },
+      ev.timeline.length === 0 ? h2("p", { className: "mo10-muted" }, "\u672A\u53D6\u8BC1\uFF1A\u8FD9\u6761\u8BB0\u5FC6\u8FD8\u6CA1\u6709\u53EF\u5C55\u793A\u7684\u6765\u6E90\u6216\u5F15\u7528\u8BB0\u5F55\u3002") : ev.timeline.map((item, index) => h2(
+        "div",
+        { key: index, className: "mo10-ev" },
+        h2("i", { className: "rail" }),
+        h2("span", { className: "kd" }),
+        h2(
+          "div",
+          { className: "bd" },
+          h2("div", { className: "r1" }, ActorTag({ actor: item.actor }), item.text),
+          h2("div", { className: "r2" }, `${item.at}${item.note === void 0 ? "" : ` \xB7 ${item.note}`}`)
+        )
+      ))
+    ),
+    ev.missing.length > 0 ? h2(
+      "p",
+      { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", padding: "0 0 10px 4px" } },
+      `\u7F3A\u8981\u7D20\uFF1A${ev.missing.join(" / ")} \u2014\u2014 \u7F3A\u5C31\u5199\u300C\u672A\u53D6\u8BC1\u300D\uFF0C\u4E0D\u753B\u7A7A\u767D\u3002`
+    ) : null
+  );
+}
+function visibilityList(why, entry, ctx, ev) {
+  const items = [];
+  if (why === void 0) {
+    items.push(h2("li", { key: "load", className: "mo10-muted" }, "\u8BFB\u53D6\u4E2D\uFF08\u2014\uFF09"));
+  } else if (why.visible) {
+    items.push(h2("li", { key: "ok", className: "ok" }, "\u5F53\u524D\u4F5C\u7528\u57DF\uFF1A", h2("b", null, "\u5DF2\u53EF\u89C1")));
+  } else {
+    for (const reason of why.reasons) {
+      items.push(h2(
+        "li",
+        { key: reason.code, className: "bad" },
+        reason.title,
+        reason.fix.kind === "declare-parent" && reason.fix.payload?.project !== void 0 ? h2("button", {
+          type: "button",
+          className: "mo10-btn sm",
+          style: { marginLeft: 8 },
+          onClick: () => {
+            const payload = reason.fix.payload ?? {};
+            ctx.run(async () => {
+              await declareParent(payload.project ?? "", payload.parent ?? "");
+            }, "\u5DF2\u58F0\u660E\u7236\u9879\u76EE");
+          }
+        }, "\u4E00\u952E\u58F0\u660E parent") : h2("span", { className: "mo10-chip", style: { marginLeft: 8 } }, reason.fix.label)
+      ));
+    }
+  }
+  items.push(h2(
+    "li",
+    { key: "unscoped", className: entry.unscoped ? "bad" : "ok" },
+    "\u5F52\u7C7B\uFF1A",
+    h2("b", null, entry.unscoped ? "\u5C1A\u672A\u5F52\u7C7B" : "\u5DF2\u5F52\u7C7B"),
+    entry.unscoped ? h2("span", { className: "mo10-chip", style: { marginLeft: 8 } }, "\u5F52\u7C7B\u5C5E\u4E8E\u7ED3\u6784\u53D8\u66F4\uFF0C\u9700\u4EBA\u786E\u8BA4") : null
+  ));
+  if (ev?.completeness.evidence === false) {
+    items.push(h2("li", { key: "evidence", className: "bad" }, "\u8BC1\u636E\uFF1A", h2("b", null, "\u672A\u53D6\u8BC1")));
+  }
+  return h2("ul", { className: "mo10-vis" }, items);
+}
+function LedgerDrawer({ bill, pending, onClose, onToggle }) {
+  const rows = bill?.rows ?? [];
+  const max = Math.max(1, ...rows.map((row) => row.tokens));
+  return h2(
+    "div",
+    { className: "mo10-overlay", onClick: onClose, role: "presentation" },
+    h2(
+      "aside",
+      {
+        className: "mo10-drawer",
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "\u6BCF\u8BF7\u6C42\u6210\u672C\u8D26\u672C",
+        onClick: (event) => {
+          event.stopPropagation();
+        }
+      },
+      h2(
+        "div",
+        { className: "mo10-drawer-h" },
+        h2("h3", null, "\u8D26\u672C \xB7 \u6BCF\u8BF7\u6C42\u6210\u672C"),
+        h2(
+          "div",
+          { style: { display: "flex", gap: 8, alignItems: "center" } },
+          h2(
+            "span",
+            { className: "mo10-muted", style: { fontSize: "var(--fs-sm)", fontFamily: "var(--font-mono)" } },
+            `${num(bill?.total ?? null)} tok / \u8BF7\u6C42`
+          ),
+          Btn({ label: "\u5173", small: true, onClick: onClose })
+        )
+      ),
+      h2(
+        "div",
+        { className: "mo10-drawer-b" },
+        rows.map((row) => h2(
+          "div",
+          { key: row.id, className: "mo10-drow big" },
+          h2(
+            "div",
+            { className: "top" },
+            h2("span", { className: "mo10-dot", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
+            h2("span", { className: "nm" }, row.name),
+            h2("span", { className: "tk" }, num(row.tokens)),
+            row.closable ? Badge2({ label: "\u53EF\u5173", cls: "mo10-b-ok" }) : Badge2({ label: "\u4E0D\u53EF\u5173", cls: "mo10-b-gray" })
+          ),
+          h2("div", { className: "mo10-tinybar" }, h2("i", { style: { width: `${(row.tokens / max * 100).toFixed(0)}%`, background: COST_COLOR[row.id] ?? "var(--cost-index)" } })),
+          h2(
+            "div",
+            { className: "meta" },
+            h2("span", null, row.note),
+            h2("span", null, `30 \u5929\u88AB\u5F15\u7528\uFF1A${row.cites === null ? "\u2014\uFF08\u4E0D\u9002\u7528\uFF09" : num(row.cites)}`)
+          )
+        )),
+        bill !== void 0 && bill.pinnedEntries.length > 0 ? h2(
+          "div",
+          null,
+          h2("div", { className: "mo10-sec", style: { marginTop: 4 } }, "\u7F6E\u9876\u9010\u6761 \xB7 \u5173\u6389\u7ACB\u523B\u7701"),
+          bill.pinnedEntries.map((entry) => h2(
+            "div",
+            { key: entry.path, className: "mo10-drow" },
+            h2(
+              "div",
+              { className: "top" },
+              h2("span", { className: "nm", title: entry.title }, entry.title),
+              h2("span", { className: "tk" }, num(entry.tokens)),
+              Btn({ label: "\u5173", small: true, disabled: pending, onClick: () => {
+                onToggle(entry.path, false);
+              } })
+            ),
+            h2(
+              "div",
+              { className: "meta" },
+              h2("span", null, `30 \u5929\u88AB\u5F15\u7528 ${num(entry.cites)} \u6B21`),
+              entry.cites === 0 ? h2("span", { style: { color: "var(--status-warn)" } }, "0 \u5F15\u7528\uFF1A\u5EFA\u8BAE\u79FB\u51FA\u7F6E\u9876") : null
+            )
+          ))
+        ) : h2("p", { className: "mo10-muted" }, "\u5F53\u524D\u6CA1\u6709\u7F6E\u9876\u6761\u76EE\uFF1A\u7F6E\u9876\u6CE8\u5165\u6BB5\u4E3A 0\u3002"),
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", lineHeight: 1.6, marginTop: 8 } },
+          "\u7B2C\u4E00\u6307\u6807\u4ECD\u662F\u5E38\u9A7B\u524D\u7F00\uFF08\u6BCF\u8BF7\u6C42\u4ED8\u8D39\uFF09\u3002\u8D26\u672C\u53EA\u662F\u628A\u5B83\u62C6\u5F00\uFF0C\u4E0D\u5F15\u5165\u7B2C\u4E8C\u4E2A\u4E3B\u8981\u6210\u672C\u6570\u5B57\uFF1B\u6708\u8D26\u5355\u662F\u5047\u7CBE\u786E\uFF0C\u4E0D\u505A\u3002"
+        )
+      )
+    )
+  );
+}
+function RejectDialog({ reason, onReason, onCancel, onConfirm }) {
+  return h2(
+    "div",
+    { className: "mo10-overlay", onClick: onCancel, role: "presentation" },
+    h2(
+      "aside",
+      {
+        className: "mo10-drawer",
+        style: { width: "min(420px,92vw)" },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "\u9A73\u56DE\u7406\u7531",
+        onClick: (event) => {
+          event.stopPropagation();
+        }
+      },
+      h2("div", { className: "mo10-drawer-h" }, h2("h3", null, "\u9A73\u56DE\u8981\u5199\u7406\u7531"), Btn({ label: "\u53D6\u6D88", small: true, onClick: onCancel })),
+      h2(
+        "div",
+        { className: "mo10-drawer-b" },
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-sm)" } },
+          "\u7406\u7531\u4F1A\u5199\u8FDB 30 \u5929\u9759\u9ED8\u8BB0\u5F55\uFF1B\u5426\u5219 30 \u5929\u540E\u6CA1\u4EBA\u77E5\u9053\u4E3A\u4EC0\u4E48\u5426\u6389\u5B83\u3002"
+        ),
+        h2("input", {
+          type: "text",
+          value: reason,
+          "aria-label": "\u9A73\u56DE\u7406\u7531",
+          placeholder: "\u4F8B\uFF1A\u8FD9\u6761\u53EA\u9002\u7528\u4E8E\u65E7\u5206\u652F\uFF0C\u5DF2\u4E0D\u6210\u7ACB",
+          style: { width: "100%", height: 36, borderRadius: 8, border: "1px solid var(--border-default)", background: "var(--bg-canvas)", color: "var(--text-primary)", padding: "0 10px", fontFamily: "inherit" },
+          onChange: (event) => {
+            onReason(event.target.value);
+          },
+          onKeyDown: (event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onConfirm();
+            }
+          }
+        }),
+        h2(
+          "div",
+          { style: { marginTop: 10, display: "flex", gap: 8 } },
+          Btn({ label: "\u53D6\u6D88", onClick: onCancel }),
+          Btn({ label: "\u786E\u8BA4\u9A73\u56DE", danger: true, onClick: onConfirm })
+        )
+      )
+    )
+  );
 }
 
 // src/client/session-view.ts
-var import_react15 = require("react");
+var import_react8 = require("react");
 function SessionMemoryView(props) {
   const onGotoMisses = typeof props.onGotoMisses === "function" ? props.onGotoMisses : void 0;
   const ctx = props.ctx;
   const sessionId = typeof props.sessionId === "string" ? props.sessionId : void 0;
   const { cwd, project } = useSessionProject(ctx);
-  const [busy, setBusy] = (0, import_react15.useState)(false);
-  const [toast, setToast] = (0, import_react15.useState)(null);
+  const [busy, setBusy] = (0, import_react8.useState)(false);
+  const [toast, setToast] = (0, import_react8.useState)(null);
   const { phase, data, error, reload } = useBridge(
     "sessionMemory",
     { sessionId, ...scopeBody(cwd, project) },
@@ -3714,13 +2952,13 @@ function SessionMemoryView(props) {
       setBusy(false);
     });
   }
-  if (phase === "loading") return (0, import_react15.createElement)(Skeleton2, { rows: 2, height: 60 });
-  if (phase === "error") return (0, import_react15.createElement)(ErrorState, { message: `\u8BFB\u53D6\u4F1A\u8BDD\u8BB0\u5FC6\u5931\u8D25\uFF1A${orEmpty(error)}`, onRetry: reload });
-  if (data === void 0) return (0, import_react15.createElement)(Skeleton2, { rows: 1 });
+  if (phase === "loading") return (0, import_react8.createElement)(Skeleton, { rows: 2, height: 60 });
+  if (phase === "error") return (0, import_react8.createElement)(ErrorState, { message: `\u8BFB\u53D6\u4F1A\u8BDD\u8BB0\u5FC6\u5931\u8D25\uFF1A${orEmpty(error)}`, onRetry: reload });
+  if (data === void 0) return (0, import_react8.createElement)(Skeleton, { rows: 1 });
   const resolution = data.resolution;
   const unknownProject = resolution !== null && resolution.project === null;
   const noCwd = resolution === null && data.project === null;
-  return (0, import_react15.createElement)(
+  return (0, import_react8.createElement)(
     "div",
     { className: "dmo-session" },
     /**
@@ -3729,75 +2967,75 @@ function SessionMemoryView(props) {
      * 早先这一栏没有项目信息，用户看到一个空 tab 时完全不知道
      * 「是没注入」还是「是没认出项目」——两种情况的下一步动作完全不同。
      */
-    (0, import_react15.createElement)(
+    (0, import_react8.createElement)(
       "div",
       { className: "dmo-row-sub", style: { marginBottom: 6 } },
       data.project === null ? "\u9879\u76EE\uFF1A\u672A\u89E3\u6790" : `\u9879\u76EE\uFF1A${data.project}`,
       resolution?.matchedBy === "alias" ? ` \xB7 \u7531\u522B\u540D ${orEmpty(resolution.matchedAlias)} \u63A8\u65AD` : resolution?.matchedBy === "name" ? " \xB7 \u76EE\u5F55\u540D\u4E0E\u9879\u76EE\u540C\u540D" : "",
       resolution?.matchedBy === "prefix" ? ` \xB7 \u7531\u524D\u7F00 ${orEmpty(resolution.matchedAlias)} \u63A8\u65AD` : ""
     ),
-    (0, import_react15.createElement)(
+    (0, import_react8.createElement)(
       "div",
       { className: "dmo-session-kpis" },
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-session-kpi" },
-        (0, import_react15.createElement)("b", null, count(data.injected)),
-        (0, import_react15.createElement)("span", null, "\u672C\u6B21\u7528\u5230")
+        (0, import_react8.createElement)("b", null, count(data.injected)),
+        (0, import_react8.createElement)("span", null, "\u672C\u6B21\u7528\u5230")
       ),
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-session-kpi" },
-        (0, import_react15.createElement)("b", null, count(data.cited)),
-        (0, import_react15.createElement)("span", null, "\u5F15\u7528")
+        (0, import_react8.createElement)("b", null, count(data.cited)),
+        (0, import_react8.createElement)("span", null, "\u5F15\u7528")
       ),
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-session-kpi" },
-        (0, import_react15.createElement)("b", null, count(data.missed)),
-        (0, import_react15.createElement)("span", null, "\u672A\u547D\u4E2D")
+        (0, import_react8.createElement)("b", null, count(data.missed)),
+        (0, import_react8.createElement)("span", null, "\u672A\u547D\u4E2D")
       )
     ),
-    unknownProject ? (0, import_react15.createElement)(
+    unknownProject ? (0, import_react8.createElement)(
       "div",
       { className: "dmo-degrade" },
       `\u6CA1\u80FD\u4ECE\u5F53\u524D\u76EE\u5F55\u8BA4\u51FA\u9879\u76EE\uFF1A${orEmpty(resolution.reason)}`,
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-row-sub" },
         `\u5F53\u524D\u76EE\u5F55\uFF1A${orEmpty(resolution.cwd)}`,
         resolution.knownProjects.length === 0 ? "" : ` \xB7 \u5DF2\u77E5\u9879\u76EE\uFF1A${resolution.knownProjects.join(" / ")}`
       )
-    ) : noCwd ? (0, import_react15.createElement)(
+    ) : noCwd ? (0, import_react8.createElement)(
       "div",
       { className: "dmo-degrade" },
       "\u6CA1\u62FF\u5230\u5F53\u524D\u76EE\u5F55\uFF0C\u65E0\u6CD5\u5224\u5B9A\u9879\u76EE\uFF08\u8FD9\u4E0D\u4F1A\u5F71\u54CD\u4EFB\u52A1\uFF0C\u53EA\u662F\u8FD9\u4E00\u680F\u6CA1\u6CD5\u6309\u9879\u76EE\u8FC7\u6EE4\uFF09\u3002"
     ) : null,
-    toast === null ? null : (0, import_react15.createElement)("div", {
+    toast === null ? null : (0, import_react8.createElement)("div", {
       className: `dmo-toast ${toast.ok ? "dmo-toast-ok" : "dmo-toast-err"}`,
       role: "status"
     }, toast.text),
     // 为什么注入
-    (0, import_react15.createElement)("div", { className: "dmo-lane-head" }, "\u4E3A\u4EC0\u4E48\u6CE8\u5165"),
-    data.reasons.length === 0 ? (0, import_react15.createElement)(
+    (0, import_react8.createElement)("div", { className: "dmo-lane-head" }, "\u4E3A\u4EC0\u4E48\u6CE8\u5165"),
+    data.reasons.length === 0 ? (0, import_react8.createElement)(
       "div",
       { className: "dmo-note" },
       data.recalled === 0 ? "\u672C\u4F1A\u8BDD\u8FD8\u6CA1\u6709\u68C0\u7D22\u8BB0\u5F55\u3002\u8BB0\u5FC6\u53EA\u5728\u88AB\u68C0\u7D22\u65F6\u624D\u6CE8\u5165\u2014\u2014\u8FD9\u662F\u6210\u672C\u8BBE\u8BA1\uFF0C\u4E0D\u662F\u7F3A\u9677\u3002" : `\u672C\u4F1A\u8BDD\u6709 ${count(data.recalled)} \u6B21\u68C0\u7D22\uFF0C\u4F46\u4E8B\u4EF6\u91CC\u6CA1\u6709\u53EF\u56DE\u6307\u7684\u6761\u76EE id\uFF08\u53EF\u80FD\u662F\u65E7\u7248\u672C\u5199\u5165\u7684\u8BB0\u5F55\uFF09\u3002`
-    ) : data.reasons.map((reason) => (0, import_react15.createElement)(
+    ) : data.reasons.map((reason) => (0, import_react8.createElement)(
       "div",
       { key: reason.id, className: "dmo-card" },
-      (0, import_react15.createElement)("div", { className: "dmo-card-title" }, truncate(reason.title, 46)),
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)("div", { className: "dmo-card-title" }, truncate(reason.title, 46)),
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-card-meta" },
-        (0, import_react15.createElement)(Badge, { tone: "brand" }, reason.why),
-        (0, import_react15.createElement)("span", null, `${count(reason.tokens)} tokens`),
-        reason.at === "" ? null : (0, import_react15.createElement)("span", null, orEmpty(reason.at.slice(0, 19).replace("T", " "))),
-        reason.anchor === null ? null : (0, import_react15.createElement)(
+        (0, import_react8.createElement)(Badge, { tone: "brand" }, reason.why),
+        (0, import_react8.createElement)("span", null, `${count(reason.tokens)} tokens`),
+        reason.at === "" ? null : (0, import_react8.createElement)("span", null, orEmpty(reason.at.slice(0, 19).replace("T", " "))),
+        reason.anchor === null ? null : (0, import_react8.createElement)(
           AnchorNote,
           { state: reason.anchorState === "stale" ? "stale" : "fresh" },
           reason.anchorState === "stale" ? "\u951A\u70B9\u5931\u6548" : "\u951A\u70B9\u6709\u6548",
-          (0, import_react15.createElement)(
+          (0, import_react8.createElement)(
             "div",
             { className: "dmo-row-sub" },
             `${orEmpty(reason.anchor.path)}${reason.anchor.symbol === void 0 ? "" : ` \xB7 ${reason.anchor.symbol}`}`,
@@ -3807,20 +3045,20 @@ function SessionMemoryView(props) {
       )
     )),
     // 未命中转草稿
-    (0, import_react15.createElement)("div", { className: "dmo-lane-head", style: { marginTop: 4 } }, "\u672A\u547D\u4E2D"),
-    data.recentMisses.length === 0 ? (0, import_react15.createElement)("div", { className: "dmo-note" }, "\u672C\u4F1A\u8BDD\u6CA1\u6709\u672A\u547D\u4E2D\u3002") : data.recentMisses.map((miss, index) => (0, import_react15.createElement)(
+    (0, import_react8.createElement)("div", { className: "dmo-lane-head", style: { marginTop: 4 } }, "\u672A\u547D\u4E2D"),
+    data.recentMisses.length === 0 ? (0, import_react8.createElement)("div", { className: "dmo-note" }, "\u672C\u4F1A\u8BDD\u6CA1\u6709\u672A\u547D\u4E2D\u3002") : data.recentMisses.map((miss, index) => (0, import_react8.createElement)(
       "div",
       {
         key: `${miss.at}-${index}`,
         className: "dmo-row-item"
       },
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-row-main" },
-        (0, import_react15.createElement)("div", { className: "dmo-row-text" }, truncate(miss.query ?? "", 40)),
-        (0, import_react15.createElement)("div", { className: "dmo-row-sub" }, orEmpty(miss.at.slice(0, 19).replace("T", " ")))
+        (0, import_react8.createElement)("div", { className: "dmo-row-text" }, truncate(miss.query ?? "", 40)),
+        (0, import_react8.createElement)("div", { className: "dmo-row-sub" }, orEmpty(miss.at.slice(0, 19).replace("T", " ")))
       ),
-      (0, import_react15.createElement)(Button, {
+      (0, import_react8.createElement)(Button, {
         small: true,
         disabled: busy,
         onClick: () => {
@@ -3828,21 +3066,21 @@ function SessionMemoryView(props) {
         }
       }, "\u8F6C\u8349\u7A3F")
     )),
-    data.recentMisses.length === 0 ? null : (0, import_react15.createElement)(
+    data.recentMisses.length === 0 ? null : (0, import_react8.createElement)(
       "div",
       { className: "dmo-anchor-note", "data-state": "stale" },
-      (0, import_react15.createElement)("span", null, "\u8FD9\u4E9B\u68C0\u7D22\u843D\u7A7A\u4E86"),
-      (0, import_react15.createElement)(
+      (0, import_react8.createElement)("span", null, "\u8FD9\u4E9B\u68C0\u7D22\u843D\u7A7A\u4E86"),
+      (0, import_react8.createElement)(
         "div",
         { className: "dmo-row-sub" },
         "\u540C\u4E00\u4E2A\u95EE\u9898\u6EE1 3 \u6B21\u4F1A\u81EA\u52A8\u8FDB\u300C\u8BE5\u8865\u4E86\u300D\uFF0C\u4E5F\u53EF\u4EE5\u73B0\u5728\u5C31\u8865\u3002"
       )
     ),
-    (0, import_react15.createElement)(
+    (0, import_react8.createElement)(
       "div",
       { className: "dmo-hrow", style: { marginTop: 4 } },
-      (0, import_react15.createElement)(Button, { small: true, onClick: reload }, "\u5237\u65B0"),
-      (0, import_react15.createElement)(Button, { small: true, onClick: () => {
+      (0, import_react8.createElement)(Button, { small: true, onClick: reload }, "\u5237\u65B0"),
+      (0, import_react8.createElement)(Button, { small: true, onClick: () => {
         goMisses(true);
       } }, "\u53BB\u672A\u547D\u4E2D\u5DE5\u4F5C\u53F0")
     )
@@ -3850,17 +3088,17 @@ function SessionMemoryView(props) {
 }
 
 // src/client/capture-tab.ts
-var import_react16 = require("react");
+var import_react9 = require("react");
 var CAPTURE_KIND = "memory-ops";
 var KINDS = ["\u60F3\u6CD5", "\u8BA1\u5212", "\u95EE\u9898", "\u5F85\u529E", "\u51B3\u7B56"];
 function CapturePane() {
-  const [text, setText] = (0, import_react16.useState)("");
-  const [kind, setKind] = (0, import_react16.useState)("\u60F3\u6CD5");
-  const [busy, setBusy] = (0, import_react16.useState)(false);
-  const [result, setResult] = (0, import_react16.useState)(null);
-  const [undo, setUndo] = (0, import_react16.useState)(null);
-  const [recent, setRecent] = (0, import_react16.useState)([]);
-  (0, import_react16.useEffect)(() => {
+  const [text, setText] = (0, import_react9.useState)("");
+  const [kind, setKind] = (0, import_react9.useState)("\u60F3\u6CD5");
+  const [busy, setBusy] = (0, import_react9.useState)(false);
+  const [result, setResult] = (0, import_react9.useState)(null);
+  const [undo, setUndo] = (0, import_react9.useState)(null);
+  const [recent, setRecent] = (0, import_react9.useState)([]);
+  (0, import_react9.useEffect)(() => {
     void call("inbox", { domain: "personal" }).then((list) => {
       setRecent([...list.entries].reverse().slice(0, 5).map((entry) => ({
         content: entry.content,
@@ -3870,8 +3108,8 @@ function CapturePane() {
     }).catch(() => {
     });
   }, []);
-  const [seconds, setSeconds] = (0, import_react16.useState)(0);
-  (0, import_react16.useEffect)(() => {
+  const [seconds, setSeconds] = (0, import_react9.useState)(0);
+  (0, import_react9.useEffect)(() => {
     if (undo === null) {
       setSeconds(0);
       return void 0;
@@ -3963,14 +3201,14 @@ function CapturePane() {
       setBusy(false);
     });
   }
-  return (0, import_react16.createElement)(
+  return (0, import_react9.createElement)(
     "div",
     { className: "dmo-capture" },
     // 类型药丸：比下拉少一次点击，且五个类型常驻可见
-    (0, import_react16.createElement)(
+    (0, import_react9.createElement)(
       "div",
       { className: "dmo-types", role: "group", "aria-label": "\u8BB0\u5F55\u7C7B\u578B" },
-      KINDS.map((item) => (0, import_react16.createElement)(Chip, {
+      KINDS.map((item) => (0, import_react9.createElement)(Chip, {
         key: item,
         label: item,
         active: kind === item,
@@ -3979,7 +3217,7 @@ function CapturePane() {
         }
       }))
     ),
-    (0, import_react16.createElement)("textarea", {
+    (0, import_react9.createElement)("textarea", {
       className: "dmo-textarea dmo-capture-input",
       placeholder: "\u4E00\u53E5\u8BDD\u8D76\u7D27\u5B58\u4E86\uFF08\u2318/Ctrl + Enter \u63D0\u4EA4\uFF09",
       value: text,
@@ -3994,43 +3232,43 @@ function CapturePane() {
         }
       }
     }),
-    (0, import_react16.createElement)(
+    (0, import_react9.createElement)(
       "div",
       { className: "dmo-capture-hint" },
       "\u2318/Ctrl + Enter \u5B58\u5165 \xB7 \u591A\u884C\u4F1A\u9010\u6761\u62C6\u5F00 \xB7 30 \u79D2\u5185\u53EF\u64A4\u9500"
     ),
-    (0, import_react16.createElement)(
+    (0, import_react9.createElement)(
       "div",
       { className: "dmo-capture-foot" },
-      (0, import_react16.createElement)(Button, {
+      (0, import_react9.createElement)(Button, {
         variant: "primary",
         disabled: busy || text.trim() === "",
         onClick: submit
       }, busy ? "\u5B58\u5165\u4E2D\u2026" : "\u8BB0\u4E00\u6761"),
-      undo === null ? (0, import_react16.createElement)(
+      undo === null ? (0, import_react9.createElement)(
         "span",
         { className: "dmo-row-sub", style: { marginTop: 0 } },
         `${count(text.length)} \u5B57`
-      ) : (0, import_react16.createElement)(Button, { small: true, disabled: busy, onClick: undoLast }, `\u64A4\u9500 ${seconds}s`)
+      ) : (0, import_react9.createElement)(Button, { small: true, disabled: busy, onClick: undoLast }, `\u64A4\u9500 ${seconds}s`)
     ),
     // 结果反馈：隐私拦截必须解释清楚「为什么拒」，并给脱敏后的可用文本
-    result === null ? null : result.ok ? (0, import_react16.createElement)(
+    result === null ? null : result.ok ? (0, import_react9.createElement)(
       "div",
       { className: "dmo-toast dmo-toast-ok", role: "status" },
       `\u5DF2\u5B58\u5165 ${orEmpty(result.captured?.path)}`
-    ) : (0, import_react16.createElement)(
+    ) : (0, import_react9.createElement)(
       "div",
       { className: "dmo-toast dmo-toast-err", role: "alert" },
-      (0, import_react16.createElement)("div", null, orEmpty(result.reason)),
-      result.blocked === true && result.masked !== void 0 ? (0, import_react16.createElement)(
+      (0, import_react9.createElement)("div", null, orEmpty(result.reason)),
+      result.blocked === true && result.masked !== void 0 ? (0, import_react9.createElement)(
         "div",
         { style: { marginTop: 6 } },
-        (0, import_react16.createElement)("div", { className: "dmo-label" }, "\u8131\u654F\u540E\u53EF\u7528\uFF1A"),
-        (0, import_react16.createElement)("div", { style: { wordBreak: "break-all" } }, truncate(result.masked, 120)),
-        (0, import_react16.createElement)(
+        (0, import_react9.createElement)("div", { className: "dmo-label" }, "\u8131\u654F\u540E\u53EF\u7528\uFF1A"),
+        (0, import_react9.createElement)("div", { style: { wordBreak: "break-all" } }, truncate(result.masked, 120)),
+        (0, import_react9.createElement)(
           "div",
           { style: { marginTop: 6 } },
-          (0, import_react16.createElement)(Button, {
+          (0, import_react9.createElement)(Button, {
             small: true,
             onClick: () => {
               setText(result.masked ?? "");
@@ -4039,38 +3277,38 @@ function CapturePane() {
         )
       ) : null
     ),
-    recent.length === 0 ? null : (0, import_react16.createElement)(
+    recent.length === 0 ? null : (0, import_react9.createElement)(
       "div",
       { style: { marginTop: 10 } },
-      (0, import_react16.createElement)(
+      (0, import_react9.createElement)(
         "div",
         { className: "dmo-group-head" },
-        (0, import_react16.createElement)("h3", { className: "dmo-group-title" }, "\u521A\u521A\u6355\u83B7"),
-        (0, import_react16.createElement)("span", { className: "dmo-group-count" }, `${recent.length} \u6761`)
+        (0, import_react9.createElement)("h3", { className: "dmo-group-title" }, "\u521A\u521A\u6355\u83B7"),
+        (0, import_react9.createElement)("span", { className: "dmo-group-count" }, `${recent.length} \u6761`)
       ),
-      recent.map((item, index) => (0, import_react16.createElement)(
+      recent.map((item, index) => (0, import_react9.createElement)(
         "div",
         { key: `${item.at}-${index}`, className: "dmo-recent-row" },
-        (0, import_react16.createElement)("span", { className: "dmo-recent-main" }, truncate(item.content, 42)),
-        (0, import_react16.createElement)("span", { className: "dmo-recent-time" }, `${item.kind} \xB7 ${item.at.slice(5)}`)
+        (0, import_react9.createElement)("span", { className: "dmo-recent-main" }, truncate(item.content, 42)),
+        (0, import_react9.createElement)("span", { className: "dmo-recent-time" }, `${item.kind} \xB7 ${item.at.slice(5)}`)
       ))
     ),
-    (0, import_react16.createElement)(
+    (0, import_react9.createElement)(
       "div",
       { className: "dmo-note" },
       "\u6355\u83B7\u524D\u8FC7\u9690\u79C1\u95F8\u95E8\uFF1A\u5BC6\u94A5 / \u79C1\u94A5 / \u8EAB\u4EFD\u8BC1 / \u5185\u7F51 IP \u4F1A\u88AB\u62D2\u5199\u5E76\u7559\u5BA1\u8BA1\u3002"
     ),
-    (0, import_react16.createElement)(
+    (0, import_react9.createElement)(
       "div",
       { className: "dmo-card-meta" },
-      (0, import_react16.createElement)(Badge, { tone: "idle" }, "INBOX \u4E94\u5217"),
-      (0, import_react16.createElement)(Badge, { tone: "idle" }, "\u539F\u5B50\u5199")
+      (0, import_react9.createElement)(Badge, { tone: "idle" }, "INBOX \u4E94\u5217"),
+      (0, import_react9.createElement)(Badge, { tone: "idle" }, "\u539F\u5B50\u5199")
     )
   );
 }
 
 // src/client/remember.ts
-var import_react17 = require("react");
+var import_react10 = require("react");
 var import_react_dom = require("react-dom");
 
 // src/client/remember-logic.ts
@@ -4182,14 +3420,14 @@ function registerRemember(ctx) {
 function RememberOverlay(props) {
   const useRemember = props.useRemember;
   const state2 = typeof useRemember === "function" ? useRemember((snapshot) => snapshot) : { open: false, content: "", toast: null };
-  const [text, setText] = (0, import_react17.useState)("");
-  const [kind, setKind] = (0, import_react17.useState)("\u60F3\u6CD5");
-  const [busy, setBusy] = (0, import_react17.useState)(false);
-  const [error, setError] = (0, import_react17.useState)(null);
-  const [blocked, setBlocked] = (0, import_react17.useState)(null);
-  const inputRef = (0, import_react17.useRef)(null);
+  const [text, setText] = (0, import_react10.useState)("");
+  const [kind, setKind] = (0, import_react10.useState)("\u60F3\u6CD5");
+  const [busy, setBusy] = (0, import_react10.useState)(false);
+  const [error, setError] = (0, import_react10.useState)(null);
+  const [blocked, setBlocked] = (0, import_react10.useState)(null);
+  const inputRef = (0, import_react10.useRef)(null);
   const sessionId = typeof props.sessionId === "string" ? props.sessionId : "default";
-  (0, import_react17.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (!state2.open) return;
     setText(state2.content);
     setError(null);
@@ -4201,7 +3439,7 @@ function RememberOverlay(props) {
       clearTimeout(timer);
     };
   }, [state2.open, state2.content]);
-  (0, import_react17.useEffect)(() => {
+  (0, import_react10.useEffect)(() => {
     if (state2.toast === null) return void 0;
     const lingerMs = state2.toast.savedContent === void 0 ? 5e3 : 3e4;
     const timer = setTimeout(() => {
@@ -4265,21 +3503,21 @@ function RememberOverlay(props) {
   if (!state2.open) {
     if (state2.toast === null) return null;
     if (typeof document === "undefined") return null;
-    return (0, import_react_dom.createPortal)((0, import_react17.createElement)(
+    return (0, import_react_dom.createPortal)((0, import_react10.createElement)(
       "div",
       {
         className: `dmo-remember-toast ${state2.toast.ok ? "dmo-toast-ok" : "dmo-toast-err"}`,
         role: "status",
         "aria-live": "polite"
       },
-      (0, import_react17.createElement)("span", null, state2.toast.text),
-      state2.toast.savedContent === void 0 ? null : (0, import_react17.createElement)("button", {
+      (0, import_react10.createElement)("span", null, state2.toast.text),
+      state2.toast.savedContent === void 0 ? null : (0, import_react10.createElement)("button", {
         type: "button",
         className: "dmo-remember-undo",
         disabled: busy,
         onClick: undo
       }, "\u64A4\u9500"),
-      (0, import_react17.createElement)("button", {
+      (0, import_react10.createElement)("button", {
         type: "button",
         className: "dmo-remember-dismiss",
         "aria-label": "\u5173\u95ED\u63D0\u793A",
@@ -4290,35 +3528,35 @@ function RememberOverlay(props) {
     ), document.body);
   }
   if (typeof document === "undefined") return null;
-  const foot = (0, import_react17.createElement)(
+  const foot = (0, import_react10.createElement)(
     "div",
     { className: "dmo-remember-foot" },
-    (0, import_react17.createElement)(
+    (0, import_react10.createElement)(
       "span",
       { className: "dmo-row-sub", style: { marginTop: 0 } },
       "\u5B58\u5165\u540E\u53EF\u5728\u6D6E\u5C42\u91CC 30 \u79D2\u5185\u64A4\u9500"
     ),
-    (0, import_react17.createElement)(
+    (0, import_react10.createElement)(
       "div",
       { className: "dmo-hrow", style: { flex: "0 0 auto" } },
-      (0, import_react17.createElement)(Button, { onClick: close }, "\u53D6\u6D88"),
-      (0, import_react17.createElement)(Button, {
+      (0, import_react10.createElement)(Button, { onClick: close }, "\u53D6\u6D88"),
+      (0, import_react10.createElement)(Button, {
         variant: "primary",
         disabled: busy || text.trim() === "",
         onClick: submit
       }, busy ? "\u5B58\u5165\u4E2D\u2026" : "\u5B58\u4E00\u6761")
     )
   );
-  const blockedBlock = blocked === null ? null : (0, import_react17.createElement)(
+  const blockedBlock = blocked === null ? null : (0, import_react10.createElement)(
     "div",
     { className: "dmo-toast dmo-toast-err", role: "alert" },
-    (0, import_react17.createElement)("div", null, blocked.reason),
-    (0, import_react17.createElement)("div", { className: "dmo-label", style: { marginTop: 6 } }, "\u8131\u654F\u540E\u53EF\u7528\uFF1A"),
-    (0, import_react17.createElement)("div", { style: { wordBreak: "break-all" } }, truncate(blocked.masked, 120)),
-    (0, import_react17.createElement)(
+    (0, import_react10.createElement)("div", null, blocked.reason),
+    (0, import_react10.createElement)("div", { className: "dmo-label", style: { marginTop: 6 } }, "\u8131\u654F\u540E\u53EF\u7528\uFF1A"),
+    (0, import_react10.createElement)("div", { style: { wordBreak: "break-all" } }, truncate(blocked.masked, 120)),
+    (0, import_react10.createElement)(
       "div",
       { style: { marginTop: 6 } },
-      (0, import_react17.createElement)(Button, {
+      (0, import_react10.createElement)(Button, {
         small: true,
         onClick: () => {
           setText(blocked.masked);
@@ -4327,22 +3565,22 @@ function RememberOverlay(props) {
       }, "\u586B\u5165\u8131\u654F\u6587\u672C")
     )
   );
-  const body = (0, import_react17.createElement)(
+  const body = (0, import_react10.createElement)(
     "div",
     { className: "dmo-remember-body" },
-    (0, import_react17.createElement)(
+    (0, import_react10.createElement)(
       "div",
       { className: "dmo-hrow" },
-      (0, import_react17.createElement)("select", {
+      (0, import_react10.createElement)("select", {
         className: "dmo-select",
         value: kind,
         "aria-label": "\u8BB0\u5F55\u7C7B\u578B",
         onChange: (event) => {
           setKind(event.target.value);
         }
-      }, KINDS2.map((item) => (0, import_react17.createElement)("option", { key: item, value: item }, item)))
+      }, KINDS2.map((item) => (0, import_react10.createElement)("option", { key: item, value: item }, item)))
     ),
-    (0, import_react17.createElement)("textarea", {
+    (0, import_react10.createElement)("textarea", {
       ref: inputRef,
       className: "dmo-textarea dmo-remember-input",
       value: text,
@@ -4353,10 +3591,10 @@ function RememberOverlay(props) {
       }
     }),
     blockedBlock,
-    error === null ? null : (0, import_react17.createElement)("div", { className: "dmo-toast dmo-toast-err", role: "alert" }, error),
+    error === null ? null : (0, import_react10.createElement)("div", { className: "dmo-toast dmo-toast-err", role: "alert" }, error),
     foot
   );
-  const card = (0, import_react17.createElement)(
+  const card = (0, import_react10.createElement)(
     "div",
     {
       className: "dmo-remember-card",
@@ -4379,11 +3617,11 @@ function RememberOverlay(props) {
         }
       }
     },
-    (0, import_react17.createElement)(
+    (0, import_react10.createElement)(
       "div",
       { className: "dmo-remember-head" },
-      (0, import_react17.createElement)("span", { className: "dmo-remember-title" }, "\u5B58\u8FDB\u8BB0\u5FC6\u5E93"),
-      (0, import_react17.createElement)("button", {
+      (0, import_react10.createElement)("span", { className: "dmo-remember-title" }, "\u5B58\u8FDB\u8BB0\u5FC6\u5E93"),
+      (0, import_react10.createElement)("button", {
         type: "button",
         className: "dmo-remember-close",
         "aria-label": "\u5173\u95ED",
@@ -4392,7 +3630,7 @@ function RememberOverlay(props) {
     ),
     body
   );
-  const backdrop = (0, import_react17.createElement)("div", {
+  const backdrop = (0, import_react10.createElement)("div", {
     className: "dmo-remember-backdrop",
     // 点遮罩关闭；卡片内的点击不冒泡上来
     onClick: close,
@@ -4482,7 +3720,7 @@ function registerCaptureTab(ctx) {
   disposers.push(safe("sidebar.right.pane.tab.title", () => ctx.slots.inject("sidebar.right.pane.tab.title", () => ctx.slots.register({
     name: "sidebar.right.pane.tab.title",
     key: PANEL_ID
-  }, () => (0, import_react18.createElement)("span", null, "\u5FEB\u901F\u6355\u83B7")))));
+  }, () => (0, import_react11.createElement)("span", null, "\u5FEB\u901F\u6355\u83B7")))));
   return () => {
     for (const dispose of disposers) dispose();
   };
@@ -5233,953 +4471,355 @@ function installStyles() {
   };
 }
 
-// src/client/v9/styles-base.ts
-var BASE_CSS = `
-.mo-app {
-  /* \u7248\u5F0F\u6863\u4F4D\uFF08brief \xA7\u4E09 / \xA7\u56DB\uFF09 */
-  --mo-t0: 44px; --mo-t0-lh: 48px;
-  --mo-t1: 28px; --mo-t1-lh: 36px;
-  --mo-t2: 18px; --mo-t2-lh: 26px;
-  --mo-t3: 14px; --mo-t3-lh: 22px;
-  --mo-t3-lh-loose: 24px;
-  --mo-t4: 12px; --mo-t4-lh: 18px;
+// src/client/v10/styles.ts
+var STYLE_ID2 = "dsh-memory-ops-v10-style";
+var V10_CSS = `
+.mo10{
+  --graphite-950:#0B0E11; --graphite-900:#0E1114; --graphite-850:#121820;
+  --graphite-800:#151A20; --graphite-700:#1B222B; --graphite-600:#26303A;
+  --graphite-500:#3A4652; --graphite-400:#566472; --graphite-300:#7A8794;
+  --graphite-200:#9AA6B2; --graphite-100:#C7D0D9; --graphite-50:#E8ECF0;
+  --teal-600:#1F8C7E; --teal-500:#2FA593; --teal-400:#35B7A6; --teal-300:#5FD0BE;
+  --green-400:#45C08A; --green-300:#6FE0B0;
+  --blue-400:#5B8DEF; --blue-300:#8FB4FF;
+  --amber-500:#C98A22; --amber-400:#E0A53C; --amber-300:#F0C36A;
+  --red-500:#C0453A; --red-400:#E2654A; --red-300:#F08A75;
+  --bg-canvas:var(--graphite-900); --bg-panel:var(--graphite-800); --bg-raised:var(--graphite-700);
+  --border-default:var(--graphite-600); --border-subtle:var(--graphite-850); --border-strong:var(--graphite-500);
+  --text-primary:var(--graphite-50); --text-secondary:var(--graphite-200); --text-muted:var(--graphite-300);
+  --text-inverse:var(--graphite-950);
+  --interactive-primary:var(--teal-400); --interactive-hover:var(--teal-300); --on-primary:var(--graphite-950);
+  --focus-ring:var(--teal-300);
+  --tier-fact-fg:var(--green-300); --tier-fact-dot:var(--green-400); --tier-fact-soft:rgba(111,224,176,.15);
+  --tier-principle-fg:var(--blue-300); --tier-principle-dot:var(--blue-400); --tier-principle-soft:rgba(143,180,255,.15);
+  --tier-inference-fg:var(--amber-300); --tier-inference-dot:var(--amber-400); --tier-inference-soft:rgba(240,195,106,.15);
+  --status-ok:var(--green-300); --status-warn:var(--amber-300); --status-danger:var(--red-300); --status-danger-strong:var(--red-400);
+  --cost-index:var(--teal-500); --cost-resident:var(--blue-400); --cost-rules:var(--green-400); --cost-reclaim:var(--amber-400);
+  --font-sans:Inter,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono','Consolas','Microsoft YaHei',monospace;
+  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-body:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:26px; --fs-3xl:32px;
+  --lh-tight:1.2; --lh-normal:1.5; --lh-relaxed:1.7;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --r-xs:3px; --r-sm:6px; --r-md:8px; --r-lg:10px; --r-xl:14px; --r-pill:999px;
+  --size-touch:24px; --size-control:32px; --size-row:44px; --size-topbar:54px;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.35); --shadow-md:0 6px 20px rgba(0,0,0,.45);
+  --shadow-focus:0 0 0 2px var(--bg-canvas),0 0 0 4px var(--focus-ring);
+  --motion-fast:120ms; --motion-base:200ms; --motion-slow:320ms;
+  --ease:cubic-bezier(.2,.6,.2,1); --ease-emphasis:cubic-bezier(.34,1.3,.5,1);
+  --badge-h:20px; --badge-pad-x:8px; --badge-r:999px;
+  --btn-h:var(--size-control); --btn-pad-x:12px; --btn-r:var(--r-md);
+  --ledger-bar-h:14px; --treemap-r:var(--r-sm);
+  height:100%; min-height:520px; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--bg-canvas); color:var(--text-primary); font-family:var(--font-sans);
+  font-size:var(--fs-body); line-height:var(--lh-normal); -webkit-font-smoothing:antialiased;
+}
+.mo10[data-theme="light"]{
+  --bg-canvas:#F4F6F8; --bg-panel:#FFFFFF; --bg-raised:#F0F3F6;
+  --border-default:#DDE3E9; --border-subtle:#EAEEF2; --border-strong:#C4CDD6;
+  --text-primary:#101519; --text-secondary:#48535E; --text-muted:#6B7681; --text-inverse:#FFFFFF;
+  --interactive-primary:#1F8C7E; --interactive-hover:#166f64; --on-primary:#FFFFFF; --focus-ring:#1F8C7E;
+  --tier-fact-fg:#1C7A52; --tier-fact-soft:rgba(62,158,110,.14);
+  --tier-principle-fg:#2F5FB5; --tier-principle-soft:rgba(74,120,224,.12);
+  --tier-inference-fg:#8A5D0E; --tier-inference-soft:rgba(201,138,34,.14);
+  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E;
+}
+.mo10 *{box-sizing:border-box}
+.mo10 button{font-family:inherit;cursor:pointer}
+.mo10 :focus-visible{outline:none;box-shadow:var(--shadow-focus);border-radius:var(--r-sm)}
+.mo10 .mo10-grow{flex:1}
+.mo10 .mo10-muted{color:var(--text-muted)}
+.mo10 .mo10-num{font-family:var(--font-mono)}
 
-  --mo-s1: 4px; --mo-s2: 8px; --mo-s3: 12px;
-  --mo-s4: 16px; --mo-s5: 24px; --mo-s6: 32px;
+/* \u2500\u2500 topbar \u2500\u2500 */
+.mo10-topbar{height:var(--size-topbar);flex:0 0 auto;display:flex;align-items:center;gap:var(--sp-4);
+  padding:0 var(--sp-5);border-bottom:1px solid var(--border-default);background:var(--bg-panel)}
+.mo10-brand{display:flex;align-items:center;gap:var(--sp-2);font-weight:var(--fw-bold);font-size:var(--fs-lg)}
+.mo10-mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);box-shadow:0 0 0 3px rgba(53,183,166,.18)}
+.mo10-nav{display:flex;gap:3px}
+.mo10-navbtn{background:none;border:none;color:var(--text-secondary);font-size:var(--fs-md);padding:7px 13px;border-radius:var(--r-sm);font-weight:var(--fw-medium)}
+.mo10-navbtn:hover{background:var(--bg-raised);color:var(--text-primary)}
+.mo10-navbtn.on{background:rgba(53,183,166,.14);color:var(--text-primary);font-weight:var(--fw-semibold)}
+.mo10-search{display:flex;align-items:center;gap:7px;background:var(--bg-canvas);border:1px solid var(--border-default);
+  border-radius:var(--r-sm);padding:7px 11px;color:var(--text-muted);font-size:var(--fs-sm);width:220px}
+.mo10-search input{background:none;border:none;color:var(--text-primary);font-family:inherit;font-size:var(--fs-sm);width:100%;outline:none}
+.mo10-avatar{width:28px;height:28px;border-radius:50%;background:var(--interactive-primary);color:var(--on-primary);
+  border:none;display:flex;align-items:center;justify-content:center;font-size:var(--fs-sm);font-weight:var(--fw-bold)}
+.mo10-ledgerbtn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:var(--r-sm);
+  border:1px solid var(--border-default);background:var(--bg-raised);color:var(--text-primary);font-size:var(--fs-sm)}
+.mo10-ledgerbtn b{font-family:var(--font-mono);color:var(--interactive-primary)}
 
-  --mo-r-flat: 0;
-  --mo-r-control: 6px;
-  --mo-r-overlay: 10px;
+/* \u2500\u2500 main \u2500\u2500 */
+.mo10-main{flex:1;min-height:0;overflow:auto;padding:var(--sp-4) var(--sp-5)}
+.mo10-notice{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin:0 var(--sp-5);margin-top:var(--sp-3);
+  padding:8px 12px;border-radius:var(--r-md);font-size:var(--fs-sm);border:1px solid var(--border-default);background:var(--bg-raised)}
+.mo10-notice[data-tone="ok"]{border-color:rgba(69,192,138,.4)}
+.mo10-notice[data-tone="err"]{border-color:var(--status-danger-strong);color:var(--status-danger)}
+.mo10-notice button{margin-left:auto;background:none;border:none;color:var(--interactive-primary);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
 
-  --mo-w-rail: 212px;
-  --mo-w-insp: 360px;
-  --mo-h-topbar: 72px;
-  --mo-h-status: 28px;
-  --mo-h-band: 72px;
-  --mo-h-band-folded: 28px;
-  --mo-w-prose: 720px;
+/* \u2500\u2500 generic \u2500\u2500 */
+.mo10-panel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden}
+.mo10-panel-h{padding:11px 14px;border-bottom:1px solid var(--border-default);font-size:var(--fs-md);font-weight:var(--fw-semibold);display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
+.mo10-panel-h .mo10-hint{font-size:var(--fs-xs);font-weight:var(--fw-regular);color:var(--text-muted)}
+.mo10-panel-b{padding:12px 14px;overflow:hidden}
+.mo10-btn{border:1px solid var(--border-default);background:var(--bg-raised);color:var(--text-primary);
+  border-radius:var(--r-md);padding:0 var(--sp-3);height:var(--size-control);font-size:var(--fs-sm);
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  transition:background var(--motion-fast) var(--ease),border-color var(--motion-fast) var(--ease)}
+.mo10-btn:hover{background:var(--border-default)}
+.mo10-btn.pri{background:var(--interactive-primary);border-color:var(--interactive-primary);color:var(--on-primary);font-weight:var(--fw-semibold)}
+.mo10-btn.pri:hover{background:var(--interactive-hover);border-color:var(--interactive-hover)}
+.mo10-btn.danger{color:var(--status-danger)}
+.mo10-btn.sm{height:26px;padding:0 9px;font-size:var(--fs-xs)}
+.mo10-btn:disabled{opacity:.5;cursor:not-allowed}
+.mo10-badge{display:inline-flex;align-items:center;gap:5px;height:var(--badge-h);padding:0 var(--badge-pad-x);border-radius:var(--badge-r);font-size:var(--fs-xs);font-weight:var(--fw-semibold);white-space:nowrap}
+.mo10-b-fact{background:var(--tier-fact-soft);color:var(--tier-fact-fg)}
+.mo10-b-pr{background:var(--tier-principle-soft);color:var(--tier-principle-fg)}
+.mo10-b-inf{background:var(--tier-inference-soft);color:var(--tier-inference-fg)}
+.mo10-b-gray{background:var(--bg-raised);color:var(--text-muted)}
+.mo10-b-bad{background:rgba(226,101,74,.15);color:var(--status-danger)}
+.mo10-b-ok{background:rgba(69,192,138,.14);color:var(--status-ok)}
+.mo10-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.mo10-chip{font-size:var(--fs-xs);padding:4px 9px;border-radius:var(--r-sm);background:var(--bg-canvas);border:1px solid var(--border-default);color:var(--text-muted)}
+.mo10-chip.on{background:rgba(53,183,166,.14);border-color:transparent;color:var(--text-primary);font-weight:var(--fw-semibold)}
+.mo10-sec{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.mo10-tinybar{height:6px;border-radius:3px;background:var(--border-default);overflow:hidden}
+.mo10-tinybar i{display:block;height:100%;border-radius:3px;background:var(--interactive-primary);transition:width var(--motion-slow) var(--ease)}
 
-  --mo-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --mo-ease: cubic-bezier(0.2, 0, 0, 1);
-  --mo-dur-state: 120ms;
-  --mo-dur-insp: 180ms;
+/* \u2500\u2500 today \u2500\u2500 */
+.mo10-today{display:flex;flex-direction:column;gap:12px}
+.mo10-coststrip{display:flex;align-items:center;gap:22px;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px 18px;flex-wrap:wrap}
+.mo10-coststrip .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-coststrip .big{font-size:var(--fs-2xl);font-weight:var(--fw-black);line-height:1.1;font-family:var(--font-mono)}
+.mo10-coststrip .big small{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-muted);font-family:var(--font-sans)}
+.mo10-stack{display:flex;height:var(--ledger-bar-h);border-radius:5px;overflow:hidden;width:330px;background:var(--border-default)}
+.mo10-stack i{height:100%;transition:width var(--motion-slow) var(--ease)}
+.mo10-legend{display:flex;gap:14px;font-size:var(--fs-xs);color:var(--text-muted);margin-top:7px;flex-wrap:wrap}
+.mo10-legend b{color:var(--text-primary);font-weight:var(--fw-semibold);font-family:var(--font-mono)}
+.mo10-lg{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.mo10-kpis{display:flex;gap:12px}
+.mo10-kpi{flex:1;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px 14px;position:relative;overflow:hidden}
+.mo10-kpi .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-kpi .val{font-size:var(--fs-xl);font-weight:var(--fw-black);margin:3px 0 2px;font-family:var(--font-mono)}
+.mo10-kpi .val small{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--text-muted);font-family:var(--font-sans)}
+.mo10-kpi .sub{font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-kpi .viz{position:absolute;right:12px;top:12px}
+.mo10-main2{display:grid;grid-template-columns:1.55fr 1fr;gap:12px;min-height:0}
+.mo10-rightcol{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mo10-act{display:flex;align-items:center;gap:12px;padding:11px 10px;border-bottom:1px solid var(--border-subtle)}
+.mo10-act:last-child{border-bottom:none}
+.mo10-act .txt{flex:1;min-width:0}
+.mo10-act .txt .t{font-size:var(--fs-md);font-weight:var(--fw-semibold);line-height:1.35}
+.mo10-act .txt .m{font-size:var(--fs-xs);color:var(--text-muted);margin-top:4px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.mo10-impact{font-size:var(--fs-xs);color:var(--text-muted);text-align:right;white-space:nowrap;line-height:1.4}
+.mo10-impact b{color:var(--interactive-primary);font-weight:var(--fw-bold);font-family:var(--font-mono)}
+.mo10-actbtns{display:flex;gap:6px;flex-wrap:wrap}
+.mo10-lrow{display:flex;align-items:center;gap:9px;padding:8px 0;border-bottom:1px dashed var(--border-subtle)}
+.mo10-lrow:last-child{border-bottom:none}
+.mo10-lrow .nm{width:118px;font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo10-lrow .bar{flex:1}
+.mo10-lrow .tk{width:52px;text-align:right;font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+.mo10-off{opacity:.45;text-decoration:line-through}
+.mo10-health3{display:flex;gap:14px;align-items:center}
+.mo10-kv{font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-kv b{display:block;font-size:var(--fs-lg);color:var(--text-primary);font-weight:var(--fw-bold);font-family:var(--font-mono)}
+.mo10-fn{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);margin:6px 0}
+.mo10-fn .fl{width:56px;color:var(--text-muted)}
+.mo10-fn .fb{height:14px;border-radius:4px}
+.mo10-fn .fv{width:40px;text-align:right;font-family:var(--font-mono);font-weight:var(--fw-semibold)}
+.mo10-brow{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);margin:7px 0}
+.mo10-brow .bl{width:56px;color:var(--text-muted)}
+.mo10-brow .bt{flex:1;height:8px;background:var(--border-default);border-radius:4px;overflow:hidden}
+.mo10-brow .bt i{display:block;height:100%;border-radius:4px}
+.mo10-brow .bv{width:20px;text-align:right;font-family:var(--font-mono);font-weight:var(--fw-semibold)}
 
-  height: 100%;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: var(--mo-h-topbar) minmax(0, 1fr) var(--mo-h-status);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh);
-  -webkit-font-smoothing: antialiased;
-  line-break: strict;
-  overflow: hidden;
-}
-.mo-app *,
-.mo-app *::before,
-.mo-app *::after { box-sizing: border-box; }
-/*
- * \u63A7\u4EF6\u7EE7\u627F\u5B57\u8272 \u2014\u2014 \u7528 :where() \u628A\u7279\u5F02\u6027\u538B\u5230 0\u3002
- *
- * \u65E9\u5148\u5199\u6210 ".mo-app button { color: inherit }"\uFF08\u7279\u5F02\u6027 0,1,1\uFF09\uFF0C
- * \u5B83\u538B\u8FC7\u4E86\u540E\u9762 .mo-btn-ink \u7684 color\uFF080,1,0\uFF09\uFF0C\u7ED3\u679C\u58A8\u5757\u6309\u94AE\u53D8\u6210
- * \u300C\u9ED1\u5E95\u9ED1\u5B57\u300D\u2014\u2014\u6309\u94AE\u5728\u90A3\u513F\uFF0C\u5B57\u770B\u4E0D\u89C1\u3002\u622A\u56FE\u624D\u53D1\u73B0\u7684\u3002
- *
- * \u26A0\uFE0F \u8FD9\u6BB5\u6CE8\u91CA\u91CC\u4E0D\u8BB8\u51FA\u73B0\u53CD\u5F15\u53F7\uFF1A\u672C\u6587\u4EF6\u6574\u4F53\u662F\u6A21\u677F\u5B57\u7B26\u4E32\uFF0C\u4E00\u4E2A\u53CD\u5F15\u53F7
- * \u4F1A\u628A\u5B57\u7B26\u4E32\u63D0\u524D\u95ED\u5408\uFF0C\u540E\u9762\u7684 CSS \u5168\u53D8\u6210\u4EE3\u7801\u3002
- */
-.mo-app :where(button, input, textarea, select) { font: inherit; color: inherit; }
+/* \u2500\u2500 board \u2500\u2500 */
+.mo10-boardwrap{display:flex;flex-direction:column;gap:14px;height:100%}
+.mo10-subbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.mo10-subbar h2{font-size:var(--fs-2xl);font-weight:var(--fw-black);letter-spacing:-.01em;margin:0}
+.mo10-board{display:flex;gap:11px;flex:1;min-height:0;overflow:auto}
+.mo10-col{flex:1;min-width:198px;display:flex;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
+.mo10-col.drop{outline:2px dashed var(--interactive-primary);outline-offset:-4px;background:rgba(53,183,166,.06)}
+.mo10-col-h{padding:10px 12px;display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--border-default)}
+.mo10-col-h .nm{font-size:var(--fs-md);font-weight:var(--fw-bold)}
+.mo10-col-h .cnt{font-size:var(--fs-xs);font-weight:var(--fw-bold);color:var(--on-primary);border-radius:20px;padding:1px 8px}
+.mo10-col-h .vol{margin-left:auto;font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+.mo10-colbar{height:3px;opacity:.55}
+.mo10-cards{flex:1;overflow:auto;padding:9px;display:flex;flex-direction:column;gap:9px}
+.mo10-card{background:var(--bg-raised);border:1px solid var(--border-default);border-radius:var(--r-md);padding:10px 11px;cursor:grab}
+.mo10-card:active{cursor:grabbing}
+.mo10-card.dragging{opacity:.45}
+.mo10-card .bt{font-size:var(--fs-sm);font-weight:var(--fw-semibold);line-height:1.4;margin-bottom:6px}
+.mo10-card .bmeta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.mo10-card .brow2{display:flex;align-items:center;gap:7px;margin:6px 0;font-size:var(--fs-xs)}
+.mo10-card .brow2 .blab{width:26px;color:var(--text-muted);flex:0 0 auto}
+.mo10-card .brow2 .tb2bar{flex:1;height:5px;background:var(--border-default);border-radius:3px;overflow:hidden}
+.mo10-card .brow2 .tb2bar i{display:block;height:100%;background:var(--interactive-primary);border-radius:3px}
+.mo10-card .brow2 .bnum{font-family:var(--font-mono);color:var(--text-muted)}
+.mo10-card .bacts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.mo10-card .bacts .mo10-btn{flex:1}
+.mo10-card.info{background:var(--bg-canvas);cursor:default}
+.mo10-bempty{font-size:var(--fs-xs);color:var(--text-muted);padding:16px 6px;text-align:center}
+.mo10-bhead{display:flex;gap:6px;align-items:flex-start}
+.mo10-bhead .bt{flex:1;margin-bottom:0}
+.mo10-grip{cursor:grab;color:var(--text-muted);font-size:15px;line-height:1;padding:1px 2px;touch-action:none;user-select:none}
 
-.mo-num {
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* \u2500\u2500 library \u2500\u2500 */
+.mo10-lib{display:flex;flex-direction:column;gap:14px;height:100%}
+.mo10-seg{display:flex;background:var(--bg-raised);border-radius:var(--r-md);padding:3px}
+.mo10-seg button{background:none;border:none;color:var(--text-muted);font-size:var(--fs-sm);font-weight:var(--fw-semibold);padding:6px 14px;border-radius:6px}
+.mo10-seg button.on{background:var(--bg-panel);color:var(--text-primary);box-shadow:var(--shadow-sm)}
+.mo10-libbody{display:grid;grid-template-columns:210px 1fr;gap:14px;flex:1;min-height:0}
+.mo10-filters{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.mo10-fbox{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:11px 12px}
+.mo10-fbox .mo10-sec{margin-bottom:9px}
+.mo10-fitem{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:5px 6px;border-radius:6px;color:var(--text-primary);background:none;border:none;width:100%;text-align:left}
+.mo10-fitem:hover{background:var(--bg-raised)}
+.mo10-fitem.on{background:rgba(53,183,166,.12)}
+.mo10-fitem .fb{height:6px;border-radius:3px;background:var(--border-default);flex:1;overflow:hidden}
+.mo10-fitem .fb i{display:block;height:100%;background:var(--interactive-primary)}
+.mo10-fitem .fc{width:26px;text-align:right;color:var(--text-muted);font-size:var(--fs-xs);font-family:var(--font-mono)}
+.mo10-contentpane,.mo10-costpane{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.mo10-listpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
+.mo10-li{display:flex;align-items:center;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;color:inherit}
+.mo10-li:last-child{border-bottom:none}
+.mo10-li:hover{background:var(--bg-raised)}
+.mo10-li.sel{background:rgba(53,183,166,.12);box-shadow:inset 2px 0 0 var(--interactive-primary)}
+.mo10-li .txt{flex:1;min-width:0;display:block}
+.mo10-li .t{font-size:var(--fs-md);font-weight:var(--fw-semibold)}
+.mo10-li .m{font-size:var(--fs-xs);color:var(--text-muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mo10-li .right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.mo10-li .sz{width:64px;text-align:right}
+.mo10-li .sz .tk{font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
+.mo10-tmap{position:relative;height:240px;background:var(--bg-raised);border-radius:var(--r-sm);overflow:hidden}
+.mo10-tmblock{position:absolute;border:none;border-radius:6px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;transition:filter var(--motion-fast)}
+.mo10-tmblock:hover{filter:brightness(1.08)}
+.mo10-tmblock:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px rgba(0,0,0,.55)}
+.mo10-tmblock .nm{font-size:var(--fs-sm);font-weight:var(--fw-bold);line-height:1.2}
+.mo10-tmblock .tk{font-size:var(--fs-xs);opacity:.92;font-family:var(--font-mono)}
+.mo10-tmblock .heat{position:absolute;right:7px;top:7px;font-size:9.5px;background:rgba(0,0,0,.28);padding:1px 5px;border-radius:5px}
+.mo10-legend2{display:flex;align-items:center;gap:10px;font-size:var(--fs-xs);color:var(--text-muted);margin-top:8px;flex-wrap:wrap}
+.mo10-heatscale{display:flex;gap:3px}
+.mo10-heatscale i{width:14px;height:8px;border-radius:2px}
 
-/* ---------- \u9876\u6761\uFF0872\uFF09\uFF1A\u54C1\u724C + \u5206\u533A\u540D | \u5224\u5B9A\u53E5 | T0 \u8BFB\u6570 + \u5355\u4F4D ---------- */
-.mo-topbar {
-  display: grid;
-  grid-template-columns: var(--mo-w-rail) minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--mo-s5);
-  padding: 0 var(--mo-s5);
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-}
-.mo-brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mo-brand-name {
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh);
-  font-weight: 600;
-  letter-spacing: 0;
-}
-.mo-brand-scope {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mo-lede {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh-loose);
-  color: var(--dsw-alias-label-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mo-readout { display: flex; align-items: baseline; gap: var(--mo-s2); }
-.mo-t0 {
-  font-size: var(--mo-t0);
-  line-height: var(--mo-t0-lh);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-}
-.mo-unit {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
+/* \u2500\u2500 detail \u2500\u2500 */
+.mo10-detail{display:flex;flex-direction:column;gap:12px;height:100%}
+.mo10-crumbs{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
+.mo10-dbody{display:grid;grid-template-columns:250px 1fr 280px;gap:12px;flex:1;min-height:0}
+.mo10-dleft{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:auto}
+.mo10-dcenter{display:flex;flex-direction:column;gap:12px;overflow:auto;padding-right:2px;min-width:0}
+.mo10-dright{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.mo10-dhead .t{font-size:var(--fs-2xl);font-weight:var(--fw-black);line-height:1.25;letter-spacing:-.01em}
+.mo10-dhead .meta{display:flex;gap:8px;align-items:center;margin-top:9px;flex-wrap:wrap}
+.mo10-content{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:14px 16px;font-size:var(--fs-body);line-height:var(--lh-relaxed);white-space:pre-wrap;word-break:break-word}
+.mo10-tw{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:13px 16px}
+.mo10-tw .mo10-sec{margin-bottom:11px}
+.mo10-axis{margin-bottom:12px}
+.mo10-axis .lab{font-size:var(--fs-xs);color:var(--text-muted);margin-bottom:5px;display:flex;justify-content:space-between;gap:8px}
+.mo10-axis .track{height:12px;border-radius:6px;background:var(--bg-raised);position:relative;overflow:hidden}
+.mo10-axis .track i{position:absolute;top:0;height:100%;border-radius:6px}
+.mo10-axis .track .mk{position:absolute;top:-2px;width:2px;height:16px;background:var(--text-primary)}
+.mo10-evi{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:4px 16px}
+.mo10-evi-h{padding:11px 0;border-bottom:1px solid var(--border-default);font-size:var(--fs-md);font-weight:var(--fw-bold);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mo10-ev{display:flex;gap:11px;padding:8px 0;position:relative}
+.mo10-ev .rail{width:2px;background:var(--border-default);position:absolute;left:5px;top:16px;bottom:-8px}
+.mo10-ev:last-child .rail{display:none}
+.mo10-ev .kd{width:12px;height:12px;border-radius:50%;border:2px solid var(--interactive-primary);background:var(--bg-panel);margin-top:2px;flex:0 0 auto;z-index:1}
+.mo10-ev .bd{flex:1;min-width:0}
+.mo10-ev .r1{font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
+.mo10-ev .r2{font-size:var(--fs-xs);color:var(--text-muted);margin-top:2px;line-height:1.5}
+.mo10-actor{font-size:9.5px;padding:1px 6px;border-radius:4px;font-weight:var(--fw-bold);margin-right:6px}
+.mo10-a-human{background:var(--tier-fact-soft);color:var(--tier-fact-fg)}
+.mo10-a-agent{background:var(--tier-principle-soft);color:var(--tier-principle-fg)}
+.mo10-a-system{background:var(--tier-inference-soft);color:var(--tier-inference-fg)}
+.mo10-sbox{border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px 14px;background:var(--bg-panel)}
+.mo10-sbox .label{font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-sbox .big{font-size:var(--fs-xl);font-weight:var(--fw-black);margin:3px 0;font-family:var(--font-mono)}
+.mo10-sbox .big small{font-size:var(--fs-sm);color:var(--text-muted);font-family:var(--font-sans);font-weight:var(--fw-semibold)}
+.mo10-chart{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:8px}
+.mo10-chart i{flex:1;background:var(--interactive-primary);border-radius:2px 2px 0 0;opacity:.8}
+.mo10-vis{list-style:none;margin:0;padding:0}
+.mo10-vis li{font-size:var(--fs-xs);color:var(--text-muted);margin:5px 0;padding-left:14px;position:relative;line-height:1.5}
+.mo10-vis li::before{content:"\xB7";position:absolute;left:4px;color:var(--interactive-primary);font-weight:800}
+.mo10-vis li.ok b{color:var(--status-ok)}
+.mo10-vis li.bad{color:var(--status-danger)}
+.mo10-acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.mo10-acts .mo10-btn{height:36px;width:100%}
 
-/* ---------- \u5DE5\u4F5C\u533A\u4E09\u680F\uFF1A212 / 1fr / 360\uFF0C\u5217\u95F4\u8DDD 24 ---------- */
-.mo-workarea {
-  display: grid;
-  grid-template-columns: var(--mo-w-rail) minmax(0, 1fr) var(--mo-w-insp);
-  column-gap: var(--mo-s5);
-  padding: 0 var(--mo-s5);
-  min-height: 0;
-}
+/* \u2500\u2500 rhythm \u2500\u2500 */
+.mo10-rhythm{display:grid;grid-template-columns:280px 1fr 260px;gap:12px;height:100%;min-height:0}
+.mo10-calcol{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.mo10-hero{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:16px}
+.mo10-hero .date{font-size:var(--fs-xs);color:var(--text-muted);letter-spacing:.03em}
+.mo10-hero .judge{font-size:var(--fs-xl);font-weight:var(--fw-black);line-height:1.35;margin:8px 0 14px}
+.mo10-hero .judge b{color:var(--interactive-primary)}
+.mo10-duo{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.mo10-calpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:14px}
+.mo10-wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;font-size:var(--fs-xs);color:var(--text-muted);text-align:center;margin-bottom:5px}
+.mo10-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.mo10-day{height:40px;border-radius:6px;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 6px;font-size:var(--fs-xs);color:var(--text-secondary);border:none;cursor:pointer;font-family:inherit;background:var(--bg-raised);transition:outline var(--motion-fast)}
+.mo10-day.blank{background:transparent;cursor:default}
+.mo10-day.h1{background:rgba(224,165,60,.20);color:var(--tier-inference-fg)}
+.mo10-day.h2{background:rgba(224,165,60,.46);color:#1a1206;font-weight:700}
+.mo10-day.h3{background:rgba(201,138,34,.8);color:#1a1206;font-weight:800}
+.mo10-day.sel{outline:2px solid var(--interactive-primary);outline-offset:-2px}
+.mo10-three{display:flex;gap:12px}
+.mo10-task{flex:1;min-width:0;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px;display:flex;flex-direction:column;gap:8px}
+.mo10-task .tt{font-size:var(--fs-md);font-weight:var(--fw-bold);line-height:1.4}
+.mo10-task .imp{font-size:var(--fs-xs);color:var(--text-secondary);line-height:1.6}
+.mo10-task .imp b{color:var(--text-primary)}
+.mo10-task .cost{font-size:var(--fs-xs);color:var(--status-danger);background:rgba(226,101,74,.10);border-radius:6px;padding:5px 8px}
+.mo10-task .tag{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.06em;color:var(--interactive-primary)}
 
-/* ---------- \u5DE6\u8F68\uFF1Atablist + \u8BA1\u6570 ---------- */
-.mo-rail {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 94%, var(--dsw-alias-label-primary) 6%);
-  border-right: 1px solid var(--dsw-alias-border-l3);
-  padding: var(--mo-s4) 0 var(--mo-s3);
-}
-.mo-rail-list { list-style: none; margin: 0; padding: 0; }
-.mo-tab {
-  position: relative;
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--mo-s2);
-  width: 100%;
-  min-height: 44px;
-  padding: 0 var(--mo-s4);
-  border: 0;
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--mo-dur-state) var(--mo-ease), color var(--mo-dur-state) var(--mo-ease);
-}
-.mo-tab-idx {
-  font-family: var(--mo-mono);
-  font-size: var(--mo-t4);
-  color: var(--dsw-alias-label-tertiary);
-}
-.mo-tab-label { font-size: var(--mo-t3); }
-.mo-tab-count {
-  font-family: var(--mo-mono);
-  font-size: var(--mo-t4);
-  color: var(--dsw-alias-label-secondary);
-  font-variant-numeric: tabular-nums;
-}
-.mo-tab[aria-selected="true"] {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-.mo-tab[aria-selected="true"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--dsw-alias-state-business-primary);
-}
-.mo-tab[aria-selected="true"] .mo-tab-idx { color: var(--dsw-alias-label-secondary); }
+/* \u2500\u2500 ledger drawer \u2500\u2500 */
+.mo10-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9000;display:flex;justify-content:flex-end}
+.mo10-drawer{width:min(460px,92vw);height:100%;background:var(--bg-panel);border-left:1px solid var(--border-strong);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-md)}
+.mo10-drawer-h{padding:14px 16px;border-bottom:1px solid var(--border-default);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mo10-drawer-h h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}
+.mo10-drawer-b{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.mo10-drow{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px dashed var(--border-subtle)}
+.mo10-drow:last-child{border-bottom:none}
+.mo10-drow .top{display:flex;align-items:center;gap:8px}
+.mo10-drow .nm{flex:1;font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
+.mo10-drow .tk{font-family:var(--font-mono);font-size:var(--fs-xs);color:var(--text-muted)}
+.mo10-drow .meta{font-size:var(--fs-xs);color:var(--text-muted);display:flex;gap:10px;flex-wrap:wrap}
+.mo10-drow.big .nm{font-size:var(--fs-md)}
+.mo10-drow .mo10-tinybar{height:8px}
 
-/* ---------- \u4E2D\u680F\uFF1A\u4E0A\u5E26\u300C\u6BCF\u8BF7\u6C42\u90FD\u5728\u300D+ \u56DE\u6267\u6761 + \u6E05\u5355 ---------- */
-.mo-center {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.mo-center:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -1px;
-}
-.mo-band {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: var(--mo-s3);
-  height: var(--mo-h-band);
-  padding: 0 var(--mo-s4);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-}
-.mo-band::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: var(--mo-s3);
-  bottom: var(--mo-s3);
-  width: 2px;
-  background: var(--dsw-alias-state-business-primary);
-}
-.mo-band[data-folded="true"] { height: var(--mo-h-band-folded); }
-.mo-band[data-folded="true"] .mo-band-note,
-.mo-band[data-folded="true"] .mo-band-figure-unit { display: none; }
-.mo-band-tag {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  letter-spacing: 0.08em;
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-.mo-band-note {
-  min-width: 0;
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mo-band-figure { display: flex; align-items: baseline; gap: var(--mo-s1); }
-.mo-band-figure .mo-value {
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--mo-t2);
-  line-height: var(--mo-t2-lh);
-  font-weight: 600;
-}
-.mo-band-figure-unit {
-  font-size: var(--mo-t4);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-pane {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--mo-s4) 0;
-}
-/* \u5199\u64CD\u4F5C\u56DE\u6267\uFF1A\u4EFB\u4F55\u5206\u533A\u7684\u56DE\u6267\u90FD\u843D\u5728\u540C\u4E00\u6761\u5E26\u4E0A\uFF0C\u64A4\u9500\u6309\u94AE\u4E0D\u4F1A\u56E0\u4E3A\u6362\u4E86\u5206\u533A\u5C31\u6D88\u5931\u3002 */
-.mo-notice-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--mo-s2);
-  padding: var(--mo-s2) var(--mo-s4);
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-notice-bar[data-tone="err"] { border-bottom-color: var(--dsw-alias-state-error-primary); }
-.mo-pane-inner { padding-right: var(--mo-s4); }
+/* \u2500\u2500 state blocks \u2500\u2500 */
+.mo10-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px 20px;text-align:center;border:1px dashed var(--border-default);border-radius:var(--r-lg);background:var(--bg-panel)}
+.mo10-state h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}
+.mo10-state p{margin:0;font-size:var(--fs-sm);color:var(--text-muted);max-width:560px;line-height:1.6}
+.mo10-state .hint{font-family:var(--font-mono);font-size:var(--fs-xs)}
+.mo10-skel{display:flex;flex-direction:column;gap:8px}
+.mo10-skel i{display:block;height:44px;border-radius:var(--r-md);background:linear-gradient(90deg,var(--bg-raised),var(--border-default),var(--bg-raised));background-size:200% 100%;animation:mo10-shimmer 1.4s infinite}
+@keyframes mo10-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
-/* ---------- \u6E05\u5355\u884C\uFF1A\u6807\u9898 / \u5F52\u5C5E / \u6570\u5B57 / \u72B6\u6001 + \u5143\u4FE1\u606F\u72EC\u7ACB\u884C ---------- */
-.mo-rows { list-style: none; margin: 0; padding: 0; }
-.mo-row-item { margin: 0; }
-.mo-row-button {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px 96px 88px;
-  grid-template-areas:
-    "title src num state"
-    "meta  meta meta meta";
-  align-items: baseline;
-  column-gap: var(--mo-s4);
-  row-gap: 2px;
-  width: 100%;
-  min-height: 44px;
-  padding: var(--mo-s2) var(--mo-s3) var(--mo-s2) var(--mo-s4);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--mo-dur-state) var(--mo-ease);
+/* \u2500\u2500 responsive \u2500\u2500 */
+@media (max-width:1100px){
+  .mo10-main2{grid-template-columns:1fr}
+  .mo10-dbody{grid-template-columns:1fr}
+  .mo10-libbody{grid-template-columns:1fr}
+  .mo10-rhythm{grid-template-columns:1fr}
+  .mo10-board{flex-wrap:wrap}
+  .mo10-col{flex-basis:46%}
 }
-.mo-row-button[aria-current="true"] { background: var(--dsw-alias-card-fill-hover); }
-.mo-row-title {
-  grid-area: title;
-  max-width: var(--mo-w-prose);
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh);
-  color: var(--dsw-alias-label-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+@media (max-width:768px){
+  .mo10-search{display:none}
+  .mo10-main{padding:12px}
+  .mo10-kpis{flex-wrap:wrap}
+  .mo10-kpi{flex-basis:45%}
+  .mo10-subbar h2{font-size:var(--fs-xl)}
+  .mo10-board{flex-direction:column;flex-wrap:nowrap;overflow:auto}
+  .mo10-col{flex:0 0 auto;min-width:100%;max-height:none}
+  .mo10-three{flex-direction:column}
+  .mo10-rhythm{grid-template-columns:1fr}
 }
-.mo-row-title[data-dense="true"] { -webkit-line-clamp: 1; }
-.mo-row-col {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mo-row-col-src { grid-area: src; }
-.mo-row-col-num {
-  grid-area: num;
-  text-align: right;
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-}
-.mo-row-col-state { grid-area: state; }
-.mo-row-meta {
-  grid-area: meta;
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* \u72B6\u6001\u523B\u5EA6\uFF1A2px \u6EE1\u884C\u9AD8\uFF0C\u6587\u5B57\u72B6\u6001\u8BCD\u540C\u65F6\u5B58\u5728\uFF08\u4E0D\u53EA\u9760\u989C\u8272\uFF09 */
-.mo-tonebar {
-  position: absolute;
-  left: 0;
-  top: var(--mo-s2);
-  bottom: var(--mo-s2);
-  width: 2px;
-}
-.mo-tonebar-inline {
-  display: inline-block;
-  width: 2px;
-  height: 10px;
-  margin-right: var(--mo-s1);
-  vertical-align: -1px;
-}
-.mo-tone-ok { background: var(--dsw-alias-state-success-primary); }
-.mo-tone-warn { background: var(--dsw-alias-state-warn-primary); }
-.mo-tone-err { background: var(--dsw-alias-state-error-primary); }
-.mo-tone-idle { background: var(--dsw-alias-state-idle-primary); }
-
-/* ---------- \u8868\u5934 ---------- */
-.mo-table-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px 96px 88px;
-  column-gap: var(--mo-s4);
-  padding: var(--mo-s2) var(--mo-s3) var(--mo-s2) var(--mo-s4);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  letter-spacing: 0.08em;
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-table-head .mo-is-num { text-align: right; }
-
-/* ---------- \u6BB5\u843D\u6807\u9898 ---------- */
-.mo-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--mo-s3);
-  margin: var(--mo-s4) 0 var(--mo-s1);
-  padding-right: var(--mo-s4);
-}
-.mo-section-head:first-child { margin-top: 0; }
-.mo-section-title {
-  margin: 0;
-  font-size: var(--mo-t2);
-  line-height: var(--mo-t2-lh);
-  font-weight: 600;
-}
-.mo-section-note {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* ---------- \u6309\u94AE\uFF08\u5706\u89D2 6\uFF1B\u4E3B\u64CD\u4F5C\u58A8\u5757\uFF09 ---------- */
-.mo-btn,
-.mo-btn-ink,
-.mo-btn-ghost,
-.mo-remember-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 88px;
-  min-height: 32px;
-  padding: 0 var(--mo-s4);
-  border-radius: var(--mo-r-control);
-  border: 1px solid transparent;
-  font: inherit;
-  font-size: var(--mo-t3);
-  cursor: pointer;
-  transition: background-color var(--mo-dur-state) var(--mo-ease), filter var(--mo-dur-state) var(--mo-ease), opacity var(--mo-dur-state) var(--mo-ease);
-}
-.mo-btn { background: none; color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-border-l3); }
-.mo-btn-ink { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base); }
-.mo-btn-ghost { background: none; color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l3); }
-.mo-btn[disabled],
-.mo-btn-ink[disabled],
-.mo-btn-ghost[disabled] { opacity: 0.45; cursor: not-allowed; }
-.mo-textlink {
-  border: 0;
-  background: none;
-  padding: 0;
-  color: var(--dsw-alias-link);
-  font: inherit;
-  font-size: var(--mo-t4);
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* ---------- \u72B6\u6001\u5757 / \u9AA8\u67B6\uFF0844px \u7B49\u9AD8\uFF0C\u4E0D\u4F4D\u79FB\uFF09 ---------- */
-.mo-state-block { max-width: var(--mo-w-prose); padding: var(--mo-s5) 0 var(--mo-s5) var(--mo-s4); }
-.mo-state-title { margin: 0 0 var(--mo-s2); font-size: var(--mo-t2); line-height: var(--mo-t2-lh); font-weight: 600; }
-.mo-state-text {
-  margin: 0 0 var(--mo-s3);
-  max-width: 640px;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh-loose);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-state-hint {
-  margin: 0 0 var(--mo-s3);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-state-empty { padding-left: var(--mo-s4); }
-.mo-state-error {
-  border-left: 2px solid var(--dsw-alias-state-error-primary);
-  padding-left: var(--mo-s3);
-}
-.mo-skel-wrap { padding: var(--mo-s3) var(--mo-s4) 0 0; }
-.mo-skel-row {
-  height: 44px;
-  margin-bottom: var(--mo-s1);
-  background: var(--dsw-alias-bg-skeleton);
-  animation: mo-skel-breathe 1.2s ease-in-out infinite;
-}
-.mo-skel-note {
-  margin: var(--mo-s2) 0 0;
-  font-size: var(--mo-t4);
-  color: var(--dsw-alias-label-secondary);
-}
-@keyframes mo-skel-breathe {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
-/* ---------- \u68C0\u89C6\u680F\uFF08aside\uFF0C360\uFF09 ---------- */
-.mo-insp {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 94%, var(--dsw-alias-label-primary) 6%);
-  border-left: 1px solid var(--dsw-alias-border-l3);
-}
-.mo-insp-head {
-  padding: var(--mo-s5) var(--mo-s5) var(--mo-s3);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-}
-.mo-insp-title { margin: 0; font-size: var(--mo-t1); line-height: var(--mo-t1-lh); font-weight: 600; overflow-wrap: anywhere; }
-.mo-insp-sub {
-  margin: var(--mo-s1) 0 0;
-  font-family: var(--mo-mono);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow-wrap: anywhere;
-}
-.mo-insp-body {
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--mo-s4) var(--mo-s5);
-  transition: opacity var(--mo-dur-insp) var(--mo-ease);
-}
-.mo-insp-foot {
-  display: flex;
-  gap: var(--mo-s2);
-  justify-content: flex-end;
-  padding: var(--mo-s3) var(--mo-s5) var(--mo-s4);
-  border-top: 1px solid var(--dsw-alias-border-l2);
-}
-.mo-insp-foot[hidden] { display: none; }
-
-/* \u5C5E\u6027\u8868 */
-.mo-props { margin: 0; }
-.mo-prop {
-  display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  column-gap: var(--mo-s2);
-  padding: 2px 0;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-}
-.mo-prop:last-child { border-bottom: 0; }
-.mo-prop dt { color: var(--dsw-alias-label-secondary); }
-.mo-prop dd {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.mo-insp-text {
-  margin: var(--mo-s3) 0 0;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh-loose);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-insp-label {
-  margin: var(--mo-s4) 0 var(--mo-s1);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  letter-spacing: 0.08em;
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-insp-body .mo-verdicts + .mo-section-head {
-  margin-top: var(--mo-s4);
-  padding-top: var(--mo-s3);
-  border-top: 1px solid var(--dsw-alias-border-l1);
-}
-
-/* \u6821\u9A8C\u884C\uFF1A\u62D2 / \u8B66 \u5206\u5F00\uFF0C\u4E92\u4E0D\u77ED\u8DEF */
-.mo-verdicts { margin: var(--mo-s3) 0 0; display: flex; flex-direction: column; gap: var(--mo-s1); }
-.mo-verdict {
-  display: flex;
-  gap: var(--mo-s2);
-  align-items: baseline;
-  padding-left: var(--mo-s2);
-  border-left: 2px solid var(--dsw-alias-border-l3);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-verdict-refuse { border-left-color: var(--dsw-alias-state-error-primary); }
-.mo-verdict-warn { border-left-color: var(--dsw-alias-state-warn-primary); }
-.mo-verdict-ok { border-left-color: var(--dsw-alias-state-success-primary); }
-.mo-verdict-tag {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  font-family: var(--mo-mono);
-  color: var(--dsw-alias-label-primary);
-}
-
-/* \u751F\u6548\u65F6\u673A */
-.mo-effect {
-  margin: var(--mo-s3) 0 0;
-  padding-left: var(--mo-s2);
-  border-left: 1px solid var(--dsw-alias-border-l3);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* ---------- \u72B6\u6001\u6761\uFF08role=status\uFF09 ---------- */
-.mo-statusbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mo-s5);
-  height: var(--mo-h-status);
-  padding: 0 var(--mo-s5);
-  border-top: 1px solid var(--dsw-alias-border-l2);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-statusbar .mo-num { font-size: var(--mo-t4); }
-.mo-status-left {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mo-status-right { flex: 0 0 auto; }
-
-/* ---------- \u4EA4\u4E92\u4E09\u6001\uFF08brief \xA7\u4E03-1\uFF09 ---------- */
-.mo-btn:hover,
-.mo-btn-ink:hover,
-.mo-btn-ghost:hover,
-.mo-kindbtn:hover,
-.mo-tab:hover,
-.mo-row-button:hover,
-.mo-textlink:hover,
-.mo-face-btn:hover,
-.mo-bucket-row:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.mo-btn-ink:hover { background: var(--dsw-alias-label-primary); filter: brightness(0.9); }
-
-.mo-btn:active,
-.mo-btn-ink:active,
-.mo-btn-ghost:active,
-.mo-kindbtn:active,
-.mo-tab:active,
-.mo-row-button:active,
-.mo-textlink:active,
-.mo-face-btn:active,
-.mo-bucket-row:active { background: var(--dsw-alias-interactive-bg-active); }
-
-.mo-btn:focus-visible,
-.mo-btn-ink:focus-visible,
-.mo-btn-ghost:focus-visible,
-.mo-kindbtn:focus-visible,
-.mo-tab:focus-visible,
-.mo-row-button:focus-visible,
-.mo-textlink:focus-visible,
-.mo-face-btn:focus-visible,
-.mo-bucket-row:focus-visible,
-.mo-field:focus-visible,
-.mo-title-input:focus-visible,
-.mo-reason-input:focus-visible,
-.mo-capture-input:focus-visible,
-.mo-remember-close:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-.mo-field:focus-visible,
-.mo-title-input:focus-visible,
-.mo-reason-input:focus-visible,
-.mo-capture-input:focus-visible { outline-offset: -1px; }
-.mo-tab:focus-visible,
-.mo-row-button:focus-visible,
-.mo-bucket-row:focus-visible { outline-offset: -1px; }
-
-/* ---------- \u52A8\u6548\u964D\u7EA7\uFF08brief \xA7\u516D\uFF09 ---------- */
-@media (prefers-reduced-motion: reduce) {
-  .mo-app *,
-  .mo-app *::before,
-  .mo-app *::after,
-  .mo-remember-backdrop,
-  .mo-remember-backdrop * {
-    animation-duration: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0ms !important;
-  }
-  .mo-skel-row { opacity: 1; }
-}
-
-/* ---------- \u5C4F\u8BFB\u4E13\u7528 ---------- */
-.mo-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
+@media (prefers-reduced-motion: reduce){
+  .mo10 *{transition:none !important;animation:none !important}
 }
 `;
-
-// src/client/v9/styles-panes.ts
-var PANE_CSS = `
-/* ---------- \u53CC\u9762\u5F00\u5173\uFF08\u5185\u5BB9\u9762 \u21C4 \u6210\u672C\u9762\uFF09---------- */
-.mo-faces {
-  display: flex;
-  align-items: center;
-  gap: var(--mo-s3);
-  padding: 0 var(--mo-s3) var(--mo-s3) 0;
-}
-.mo-face-switch {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  overflow: hidden;
-}
-.mo-face-btn {
-  min-height: 32px;
-  padding: 0 var(--mo-s3);
-  border: 0;
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: var(--mo-t4);
-  cursor: pointer;
-  transition: color var(--mo-dur-state) var(--mo-ease), background-color var(--mo-dur-state) var(--mo-ease);
-}
-.mo-face-btn[aria-checked="true"] {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--dsw-alias-state-business-primary);
-}
-.mo-face-note {
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* ---------- \u5DE5\u5177\u5E26\uFF08\u641C\u7D22 / \u7C7B\u578B\u7B7E / \u8F93\u5165\uFF09---------- */
-.mo-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--mo-s2);
-  padding: 0 var(--mo-s3) var(--mo-s3) 0;
-}
-.mo-field {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 36px;
-  padding: 0 var(--mo-s3);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: var(--mo-t3);
-}
-.mo-field::placeholder { color: var(--dsw-alias-label-tertiary); }
-.mo-kindbtn {
-  min-width: 44px;
-  min-height: 28px;
-  padding: 0 var(--mo-s2);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: var(--mo-t4);
-  cursor: pointer;
-  transition: background-color var(--mo-dur-state) var(--mo-ease), color var(--mo-dur-state) var(--mo-ease);
-}
-.mo-kindbtn[aria-pressed="true"] {
-  color: var(--dsw-alias-label-primary);
-  border-color: var(--dsw-alias-label-primary);
-}
-
-/* ---------- \u8BB0\u4E00\u6761 ---------- */
-.mo-capture-box { padding-right: var(--mo-s4); }
-.mo-capture-input {
-  width: 100%;
-  min-height: 120px;
-  padding: var(--mo-s3);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh-loose);
-  resize: vertical;
-}
-.mo-capture-note {
-  margin: var(--mo-s2) 0 var(--mo-s3);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-capture-actions { display: flex; align-items: center; gap: var(--mo-s3); }
-.mo-inline-done {
-  display: flex;
-  align-items: center;
-  gap: var(--mo-s2);
-  margin-top: var(--mo-s3);
-  padding: var(--mo-s2) var(--mo-s3);
-  border-left: 2px solid var(--dsw-alias-state-success-primary);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-inline-done[data-tone="err"] { border-left-color: var(--dsw-alias-state-error-primary); }
-
-/* ---------- \u68C0\u89C6\u680F\u7F16\u8F91\u6001\uFF1A\u5355\u884C\u8F93\u5165 / \u9A73\u56DE\u7406\u7531 ---------- */
-.mo-title-input {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--mo-s3);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: var(--mo-t3);
-}
-.mo-reason-input {
-  width: 100%;
-  min-height: 72px;
-  padding: var(--mo-s2) var(--mo-s3);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-control);
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh);
-  resize: vertical;
-}
-.mo-reason-input[aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary); }
-
-/* diff\uFF1A\u4E0A\u4E0B\u53E0\uFF0C\u5220\u9664\u884C 2px danger + \u5220\u9664\u7EBF\uFF0C\u63D2\u5165\u884C 2px ok */
-.mo-diff {
-  margin: var(--mo-s2) 0 0;
-  border-top: 1px solid var(--dsw-alias-border-l1);
-}
-.mo-diff-line {
-  position: relative;
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  column-gap: var(--mo-s2);
-  padding: var(--mo-s1) 0 var(--mo-s1) var(--mo-s2);
-  font-size: var(--mo-t3);
-  line-height: var(--mo-t3-lh);
-}
-.mo-diff-line::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: var(--mo-s1);
-  bottom: var(--mo-s1);
-  width: 2px;
-}
-.mo-diff-removed::before { background: var(--dsw-alias-state-error-primary); }
-.mo-diff-added::before { background: var(--dsw-alias-state-success-primary); }
-.mo-diff-removed .mo-diff-text {
-  text-decoration: line-through;
-  text-decoration-thickness: 2px;
-  text-decoration-color: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-diff-no {
-  font-family: var(--mo-mono);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t3-lh);
-  color: var(--dsw-alias-label-tertiary);
-}
-.mo-diff-text { overflow-wrap: anywhere; }
-
-/* ---------- \u6876\u884C\uFF08V1\uFF09---------- */
-.mo-bucket-rows { list-style: none; margin: 0; padding: 0; }
-.mo-bucket-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--mo-s3);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--mo-s2) var(--mo-s3) var(--mo-s2) var(--mo-s4);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--mo-dur-state) var(--mo-ease);
-}
-.mo-bucket-row[aria-current="true"] { background: var(--dsw-alias-card-fill-hover); }
-.mo-ops-row { min-height: 32px; }
-.mo-bucket-name { font-size: var(--mo-t3); }
-.mo-bucket-note {
-  grid-column: 1 / -1;
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-bucket-num {
-  font-family: var(--mo-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--mo-t3);
-  text-align: right;
-}
-.mo-bucket-num[data-unknown="true"] { color: var(--dsw-alias-label-secondary); }
-
-/* meter\uFF1A\u84DD = \u4F60\u80FD\u52A8\uFF0C\u7070 = \u52A8\u4E0D\u4E86\uFF1B\u4E0D\u53EF\u8BFB\u6876\u4E0D\u5165\u767E\u5206\u6BD4 */
-.mo-meter-wrap { padding: var(--mo-s2) var(--mo-s4) var(--mo-s2) 0; }
-.mo-meter {
-  display: flex;
-  gap: 2px;
-  height: 12px;
-  border-radius: var(--mo-r-flat);
-  overflow: hidden;
-}
-.mo-meter-seg { height: 100%; }
-.mo-meter-fixed { background: var(--dsw-alias-state-idle-primary); }
-.mo-meter-own { background: var(--dsw-alias-state-business-primary); }
-.mo-meter-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mo-s4);
-  margin-top: var(--mo-s2);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-}
-.mo-legend-item { display: inline-flex; align-items: center; gap: var(--mo-s1); }
-.mo-check-line {
-  margin: var(--mo-s2) 0 0;
-  font-family: var(--mo-mono);
-  font-size: var(--mo-t4);
-  line-height: var(--mo-t4-lh);
-  color: var(--dsw-alias-label-secondary);
-  overflow-wrap: anywhere;
-}
-
-/* ---------- /remember \u6D6E\u5C42\uFF08\u56DE\u5F52\u951A\u70B9\uFF1A\u5FC5\u987B position: fixed\uFF09---------- */
-.mo-remember-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--dsw-alias-bg-mask-1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 30;
-}
-.mo-remember-backdrop[hidden] { display: none; }
-.mo-remember-dialog {
-  width: 560px;
-  max-width: calc(100vw - var(--mo-s6));
-  padding: var(--mo-s5);
-  background: var(--dsw-alias-bg-base);
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--mo-r-overlay);
-}
-.mo-remember-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--mo-s3);
-  margin-bottom: var(--mo-s3);
-}
-.mo-remember-title { margin: 0; font-size: var(--mo-t2); line-height: var(--mo-t2-lh); font-weight: 600; }
-.mo-remember-close {
-  min-width: 44px;
-  min-height: 28px;
-  padding: 0 var(--mo-s2);
-  background: none;
-  border: 1px solid var(--dsw-alias-border-l3);
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--mo-t4);
-}
-
-/* ---------- \u7A7A\u6001\u51FA\u53E3\u6309\u94AE\u7684\u5BF9\u9F50 ---------- */
-.mo-state-actions { display: flex; gap: var(--mo-s2); align-items: center; }
-`;
-
-// src/client/v9/styles.ts
-var STYLE_ID2 = "dsh-memory-ops-v9-style";
-var V9_CSS = `${BASE_CSS}
-${PANE_CSS}`;
-function installV9Styles() {
+function installV10Styles() {
   if (typeof document === "undefined") return () => {
   };
   const existing = document.getElementById(STYLE_ID2);
@@ -6187,7 +4827,7 @@ function installV9Styles() {
   };
   const style = document.createElement("style");
   style.id = STYLE_ID2;
-  style.textContent = V9_CSS;
+  style.textContent = V10_CSS;
   document.head.append(style);
   return () => {
     style.remove();
@@ -6198,7 +4838,7 @@ function installV9Styles() {
 var inject = ["slots"];
 function apply(ctx) {
   const disposers = [];
-  disposers.push(installV9Styles());
+  disposers.push(installV10Styles());
   disposers.push(installStyles());
   disposers.push(registerMemoryPanel(ctx));
   disposers.push(registerSessionView(ctx));

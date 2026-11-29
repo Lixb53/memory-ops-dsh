@@ -1152,6 +1152,10 @@ function projectEntry(entry, nowMs, citeCounts) {
     domain: entry.domain,
     domainLabel: entry.domainLabel,
     project: entry.project,
+    /** 分支作用域；null = 项目级 / _shared / 未落分支。 */
+    branch: entry.branch,
+    /** 是否还没落到分支目录（可见性解释要用它区分「有意共享」与「未归类」）。 */
+    unscoped: entry.unscoped,
     layer: entry.layer,
     status: entry.status,
     confidence: entry.confidence ?? STATE_CONFIDENCE[entry.status] ?? null,
@@ -1163,6 +1167,11 @@ function projectEntry(entry, nowMs, citeCounts) {
     overLineLimit: entry.overLineLimit,
     pinned: entry.pinned,
     updatedAt: entry.updatedAt,
+    createdAt: entry.createdAt,
+    /** 双时间轴：事实成立时间 / 得知时间（v10 R38）。 */
+    asOf: entry.asOf,
+    observedAt: entry.observedAt,
+    lastCitedAt: entry.lastCitedAt ?? null,
     origin: entry.origin,
     evidence: entry.evidence,
     anchor: entry.anchor,
@@ -1533,7 +1542,40 @@ function createReadActions({ store, now }) {
       };
     });
   }
-  async function search({ query, project, cwd, branch, session = "plugin", record = true }) {
+  function temporalFilter(entries, atMs) {
+    const visible = [];
+    const excluded = [];
+    for (const entry of entries) {
+      const asOf = Date.parse(entry.asOf);
+      const observedAt = Date.parse(entry.observedAt);
+      if (Number.isFinite(asOf) && asOf > atMs) {
+        excluded.push({ id: entry.id, reason: `asOf ${entry.asOf} \u665A\u4E8E\u67E5\u8BE2\u65F6\u70B9\uFF08\u4E8B\u5B9E\u5C1A\u672A\u6210\u7ACB\uFF09` });
+        continue;
+      }
+      if (Number.isFinite(observedAt) && observedAt > atMs) {
+        excluded.push({ id: entry.id, reason: `observedAt ${entry.observedAt} \u665A\u4E8E\u67E5\u8BE2\u65F6\u70B9\uFF08\u5F53\u65F6\u5C1A\u672A\u5F97\u77E5\uFF09` });
+        continue;
+      }
+      visible.push(entry);
+    }
+    return { visible, excluded };
+  }
+  function hitReasonOf(entry, terms) {
+    if (entry.pinned) return "pinned";
+    const body = entry.body.toLowerCase();
+    if (terms.some((term) => body.includes(term.toLowerCase()))) return "body";
+    return "index";
+  }
+  async function search({
+    query,
+    project,
+    cwd,
+    branch,
+    session = "plugin",
+    record = true,
+    at,
+    includeTemporalFiltered = false
+  }) {
     return guard(async () => {
       const entries = await store.scan();
       let scope = null;
@@ -1542,10 +1584,39 @@ function createReadActions({ store, now }) {
         const resolved = typeof cwd === "string" && cwd.trim() !== "" ? await resolveScope({ cwd, projects, entries }) : { project: project ?? null, branch: null, branchSource: null, cwd: null, reasons: [], detail: "", parents: projectParentsOf(entries) };
         scope = typeof branch === "string" && branch.trim() !== "" ? { ...resolved, branch: branch.trim() } : resolved;
       }
-      const result = searchEntries(entries, query, { project, scope });
+      const atMs = typeof at === "string" && at.trim() !== "" ? Date.parse(at) : now();
+      const safeAt = Number.isFinite(atMs) ? atMs : now();
+      const temporal = temporalFilter(entries, safeAt);
+      const result = searchEntries(temporal.visible, query, { project, scope });
       if (record) {
         if (result.matched) {
-          await store.recordCite({ ids: result.hits.map((hit) => hit.id), kind: "recall", session, query: result.query });
+          const injected = searchCost(result.hits.slice(0, 20));
+          await store.recordCite({
+            ids: result.hits.map((hit) => hit.id),
+            kind: "recall",
+            session,
+            query: result.query,
+            /**
+             * 召回留痕（R36）：query / terms / 作用域 / 时点 / 命中明细 / 注入合计 /
+             * 被时间轴排除的 id。全部挂在同一条 append-only 事件上，不建第二张表。
+             */
+            extra: {
+              terms: result.terms,
+              t: new Date(safeAt).toISOString(),
+              scope: scope === null ? project ?? null : describeScope({ project: scope.project, branch: scope.branch }),
+              hits: result.hits.map((hit) => {
+                const entry = entries.find((item) => item.id === hit.id);
+                return {
+                  id: hit.id,
+                  reason: entry === void 0 ? "index" : hitReasonOf(entry, result.terms),
+                  score: hit.score,
+                  tokens: estimateTokens(hit.snippet) + 8
+                };
+              }),
+              injectedTokens: injected,
+              excluded: temporal.excluded
+            }
+          });
           await store.recordVerifyHit({ query: result.query });
         } else {
           await store.recordMiss({ query: result.query, session });
@@ -1556,7 +1627,11 @@ function createReadActions({ store, now }) {
         matched: result.matched,
         hits: result.hits.slice(0, 20),
         total: result.hits.length,
-        cost: searchCost(result.hits.slice(0, 20))
+        cost: searchCost(result.hits.slice(0, 20)),
+        /** 本次查询时点，界面回显（非 now 要高亮）。 */
+        at: new Date(safeAt).toISOString(),
+        /** 只有显式要求时才返回，避免把「解释」混进「结果」。 */
+        excluded: includeTemporalFiltered ? temporal.excluded : void 0
       };
     });
   }
@@ -1975,7 +2050,12 @@ function createMissActions({ store, now }) {
         verified: []
       };
       const nowMs = now();
-      for (const miss of list) {
+      const active = list.filter((miss) => {
+        if (miss.dismissedUntil === void 0) return true;
+        const until = Date.parse(miss.dismissedUntil);
+        return !Number.isFinite(until) || until <= nowMs;
+      });
+      for (const miss of active) {
         const state = miss.state ?? "observing";
         const bucket = pipeline[state] ?? pipeline.observing;
         const startedMs = Date.parse(miss.verifyAt ?? miss.stateAt ?? miss.lastAt ?? miss.at);
@@ -2014,8 +2094,10 @@ function createMissActions({ store, now }) {
           verifying: pipeline.verifying.length,
           verified: pipeline.verified.length
         },
-        total: list.length,
-        conversion: list.length === 0 ? null : pipeline.verified.length / list.length,
+        total: active.length,
+        /** 当前处于软删静默期的条数（可审计，不是「消失」）。 */
+        dismissed: list.length - active.length,
+        conversion: active.length === 0 ? null : pipeline.verified.length / active.length,
         verifyDays: MISS_VERIFY_DAYS,
         /** 阈值：问过几次算「该补了」。UI 上要能说清这个数字的来源。 */
         fillThreshold: 3,
@@ -2113,6 +2195,590 @@ ${text}
   return { misses, missDraft, missConfirm, missBatchDraft, missDelete };
 }
 
+// ../core/src/pinned.ts
+var PINNED_MAX_TOKENS = 256;
+var PINNED_SECTION_NAME = "memory-ops:pinned-rules";
+var PINNED_SECTION_ORDER = 10;
+var HEADER = "## \u8BB0\u5FC6\u5E93\u7F6E\u9876\u89C4\u5219";
+var FOOTER = "\u4EE5\u4E0A\u4E3A\u7528\u6237\u663E\u5F0F\u7F6E\u9876\u7684\u957F\u671F\u89C4\u5219\uFF0C\u4F18\u5148\u7EA7\u9AD8\u4E8E\u9ED8\u8BA4\u884C\u4E3A\u3002";
+function oneLine(text) {
+  return String(text ?? "").replace(/\s+/g, " ").trim();
+}
+function selectPinned(entries, options = {}) {
+  const includeWork = options.includeWork === true;
+  const seen = /* @__PURE__ */ new Set();
+  const picked = [];
+  for (const entry of entries) {
+    if (entry.pinned !== true) continue;
+    if (entry.status === "rejected") continue;
+    if (!includeWork && entry.domain !== "personal") continue;
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    picked.push(entry);
+  }
+  return picked;
+}
+function renderPinnedSection(entries, options = {}) {
+  const maxTokens = options.maxTokens ?? PINNED_MAX_TOKENS;
+  const picked = selectPinned(entries, options);
+  if (picked.length === 0) return { text: "", tokens: 0, ids: [], omitted: 0 };
+  const budget = Math.max(0, maxTokens - estimateTokens(`${HEADER}
+
+${FOOTER}`));
+  const lines = [];
+  const ids = [];
+  let used = 0;
+  let omitted = 0;
+  for (const entry of picked) {
+    const line = `- [${entry.id}] ${oneLine(entry.title)}`;
+    const cost = estimateTokens(line);
+    if (used + cost > budget) {
+      omitted += 1;
+      continue;
+    }
+    lines.push(line);
+    ids.push(entry.id);
+    used += cost;
+  }
+  if (lines.length === 0) {
+    const first = picked[0];
+    lines.push(`- [${first.id}] ${truncate(oneLine(first.title), 40)}`);
+    ids.push(first.id);
+    omitted = picked.length - 1;
+  }
+  const note = omitted > 0 ? `
+\u53E6\u6709 ${omitted} \u6761\u7F6E\u9876\u6761\u76EE\u8D85\u51FA ${maxTokens} tokens \u9884\u7B97\u672A\u6CE8\u5165\uFF0C\u89C1\u8BB0\u5FC6\u5E93\u603B\u89C8\u3002` : "";
+  const text = [HEADER, "", ...lines, "", `${FOOTER}${note}`].join("\n");
+  return { text, tokens: estimateTokens(text), ids, omitted };
+}
+
+// ../core/src/actions/v10.ts
+init_project();
+var DAY = 864e5;
+function parseMs(value) {
+  const at = Date.parse(String(value ?? ""));
+  return Number.isFinite(at) ? at : null;
+}
+function citeCountsSince(events, sinceMs) {
+  const map = /* @__PURE__ */ new Map();
+  for (const event of events) {
+    if (event.kind !== "cite") continue;
+    const at = parseMs(event.at);
+    if (at === null || at < sinceMs) continue;
+    for (const id of event.ids ?? []) map.set(id, (map.get(id) ?? 0) + 1);
+  }
+  return map;
+}
+function recallSessionsSince(events, sinceMs) {
+  const map = /* @__PURE__ */ new Map();
+  for (const event of events) {
+    if (event.kind !== "recall") continue;
+    const at = parseMs(event.at);
+    if (at === null || at < sinceMs) continue;
+    const session = event.session ?? "unknown";
+    for (const id of event.ids ?? []) {
+      const set = map.get(id) ?? /* @__PURE__ */ new Set();
+      set.add(session);
+      map.set(id, set);
+    }
+  }
+  return map;
+}
+function actorOf(kind) {
+  if (["confirm", "reject", "undo-reject", "archive", "keep", "write-body", "miss-confirm"].includes(kind)) return "human";
+  if (["cite", "recall", "miss", "adopt"].includes(kind)) return "agent";
+  return "system";
+}
+function gateLabel(origin) {
+  if (origin === "G1") return "G1 \xB7 \u4F60\u4EB2\u53E3\u8BF4\u8FC7";
+  if (origin === "G2") return "G2 \xB7 \u6355\u83B7\uFF08\u5E26\u8BC1\u636E\uFF09";
+  if (origin === "G3") return "G3 \xB7 \u538B\u7F29\uFF08\u5E26\u8BC1\u636E\uFF09";
+  if (origin === "G4") return "G4 \xB7 \u5DE9\u56FA\uFF08\u5E26\u8BC1\u636E\uFF09";
+  return origin === "" ? "\u6765\u6E90\u672A\u77E5" : origin;
+}
+function createV10Actions({ store, now }) {
+  async function bill({ skillDescriptions = [], pinnedTokens = 0 } = {}) {
+    return guard(async () => {
+      const entries = await store.scan();
+      const events = await store.readEvents();
+      const since = now() - 30 * DAY;
+      const cites = citeCountsSince(events, since);
+      const frame = SKILL_CATALOG_FRAME_TOKENS;
+      const catalog = skillDescriptions.reduce((sum, skill) => sum + (skill.descriptionTokens ?? 0), 0);
+      const pinnedEntries = entries.filter((entry) => entry.pinned);
+      const pinnedCites = pinnedEntries.reduce((sum, entry) => sum + (cites.get(entry.id) ?? 0), 0);
+      const pinnedRows = pinnedEntries.map((entry) => ({
+        id: entry.id,
+        path: entry.path,
+        title: entry.title,
+        tokens: estimateTokens(`- [${entry.id}] ${entry.title}`),
+        cites: cites.get(entry.id) ?? 0
+      }));
+      const rows = [
+        {
+          id: "frame",
+          name: "\u6846\u67B6",
+          tokens: frame,
+          cites: null,
+          closable: false,
+          note: "\u76EE\u5F55\u9AA8\u67B6\uFF1A\u5173\u4E86\u5C31\u6CA1\u4E86 skill \u76EE\u5F55",
+          detail: "\u5BBF\u4E3B\u5185\u7F6E\uFF0C\u63D2\u4EF6\u65E0\u6743\u6539"
+        },
+        {
+          id: "catalog",
+          name: "skill descriptions",
+          tokens: catalog,
+          cites: null,
+          closable: false,
+          note: "\u53EF\u51CF\uFF1A\u5220 skill / \u7F29\u77ED description",
+          detail: `${skillDescriptions.length} \u4E2A skill \u7684 description`
+        },
+        {
+          id: "pinned",
+          name: "\u7F6E\u9876\u6CE8\u5165",
+          tokens: pinnedTokens,
+          cites: pinnedCites,
+          closable: true,
+          note: "\u552F\u4E00\u53EF\u7531\u672C\u4EA7\u54C1\u76F4\u63A5\u5173\u95ED\u7684\u884C",
+          detail: `${pinnedEntries.length} \u6761 pinned \u6761\u76EE \xB7 \u6BB5\u9884\u7B97 ${PINNED_MAX_TOKENS}`
+        }
+      ];
+      return {
+        rows,
+        total: frame + catalog + pinnedTokens,
+        budget: RESIDENT_TOKEN_BUDGET,
+        pinnedBudget: PINNED_MAX_TOKENS,
+        pinnedCount: pinnedEntries.length,
+        /** 置顶逐条明细：账本的「按行关闭」必须落到具体条目。 */
+        pinnedEntries: pinnedRows,
+        /** 唯一可关的部分：当前置顶注入量。 */
+        closableTokens: pinnedTokens,
+        /**
+         * 只有一小部分能由本产品关闭：其余要用户去调整外部配置。
+         * 这就是「账本只展示与建议，不开放自由配置」的数据依据。
+         */
+        closableRows: rows.filter((row) => row.closable).length,
+        generatedAt: new Date(now()).toISOString()
+      };
+    });
+  }
+  async function evidence({ path: path5 }) {
+    return guard(async () => {
+      const entry = await store.readEntry(path5);
+      const events = await store.readEvents();
+      const refs = events.filter((event) => (event.ids ?? []).includes(entry.id));
+      const since = now() - 30 * DAY;
+      const cites = citeCountsSince(events, since).get(entry.id) ?? 0;
+      const sessions = recallSessionsSince(events, since).get(entry.id) ?? /* @__PURE__ */ new Set();
+      const timeline = [];
+      const created = entry.createdAt !== "" && entry.createdAt !== "\u2014" ? entry.createdAt : entry.asOf;
+      if (entry.origin !== "" && entry.origin !== "\u2014") {
+        timeline.push({
+          at: created,
+          actor: entry.origin === "G1" ? "human" : "agent",
+          kind: "created",
+          text: gateLabel(entry.origin),
+          note: entry.title
+        });
+      }
+      for (const item of entry.evidence) {
+        timeline.push({
+          at: created,
+          actor: item.gate === "G1" ? "human" : "agent",
+          kind: "evidence",
+          text: item.excerpt ?? "\uFF08\u65E0\u6458\u8981\uFF09",
+          note: item.session === void 0 ? void 0 : `\u4F1A\u8BDD ${item.session}`
+        });
+      }
+      for (const event of refs) {
+        const actor = actorOf(event.kind);
+        let text = event.kind;
+        if (event.kind === "cite") text = `\u88AB\u5F15\u7528 ${(event.ids ?? []).length} \u6761\uFF08\u4F1A\u8BDD ${event.session ?? "\u2014"}\uFF09`;
+        else if (event.kind === "recall") text = `\u88AB\u68C0\u7D22\u547D\u4E2D\uFF08\u4F1A\u8BDD ${event.session ?? "\u2014"}\uFF09`;
+        else if (event.kind === "confirm") text = "\u4EBA\u786E\u8BA4";
+        else if (event.kind === "reject") text = `\u4EBA\u9A73\u56DE\uFF1A${event.query ?? ""}`;
+        else if (event.kind === "undo-reject") text = "\u64A4\u9500\u9A73\u56DE";
+        else if (event.kind === "archive") text = `\u5F52\u6863\uFF1A${event.query ?? ""}`;
+        else if (event.kind === "keep") text = "\u518D\u7559 90 \u5929";
+        else if (event.kind === "promote-auto") text = "\u7CFB\u7EDF\u81EA\u52A8\u5347\u7EA7";
+        else if (event.kind === "anchor-verify") text = "\u951A\u70B9\u6821\u9A8C";
+        timeline.push({ at: event.at, actor, kind: event.kind, text, note: event.query });
+      }
+      timeline.sort((a, b) => (parseMs(a.at) ?? 0) - (parseMs(b.at) ?? 0));
+      const completeness = {
+        origin: entry.origin !== "" && entry.origin !== "\u2014",
+        evidence: entry.evidence.length > 0,
+        cited: cites > 0,
+        reviewed: entry.lastCitedAt !== void 0 || entry.status === "confirmed"
+      };
+      const pending = entry.status === "hypothesis" || entry.status === "observed";
+      const basis = pending ? sessions.size > 0 ? `\u8DE8 ${sessions.size} \u4E2A\u4F1A\u8BDD\u88AB\u5F15\u7528\uFF0C\u5C1A\u65E0\u53CD\u9A73` : "\u5C1A\u672A\u88AB\u5F15\u7528\uFF0C\u7B49\u5F85\u4F60\u786E\u8BA4" : entry.status === "confirmed" ? "\u4F60\u5DF2\u786E\u8BA4" : "";
+      return {
+        id: entry.id,
+        path: entry.path,
+        title: entry.title,
+        status: entry.status,
+        origin: entry.origin,
+        timeline,
+        completeness,
+        cites,
+        sessions: [...sessions],
+        basis,
+        /** 四要素缺哪一项说清楚，不画空白。 */
+        missing: Object.entries(completeness).filter(([, ok]) => !ok).map(([key]) => key)
+      };
+    });
+  }
+  async function whyNotVisible({ path: path5, cwd, branch } = {}) {
+    return guard(async () => {
+      const entries = await store.scan();
+      let scope = null;
+      if (typeof cwd === "string" && cwd.trim() !== "" || typeof branch === "string" && branch.trim() !== "") {
+        const projects = projectAliasesOf(entries);
+        const resolved = typeof cwd === "string" && cwd.trim() !== "" ? await resolveScope({ cwd, projects, entries }) : { project: null, branch: null, branchSource: null, cwd: null, reasons: [], detail: "", parents: projectParentsOf(entries) };
+        scope = typeof branch === "string" && branch.trim() !== "" ? { ...resolved, branch: branch.trim() } : resolved;
+      }
+      const view = scope === null ? null : { project: scope.project, branch: scope.branch, parents: scope.parents ?? projectParentsOf(entries) };
+      const unscopedCount = entries.filter((entry) => entry.unscoped).length;
+      const reasons = [];
+      const target = path5 === void 0 || path5 === "" ? void 0 : entries.find((entry) => entry.path === path5 || entry.id === path5);
+      if (target !== void 0) {
+        if (view !== null) {
+          const visible = isEntryVisible({ project: target.project, branch: target.branch }, view);
+          if (!visible) {
+            const branchOk = branchMatches(target.branch, view.branch);
+            const lineage = view.project === null ? [] : projectLineage(view.project, view.parents);
+            const projectOk = target.project === null || view.project === null ? true : lineage.includes(target.project);
+            if (!projectOk && target.project !== null && view.project !== null) {
+              reasons.push({
+                code: "parent-undeclared",
+                title: `\u300C${target.project}\u300D\u672A\u58F0\u660E\u300C${view.project}\u300D\u4E3A\u7236\u9879\u76EE`,
+                detail: `\u5F53\u524D\u4F1A\u8BDD\u5728 ${view.project}\uFF0C\u6761\u76EE\u5C5E\u4E8E ${target.project}\uFF0C\u800C ${target.project}/index.md \u6CA1\u6709\u58F0\u660E parent: ${view.project}\u3002`,
+                fix: { kind: "declare-parent", label: `\u5728 ${target.project}/index.md \u58F0\u660E parent: ${view.project}`, payload: { project: target.project, parent: view.project } }
+              });
+            } else if (!branchOk) {
+              reasons.push({
+                code: "branch-mismatch",
+                title: `\u6761\u76EE\u5206\u652F\u300C${target.branch ?? "\u9879\u76EE\u7EA7"}\u300D\u4E0E\u4F1A\u8BDD\u5206\u652F\u300C${view.branch ?? "\u672A\u8BC6\u522B"}\u300D\u4E92\u4E0D\u5339\u914D`,
+                detail: "\u6761\u76EE\u53EA\u5BF9\u5B83\u81EA\u5DF1\u7684\u5206\u652F\u53EF\u89C1\uFF1B\u4F1A\u8BDD\u5206\u652F\u5FC5\u987B\u7B49\u4E8E\u5B83\u6216\u4EE5 `-` \u4E3A\u524D\u7F00\u3002",
+                fix: { kind: "move-shared", label: "\u79FB\u5230 _shared\uFF08\u4EC5\u673A\u5236 / \u7EA6\u5B9A\u7C7B\uFF09", payload: { path: target.path } }
+              });
+            }
+          }
+        }
+        if (target.unscoped) {
+          reasons.push({
+            code: "unscoped",
+            title: "\u6761\u76EE\u5C1A\u672A\u5F52\u7C7B\u5230\u4EFB\u4F55\u5206\u652F\u76EE\u5F55",
+            detail: "\u672A\u5F52\u7C7B\u6761\u76EE\u4E0D\u4F1A\u51FA\u73B0\u5728\u4EFB\u4F55\u5206\u652F\u4F5C\u7528\u57DF\u89C6\u56FE\u91CC\u3002",
+            fix: { kind: "categorize", label: "\u5F52\u5230\u67D0\u5206\u652F\uFF08\u540C\u65F6\u8BA1\u5165\u8282\u5F8B\u5F85\u529E\uFF09", payload: { path: target.path } }
+          });
+        }
+        return {
+          path: target.path,
+          visible: reasons.length === 0,
+          reasons,
+          scope: view,
+          unscopedCount,
+          target: { id: target.id, title: target.title, branch: target.branch, project: target.project }
+        };
+      }
+      reasons.push(
+        { code: "branch-mismatch", title: "\u5206\u652F\u4E0D\u5339\u914D", detail: "\u6761\u76EE\u5206\u652F\u4E0E\u4F1A\u8BDD\u5206\u652F\u4E92\u4E0D\u4E3A\u524D\u7F00\u65F6\u4E0D\u53EF\u89C1\u3002", fix: { kind: "new-in-branch", label: "\u5728\u4F1A\u8BDD\u5206\u652F\u4E0B\u65B0\u5EFA" } },
+        { code: "parent-undeclared", title: "\u7236\u5B50\u5173\u7CFB\u672A\u58F0\u660E", detail: "\u6761\u76EE\u5C5E\u4E8E work/A\u3001\u4F1A\u8BDD\u5728 work/B\uFF0CA \u672A\u58F0\u660E parent \u65F6\u4E0D\u53EF\u89C1\u3002", fix: { kind: "declare-parent", label: "\u58F0\u660E parent\uFF08\u9700\u4EBA\u786E\u8BA4\uFF09" } },
+        { code: "unscoped", title: "\u5C1A\u672A\u5F52\u7C7B", detail: `${unscopedCount} \u6761\u6761\u76EE\u8FD8\u6CA1\u843D\u5230\u5206\u652F\u76EE\u5F55\u3002`, fix: { kind: "categorize", label: "\u4E00\u952E\u5F52\u7C7B" } }
+      );
+      return { path: null, visible: false, reasons, scope: view, unscopedCount };
+    });
+  }
+  async function rhythm() {
+    return guard(async () => {
+      const entries = await store.scan();
+      const misses = await store.readMisses();
+      const nowMs = now();
+      const cards = [];
+      const retire = entries.filter((entry) => {
+        const ex = expiryOf(entry, nowMs);
+        return ex.level === "retire" && entry.status !== "archived" && entry.status !== "rejected";
+      });
+      if (retire.length > 0) {
+        const tokens = retire.reduce((sum, entry) => sum + entry.tokens, 0);
+        cards.push({
+          id: "retire",
+          tag: "\u5230\u671F\u9000\u5F79",
+          source: "retire",
+          title: `${retire.length} \u6761\u5DF2\u8D8A\u8FC7\u9000\u5F79\u7EBF\uFF0C\u4ECD\u672A\u9000\u5F79`,
+          impact: { entries: retire.length, tokens, summary: `\u5F52\u6863\u53EF\u7701 ${tokens.toLocaleString("zh-CN")} tokens` },
+          costOfInaction: "\u4E0D\u505A\u7684\u4EE3\u4EF7\uFF1A\u5230\u671F\u6761\u76EE\u7EE7\u7EED\u5360\u4F4D\uFF1B\u82E5\u88AB\u7F6E\u9876\uFF0C\u6BCF\u4E2A\u8BF7\u6C42\u90FD\u5728\u4E3A\u5B83\u4ED8\u8D39\u3002",
+          action: { kind: "archive", label: `\u5F52\u6863\u8FD9 ${retire.length} \u6761`, paths: retire.map((entry) => entry.path) }
+        });
+      }
+      const stale = entries.filter((entry) => entry.status === "stale");
+      if (stale.length > 0) {
+        cards.push({
+          id: "stale",
+          tag: "\u4F9D\u636E\u5931\u6548",
+          source: "anchor",
+          title: `${stale.length} \u6761\u7ED3\u8BBA\u7684\u4F9D\u636E\u5931\u6548\u6216\u8FC7\u671F\uFF0C\u5F85\u590D\u6838`,
+          impact: { entries: stale.length, tokens: stale.reduce((sum, entry) => sum + entry.tokens, 0), summary: `\u5F71\u54CD ${stale.length} \u6761\u8BB0\u5FC6` },
+          costOfInaction: "\u4E0D\u505A\u7684\u4EE3\u4EF7\uFF1A\u68C0\u7D22\u53EF\u80FD\u8FD4\u56DE\u5DF2\u7ECF\u8FC7\u65F6\u7684\u7ED3\u8BBA\u3002",
+          action: { kind: "review", label: "\u53BB\u590D\u6838", paths: stale.map((entry) => entry.path) }
+        });
+      }
+      const backlog = misses.filter((miss) => miss.state === "should-fill");
+      if (backlog.length > 0) {
+        const asked = backlog.reduce((sum, miss) => sum + (miss.count ?? 1), 0);
+        cards.push({
+          id: "miss",
+          tag: "\u672A\u547D\u4E2D\u79EF\u538B",
+          source: "miss",
+          title: `${asked} \u6B21\u672A\u547D\u4E2D\u96C6\u4E2D\u5728 ${backlog.length} \u4E2A\u7F3A\u53E3`,
+          impact: { entries: backlog.length, tokens: null, summary: `\u8865 ${backlog.length} \u6761\u53EF\u51CF\u5C11 ${asked} \u6B21\u672A\u547D\u4E2D` },
+          costOfInaction: "\u4E0D\u505A\u7684\u4EE3\u4EF7\uFF1A\u540C\u7C7B\u95EE\u9898\u4F1A\u88AB\u53CD\u590D\u95EE\uFF0C\u6BCF\u6B21\u90FD\u8981\u591A\u8BD5\u4E00\u8F6E\u3002",
+          action: { kind: "fill", label: "\u53BB\u8865\u5E93", queries: backlog.map((miss) => miss.query) }
+        });
+      }
+      cards.sort((a, b) => (b.impact.tokens ?? b.impact.entries) - (a.impact.tokens ?? a.impact.entries));
+      const top = cards.slice(0, 3);
+      return { cards: top, empty: top.length === 0, generatedAt: new Date(nowMs).toISOString() };
+    });
+  }
+  async function missExpire({ query, apply: apply2 = false, session = "plugin" } = {}) {
+    return guard(async () => {
+      const misses = await store.readMisses();
+      const nowMs = now();
+      const expired = (miss) => {
+        if (miss.state !== "verifying") return false;
+        const start = parseMs(miss.verifyAt ?? miss.stateAt ?? miss.lastAt ?? miss.at);
+        return start !== null && start + MISS_VERIFY_DAYS * DAY <= nowMs;
+      };
+      const targets = misses.filter((miss) => (query === void 0 || query === "" || miss.query === query) && expired(miss));
+      const changed = [];
+      const failed = [];
+      if (apply2) {
+        for (const target of targets) {
+          try {
+            target.state = "should-fill";
+            target.stateAt = new Date(nowMs).toISOString();
+            changed.push(target.query);
+          } catch (error) {
+            failed.push({ query: target.query, error: error instanceof Error ? error.message : String(error) });
+          }
+        }
+        if (changed.length > 0) {
+          await store.writeMisses(misses);
+          await store.appendEvent({ session, kind: "miss-expire", query: changed.join(" \xB7 ") });
+        }
+      }
+      return {
+        targets: targets.map((miss) => ({
+          query: miss.query,
+          count: miss.count ?? 1,
+          sessions: (miss.sessions ?? [miss.session]).length,
+          verifyAt: miss.verifyAt ?? null
+        })),
+        applied: apply2,
+        changed,
+        failed,
+        verifyDays: MISS_VERIFY_DAYS
+      };
+    });
+  }
+  async function missDismiss({ query, until, session = "plugin" }) {
+    return guard(async () => {
+      const text = String(query ?? "").trim();
+      if (text === "") throw new Error("\u8981 dismiss \u7684 query \u4E0D\u80FD\u4E3A\u7A7A");
+      const misses = await store.readMisses();
+      const target = misses.find((miss) => miss.query === text);
+      if (target === void 0) throw new Error(`\u672A\u547D\u4E2D\u4E0D\u5B58\u5728\uFF1A${text}`);
+      const untilIso = typeof until === "string" && until.trim() !== "" ? until : new Date(now() + 30 * DAY).toISOString();
+      target.dismissedUntil = untilIso;
+      await store.writeMisses(misses);
+      await store.appendEvent({ session, kind: "miss-dismiss", query: text, reason: untilIso });
+      return { query: text, dismissedUntil: untilIso, count: target.count ?? 1 };
+    });
+  }
+  async function recallLog({ limit = 50, session, since } = {}) {
+    return guard(async () => {
+      const events = await store.readEvents();
+      const sinceMs = since === void 0 || since === "" ? null : parseMs(since);
+      const recalls = events.filter((event) => event.kind === "recall" && (session === void 0 || session === "" || event.session === session) && (sinceMs === null || (parseMs(event.at) ?? 0) >= sinceMs));
+      const recent = recalls.slice(-Math.max(1, Math.min(200, limit))).reverse();
+      const adoptEvents = events.filter((event) => event.kind === "adopt");
+      return {
+        records: recent.map((event) => {
+          const hits = event.hits ?? (event.ids ?? []).map((id) => ({ id, reason: "index", score: 0, tokens: 0 }));
+          const ids = new Set(event.ids ?? hits.map((hit) => hit.id));
+          const adoptForIds = adoptEvents.filter((adopt) => (adopt.ids ?? []).some((id) => ids.has(id)));
+          const cited = adoptForIds.filter((adopt) => adopt.adopt === "cited").reduce((sum, adopt) => sum + (adopt.ids ?? []).length, 0);
+          const human = adoptForIds.filter((adopt) => adopt.adopt === "human").reduce((sum, adopt) => sum + (adopt.ids ?? []).length, 0);
+          return {
+            at: event.at,
+            session: event.session ?? "",
+            query: event.query ?? "",
+            t: event.t ?? event.at,
+            hits: hits.length,
+            injectedTokens: event.injectedTokens ?? null,
+            /* 没有 adopt 数据时返回 null：未观测 ≠ 没用到。 */
+            adoption: adoptForIds.length > 0 ? { cited, human, unobserved: Math.max(0, ids.size - cited - human) } : null,
+            excluded: (event.excluded ?? []).length
+          };
+        }),
+        total: recalls.length,
+        note: recalls.length === 0 ? "\u8FD8\u6CA1\u6709\u53EC\u56DE\u8BB0\u5F55\uFF08\u65E7\u5E93\u6216\u5C1A\u672A\u68C0\u7D22\uFF09\u3002\u8FD9\u4E0D\u662F\u300C\u96F6\u547D\u4E2D\u300D\uFF0C\u662F\u300C\u6CA1\u89C2\u6D4B\u300D\u3002" : ""
+      };
+    });
+  }
+  async function recallDetail({ at, session }) {
+    return guard(async () => {
+      const events = await store.readEvents();
+      const recall = events.find((event) => event.kind === "recall" && event.at === at && (session === void 0 || session === "" || event.session === session));
+      if (recall === void 0) {
+        return { found: false, reason: `\u6CA1\u6709\u627E\u5230\u65F6\u70B9 ${at} \u7684\u53EC\u56DE\u8BB0\u5F55\uFF08\u53EF\u80FD\u672A\u8BB0\u5F55\u6216\u5DF2\u8F6E\u8F6C\uFF09\u3002`, hits: [], excluded: [] };
+      }
+      const hits = recall.hits ?? (recall.ids ?? []).map((id) => ({ id, reason: "index", score: 0, tokens: 0 }));
+      const adoptEvents = events.filter((event) => event.kind === "adopt" && (event.ids ?? []).some((id) => (recall.ids ?? []).includes(id)));
+      const adoptionOf = (id) => {
+        const related = adoptEvents.filter((adopt) => (adopt.ids ?? []).includes(id));
+        if (related.some((adopt) => adopt.adopt === "human")) return "human";
+        if (related.some((adopt) => adopt.adopt === "cited")) return "cited";
+        return "unobserved";
+      };
+      return {
+        found: true,
+        at: recall.at,
+        session: recall.session ?? "",
+        query: recall.query ?? "",
+        t: recall.t ?? recall.at,
+        injectedTokens: recall.injectedTokens ?? null,
+        hits: hits.map((hit) => ({ ...hit, adoption: adoptionOf(hit.id) })),
+        excluded: recall.excluded ?? []
+      };
+    });
+  }
+  async function recallAdopt({ ids = [], adopt = "human", used, at, session = "plugin" }) {
+    return guard(async () => {
+      if (ids.length === 0) throw new Error("\u8981\u6807\u91C7\u7EB3\u7684\u6761\u76EE id \u4E0D\u80FD\u4E3A\u7A7A");
+      const event = await store.appendEvent({ session, kind: "adopt", ids, adopt, used, query: at });
+      return { adopt, ids, used: used ?? null, at: event.at };
+    });
+  }
+  async function whyNotRecalled({ path: path5, query, at } = {}) {
+    return guard(async () => {
+      const entries = await store.scan();
+      const events = await store.readEvents();
+      const atMs = at === void 0 || at === "" ? now() : parseMs(at);
+      const recalls = events.filter((event) => event.kind === "recall" && (query === void 0 || query === "" || event.query === query));
+      const last = recalls.length === 0 ? void 0 : recalls[recalls.length - 1];
+      const target = path5 === void 0 || path5 === "" ? void 0 : entries.find((entry) => entry.path === path5 || entry.id === path5);
+      if (target !== void 0) {
+        if (target.status === "archived" || target.status === "rejected") {
+          return { path: target.path, reason: "state-excluded", reasonLabel: `\u72B6\u6001\u4E3A ${target.status}\uFF0C\u68C0\u7D22\u5DF2\u6392\u9664`, fix: { kind: "restore", label: "\u6062\u590D\u540E\u518D\u67E5", payload: { path: target.path } } };
+        }
+        const asOf = parseMs(target.asOf);
+        const observedAt = parseMs(target.observedAt);
+        if (atMs !== null && (asOf !== null && asOf > atMs || observedAt !== null && observedAt > atMs)) {
+          return { path: target.path, reason: "temporal-filtered", reasonLabel: "\u88AB\u53CC\u65F6\u95F4\u8F74\u8FC7\u6EE4", detail: `asOf=${target.asOf} \xB7 observedAt=${target.observedAt}`, fix: { kind: "change-time", label: "\u6539\u4E8B\u5B9E / \u5F97\u77E5\u65F6\u95F4\u6216\u6362\u67E5\u8BE2\u65F6\u70B9", payload: { path: target.path } } };
+        }
+        if (last !== void 0 && (last.excluded ?? []).some((item) => item.id === target.id)) {
+          return { path: target.path, reason: "temporal-filtered", reasonLabel: "\u88AB\u53CC\u65F6\u95F4\u8F74\u8FC7\u6EE4", detail: (last.excluded ?? []).find((item) => item.id === target.id)?.reason, fix: { kind: "change-time", label: "\u6539\u65F6\u95F4\u6216\u6362\u67E5\u8BE2\u65F6\u70B9" } };
+        }
+        if (last !== void 0 && !(last.ids ?? []).includes(target.id)) {
+          const lastScope = last.scope ?? null;
+          const scopeMatches = lastScope === null || target.project === null || lastScope === "personal" || lastScope === `work:${target.project}`;
+          return scopeMatches ? { path: target.path, reason: "not-matched", reasonLabel: "\u8BCD\u9879\u672A\u5339\u914D", fix: { kind: "change-query", label: "\u6362\u540C\u4E49\u8BCD / \u6536\u7A84\u8BCD\u9879\u518D\u67E5" } } : { path: target.path, reason: "scope-filtered", reasonLabel: "\u88AB\u4F5C\u7528\u57DF\u8FC7\u6EE4", fix: { kind: "change-scope", label: "\u5207\u6362\u9879\u76EE / \u5206\u652F\u6216\u79FB\u5230 _shared" } };
+        }
+        return { path: target.path, reason: "matched", reasonLabel: "\u6700\u8FD1\u4E00\u6B21\u53EC\u56DE\u547D\u4E2D\u8FC7\u5B83", fix: null };
+      }
+      return {
+        path: null,
+        reason: null,
+        reasons: [
+          { code: "not-matched", title: "\u8BCD\u9879\u672A\u5339\u914D", detail: "\u6362\u540C\u4E49\u8BCD\u3001\u62C6\u8BCD\u6216\u6536\u7A84\u67E5\u8BE2\u3002", fix: { kind: "change-query", label: "\u6362\u8BCD\u518D\u67E5" } },
+          { code: "temporal-filtered", title: "\u88AB\u65F6\u95F4\u8F74\u8FC7\u6EE4", detail: "\u4E8B\u5B9E\u5F53\u65F6\u5C1A\u672A\u6210\u7ACB / \u5F53\u65F6\u5C1A\u672A\u5F97\u77E5\u3002", fix: { kind: "change-time", label: "\u6539\u65F6\u95F4\u6216\u6362\u67E5\u8BE2\u65F6\u70B9" } },
+          { code: "scope-filtered", title: "\u88AB\u4F5C\u7528\u57DF\u8FC7\u6EE4", detail: "\u5206\u652F / \u7236\u5B50 / \u9879\u76EE\u4E0D\u5339\u914D\u3002", fix: { kind: "change-scope", label: "\u5207\u6362\u4F5C\u7528\u57DF" } },
+          { code: "state-excluded", title: "\u88AB\u72B6\u6001\u6392\u9664", detail: "\u6761\u76EE\u5DF2\u5F52\u6863 / \u9A73\u56DE\u3002", fix: { kind: "restore", label: "\u6062\u590D\u6761\u76EE" } }
+        ]
+      };
+    });
+  }
+  async function setPinned({ path: path5, pinned = true, session = "plugin" }) {
+    return guard(async () => {
+      const entry = await store.readEntry(path5);
+      await store.mergeMeta(path5, { pinned }, { overwrite: ["pinned"] });
+      await store.appendEvent({
+        session,
+        kind: pinned ? "pin-on" : "pin-off",
+        ids: [entry.id],
+        query: path5
+      });
+      return {
+        path: path5,
+        id: entry.id,
+        pinned,
+        /** 关掉这一条能省多少（注入行口径）。 */
+        savedTokens: pinned ? 0 : estimateTokens(`- [${entry.id}] ${entry.title}`)
+      };
+    });
+  }
+  async function declareParent({ project, parent, apply: apply2 = false, session = "plugin" }) {
+    return guard(async () => {
+      const safeProject = String(project ?? "").trim();
+      const safeParent = String(parent ?? "").trim();
+      if (safeProject === "" || safeParent === "") throw new Error("project / parent \u90FD\u4E0D\u80FD\u4E3A\u7A7A");
+      if (safeProject === safeParent) throw new Error("\u4E0D\u80FD\u628A\u81EA\u5DF1\u58F0\u660E\u4E3A\u7236\u9879\u76EE");
+      const indexPath = `work/${safeProject}/index.md`;
+      const planned = { project: safeProject, parent: safeParent, path: indexPath, applied: false };
+      if (!apply2) return planned;
+      let existed = true;
+      let previous = null;
+      try {
+        const current = await store.readEntry(indexPath);
+        const value = current.frontmatter.parent;
+        previous = typeof value === "string" ? value : null;
+      } catch {
+        existed = false;
+      }
+      if (!existed) {
+        await store.createEntry({
+          relPath: indexPath,
+          frontmatter: {
+            title: safeProject,
+            kind: "convention",
+            layer: "l0",
+            status: "confirmed",
+            origin: "G1",
+            parent: safeParent
+          },
+          body: `
+# ${safeProject}
+
+\u9879\u76EE\u7D22\u5F15\uFF08\u7531\u300C\u53EF\u89C1\u6027\u89E3\u91CA\u300D\u521B\u5EFA\uFF09\u3002
+`
+        });
+      } else {
+        await store.mergeMeta(indexPath, { parent: safeParent }, { overwrite: ["parent"] });
+      }
+      await store.appendEvent({ session, kind: "declare-parent", query: `${safeProject} \u2190 ${safeParent}` });
+      return { ...planned, applied: true, created: !existed, previous };
+    });
+  }
+  return {
+    bill,
+    evidence,
+    whyNotVisible,
+    rhythm,
+    missExpire,
+    missDismiss,
+    recallLog,
+    recallDetail,
+    recallAdopt,
+    whyNotRecalled,
+    setPinned,
+    declareParent
+  };
+}
+
 // ../core/src/actions.ts
 async function guard2(run) {
   try {
@@ -2129,6 +2795,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
   const memoryActions = createMemoryActions(ctx);
   const inboxActions = createInboxActions(ctx);
   const missActions = createMissActions(ctx);
+  const v10Actions = createV10Actions(ctx);
   async function exportData({ format = "markdown", domain } = {}) {
     return guard2(async () => {
       const entries = await store.scan();
@@ -2518,6 +3185,8 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     review,
     promote,
     repairMeta,
+    /* v10：10 条新能力（只增不改，旧 34 条行为不变）。 */
+    ...v10Actions,
     store
   };
 }
@@ -2782,6 +3451,14 @@ function createStore({ root, now = () => Date.now() } = {}) {
       pinned: meta.pinned === true || meta.pinned === "true",
       updatedAt: orEmpty(meta.updated),
       createdAt: orEmpty(meta.created),
+      /*
+       * 双时间轴：显式字段优先，缺省退回 created / updated。
+       * 注意 `orEmpty` 的返回可能是「—」——那是「日期缺失」的诚实表示，
+       * 时间轴过滤（actions/v10.ts）会把无法解析的日期当作「不参与过滤」，
+       * 而不是当作「现在」，否则老条目会在查询时点前后突然出现/消失。
+       */
+      asOf: typeof meta.as_of === "string" && meta.as_of.trim() !== "" ? meta.as_of.trim() : orEmpty(meta.created ?? meta.updated),
+      observedAt: typeof meta.observed_at === "string" && meta.observed_at.trim() !== "" ? meta.observed_at.trim() : orEmpty(meta.created ?? meta.updated),
       lastCitedAt: typeof meta.last_cited === "string" ? meta.last_cited : void 0,
       refutedAt: typeof meta.refuted_at === "string" ? meta.refuted_at : void 0,
       tags: Array.isArray(meta.tags) ? meta.tags.filter((tag) => typeof tag === "string") : [],
@@ -3234,8 +3911,8 @@ ${body.replace(/^\n+/, "")}`);
   async function keepLonger({ relPath }) {
     return patchMeta(relPath, { updated: new Date(now()).toISOString().slice(0, 10) });
   }
-  async function recordCite({ ids, kind = "cite", session = "plugin", query }) {
-    const event = await appendEvent({ session, kind, ids, query });
+  async function recordCite({ ids, kind = "cite", session = "plugin", query, extra }) {
+    const event = await appendEvent({ session, kind, ids, query, ...extra ?? {} });
     if (kind !== "cite" || ids.length === 0) return event;
     const at = new Date(now()).toISOString().slice(0, 10);
     try {
@@ -3291,63 +3968,6 @@ ${body.replace(/^\n+/, "")}`);
     summarize: summarizeStats,
     absoluteOf
   };
-}
-
-// ../core/src/pinned.ts
-var PINNED_MAX_TOKENS = 256;
-var PINNED_SECTION_NAME = "memory-ops:pinned-rules";
-var PINNED_SECTION_ORDER = 10;
-var HEADER = "## \u8BB0\u5FC6\u5E93\u7F6E\u9876\u89C4\u5219";
-var FOOTER = "\u4EE5\u4E0A\u4E3A\u7528\u6237\u663E\u5F0F\u7F6E\u9876\u7684\u957F\u671F\u89C4\u5219\uFF0C\u4F18\u5148\u7EA7\u9AD8\u4E8E\u9ED8\u8BA4\u884C\u4E3A\u3002";
-function oneLine(text) {
-  return String(text ?? "").replace(/\s+/g, " ").trim();
-}
-function selectPinned(entries, options = {}) {
-  const includeWork = options.includeWork === true;
-  const seen = /* @__PURE__ */ new Set();
-  const picked = [];
-  for (const entry of entries) {
-    if (entry.pinned !== true) continue;
-    if (entry.status === "rejected") continue;
-    if (!includeWork && entry.domain !== "personal") continue;
-    if (seen.has(entry.id)) continue;
-    seen.add(entry.id);
-    picked.push(entry);
-  }
-  return picked;
-}
-function renderPinnedSection(entries, options = {}) {
-  const maxTokens = options.maxTokens ?? PINNED_MAX_TOKENS;
-  const picked = selectPinned(entries, options);
-  if (picked.length === 0) return { text: "", tokens: 0, ids: [], omitted: 0 };
-  const budget = Math.max(0, maxTokens - estimateTokens(`${HEADER}
-
-${FOOTER}`));
-  const lines = [];
-  const ids = [];
-  let used = 0;
-  let omitted = 0;
-  for (const entry of picked) {
-    const line = `- [${entry.id}] ${oneLine(entry.title)}`;
-    const cost = estimateTokens(line);
-    if (used + cost > budget) {
-      omitted += 1;
-      continue;
-    }
-    lines.push(line);
-    ids.push(entry.id);
-    used += cost;
-  }
-  if (lines.length === 0) {
-    const first = picked[0];
-    lines.push(`- [${first.id}] ${truncate(oneLine(first.title), 40)}`);
-    ids.push(first.id);
-    omitted = picked.length - 1;
-  }
-  const note = omitted > 0 ? `
-\u53E6\u6709 ${omitted} \u6761\u7F6E\u9876\u6761\u76EE\u8D85\u51FA ${maxTokens} tokens \u9884\u7B97\u672A\u6CE8\u5165\uFF0C\u89C1\u8BB0\u5FC6\u5E93\u603B\u89C8\u3002` : "";
-  const text = [HEADER, "", ...lines, "", `${FOOTER}${note}`].join("\n");
-  return { text, tokens: estimateTokens(text), ids, omitted };
 }
 
 // src/index.ts
@@ -3412,6 +4032,34 @@ var ROUTES = {
   // —— 其他 ——
   export: { method: "POST", run: (a, b) => a.export(b) },
   sessionMemory: { method: "POST", run: (a, b) => a.sessionMemory(b) },
+  // —— v10（10 条，只增不改；34 → 44）——
+  bill: {
+    method: "POST",
+    /**
+     * 账本必须和总览读到同一次「skill description + 置顶注入」。
+     * 因此和 overview 一样走 env，而不是让客户端自己拼数字（R25 单一实现）。
+     */
+    run: async (a, _b, env) => {
+      const descriptions = await env.listSkills?.() ?? [];
+      await env.pinnedReady?.();
+      return a.bill({
+        skillDescriptions: descriptions,
+        pinnedTokens: env.pinnedTokens?.() ?? 0
+      });
+    }
+  },
+  evidence: { method: "POST", run: (a, b) => a.evidence(b) },
+  whyNotVisible: { method: "POST", run: (a, b) => a.whyNotVisible(b) },
+  rhythm: { method: "POST", run: (a, _b) => a.rhythm() },
+  missExpire: { method: "POST", run: (a, b) => a.missExpire(b) },
+  missDismiss: { method: "POST", run: (a, b) => a.missDismiss(b) },
+  recallLog: { method: "POST", run: (a, b) => a.recallLog(b) },
+  recallDetail: { method: "POST", run: (a, b) => a.recallDetail(b) },
+  recallAdopt: { method: "POST", run: (a, b) => a.recallAdopt(b) },
+  whyNotRecalled: { method: "POST", run: (a, b) => a.whyNotRecalled(b) },
+  /* 账本的唯一开关 + 可见性改正（结构变更要求 apply:true） */
+  setPinned: { method: "POST", run: (a, b) => a.setPinned(b) },
+  declareParent: { method: "POST", run: (a, b) => a.declareParent(b) },
   // —— 诊断 ——
   healthCheck: {
     method: "GET",

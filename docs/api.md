@@ -22,7 +22,7 @@
 > 已知缺口：桥目前**没有 Content-Type / Origin 校验**（只有回环 + 方法 + 体限长），
 > 列为下一轮第一优先（[`open-questions.md` Q11](open-questions.md#2-已按推荐落定q1q22)）。
 
-## 2. 路由表（34 条）
+## 2. 路由表（46 条）
 
 ### 2.1 读（8）
 
@@ -91,26 +91,28 @@
 | `sessionMemory` | `query?` `project?` `sessionId?` `cwd?` | 会话侧记忆视图 |
 | `healthCheck` | **GET** | `{ ok, root, routes: 34 }`（`routes` 是实时键数） |
 
-### 2.7 v10 新增（10 条，34 → 44）
+### 2.7 v10 新增（12 条，34 → 46）
 
 | 路由 | 参数 | 语义 | 写？ | 批次 |
 |---|---|---|---|---|
-| `bill` | `domain?` | 账本三行（框架 / skill / 置顶）+ 每行 30 天引用次数 + `closable` 标记；三行之和 = `overview.kpi.residentTokens`（R29） | 只读 | v10.0 |
+| `bill` | `domain?` | 账本三行（框架 / skill / 置顶）+ 每行 30 天引用次数 + `closable` 标记 + `pinnedEntries` 逐条明细；三行之和 = `overview.kpi.residentTokens`（R29） | 只读 | v10.0 |
 | `evidence` | `path` | 某条目的时间线（写入 / 引用 / 状态迁移 / 复核）+ 四要素齐备性（R30） | 只读 | v10.0 |
 | `whyNotVisible` | `path?` `cwd?` `branch?` | 三条诊断（分支 / 父子 / 未归类）+ 改正动作描述（R31） | 只读 | v10.0 |
 | `rhythm` | 无 | 本周 ≤3 件（到期 / 锚点 / 积压）+ 每件 `impact` 与 `costOfInaction`（R32） | 只读 | v10.0 |
-| `missExpire` | `query?` `apply?=false` `session?` | 把超期未验证的 `verifying` 退回 `should-fill`（R34） | 默认只读 | v10.0 |
+| `missExpire` | `query?` `apply?=false` `session?` | 把超期未验证的 `verifying` 退回 `should-fill`（R34），保留验证记录 | 默认只读 | v10.0 |
 | `missDismiss` | `query` `until?` | 软删：标 `dismissedUntil`（默认 30 天），**不删计数**（R34） | 写 | v10.0 |
 | `recallLog` | `limit?=50` `session?` `since?` | 最近召回记录：query / 命中明细 / 注入合计 / 采纳分布（R36；默认 50 条，QT15） | 只读 | v10.1 |
 | `recallDetail` | `at` `session` | 某次召回的逐条命中：`reason` / `score` / 注入量 / 采纳三态（R37） | 只读 | v10.1 |
-| `recallAdopt` | `ids[]` `adopt: cited\|human` | 人手动标采纳（写 `adopt` 事件；`unobserved` 由系统窗口回填） | 写 | v10.1 |
+| `recallAdopt` | `ids[]` `adopt: cited\|human` `used?` | 人手动标采纳（写 `adopt` 事件；`unobserved` 由系统窗口回填） | 写 | v10.1 |
 | `whyNotRecalled` | `path?` `query?` `at?` | 四类原因（`not-matched` / `temporal-filtered` / `scope-filtered` / `state-excluded`）+ 改正动作（R39） | 只读 | v10.1 |
+| `setPinned` | `path` `pinned?=true` `session?` | 账本的唯一开关：关闭 / 打开一条置顶；只改布尔字段，不刷新 `updated` | 写 | v10.1 |
+| `declareParent` | `project` `parent` `apply?=false` `session?` | 在 `work/<project>/index.md` 声明 `parent`（结构变更，必须显式 `apply:true`） | 默认只读 | v10.1 |
 
 **兼容性**：旧 34 条路由名称、方法、参数**一律不变**；新增路由只读或需显式动作。
 `bill` / `evidence` / `whyNotVisible` / `recallLog` 若底层数据缺失（如旧库无 `last_cited`、无 `recall` 明细），
 必须返回 `—` 与原因，不得返回 0（R28）。
 
-**接口计数**：`healthCheck` 的 `routes` 字段返回实时键数（v9 = 34，v10 = 44）。
+**接口计数**：`healthCheck` 的 `routes` 字段返回实时键数（v9 = 34，v10 = 46）。
 
 ## 3. agent 工具
 

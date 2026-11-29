@@ -226,10 +226,11 @@ DSH 会记成 `link:` 依赖，源码改了要重新 `pnpm build` **并刷新页
 
 **5 个分区**：今天 / 记一条 / 待办 / 记忆 / 库健康。
 
-> **界面版本**：主面板自 v9（2026-11-21）起是**三栏工作台**（212 左轨 / 1fr 中栏 / 360 检视栏），
-> 契约见 [`design/brief.md`](design/brief.md)。其余 3 个表面（会话 tab / 右侧捕获 / `/remember`）
-> 仍是 v7 结构，列为下一轮迁移。验证方法与实测数据见
-> [`packages/dsh-plugin/perf-report.md`](packages/dsh-plugin/perf-report.md)。
+> **界面版本**：主面板自 v10（2026-11-29）起是**一个工作台 + 三个投递口**：
+> 今天 / 待办 / 库 / 节律 四个工作面 + 常驻账本 + 详情（双时间轴 / 证据链 / 可见性诊断），
+> 契约见 [`docs/ui.md`](docs/ui.md)，视觉与组件见 [`design/memory-bank/`](design/memory-bank/)。
+> 其余 3 个表面（会话 tab / 右侧捕获 / `/remember`）仍是投递口，只投递不管理。
+> **v9 基线**保留在 tag `v9-baseline`（42a2fda），可对照与回退。
 
 ### agent 工具
 

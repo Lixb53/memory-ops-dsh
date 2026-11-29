@@ -148,6 +148,18 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
       pinned: meta.pinned === true || meta.pinned === 'true',
       updatedAt: orEmpty(meta.updated),
       createdAt: orEmpty(meta.created),
+      /*
+       * 双时间轴：显式字段优先，缺省退回 created / updated。
+       * 注意 `orEmpty` 的返回可能是「—」——那是「日期缺失」的诚实表示，
+       * 时间轴过滤（actions/v10.ts）会把无法解析的日期当作「不参与过滤」，
+       * 而不是当作「现在」，否则老条目会在查询时点前后突然出现/消失。
+       */
+      asOf: typeof meta.as_of === 'string' && meta.as_of.trim() !== ''
+        ? meta.as_of.trim()
+        : orEmpty(meta.created ?? meta.updated),
+      observedAt: typeof meta.observed_at === 'string' && meta.observed_at.trim() !== ''
+        ? meta.observed_at.trim()
+        : orEmpty(meta.created ?? meta.updated),
       lastCitedAt: typeof meta.last_cited === 'string' ? meta.last_cited : undefined,
       refutedAt: typeof meta.refuted_at === 'string' ? meta.refuted_at : undefined,
       tags: Array.isArray(meta.tags) ? meta.tags.filter((tag): tag is string => typeof tag === 'string') : [],
@@ -783,10 +795,17 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
    * 写回失败（文件被删 / 无权限 / 扫描失败）不该让整个检索报错——
    * 那会让一次正常的检索因为一条陈旧的 id 而失败。
    */
-  async function recordCite({ ids, kind = 'cite', session = 'plugin', query }: {
+  async function recordCite({ ids, kind = 'cite', session = 'plugin', query, extra }: {
     ids: string[]; kind?: string; session?: string; query?: string
+    /**
+     * 附在事件上的召回审计字段（v10 R36/R37）。
+     *
+     * 为什么不是另建方法：cite / recall 的写回语义（只有 cite 刷 `last_cited`）
+     * 只该有一处实现；额外字段只是「同一事件的更多证据」，不该复制一份写路径。
+     */
+    extra?: Partial<Omit<MemoryEvent, 'at' | 'session' | 'kind' | 'ids' | 'query'>>
   }): Promise<MemoryEvent> {
-    const event = await appendEvent({ session, kind, ids, query })
+    const event = await appendEvent({ session, kind, ids, query, ...(extra ?? {}) })
     if (kind !== 'cite' || ids.length === 0) return event
 
     const at = new Date(now()).toISOString().slice(0, 10)

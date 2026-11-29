@@ -20,7 +20,7 @@ const run = promisify(execFile)
 // 同 scope-audit.test.ts：Windows 上 URL.pathname 带前导斜杠（`/G:/...`），
 // 传给 execFile 会找不到脚本，表现为「测试框架级错误」而不是断言失败。
 const SCRIPT = fileURLToPath(new URL('../scripts/scope-migrate.ts', import.meta.url))
-const NODE_ARGS = ['--experimental-strip-types']
+const NODE_ARGS = ['--experimental-strip-types', '--no-warnings']
 
 /** 造一个最小库：主仓 1 条通用 + 1 条 gslx 专属。 */
 async function makeLibrary(): Promise<string> {

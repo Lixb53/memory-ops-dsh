@@ -47,6 +47,7 @@ import { createReadActions } from './actions/read.ts'
 import { createMemoryActions } from './actions/memory.ts'
 import { createInboxActions } from './actions/inbox.ts'
 import { createMissActions } from './actions/misses.ts'
+import { createV10Actions } from './actions/v10.ts'
 
 /* ResidentSkill 也在 actions.ts re-export，保持 bridge.ts 的 import 不变 */
 export type { ResidentSkill } from './actions/read.ts'
@@ -131,6 +132,11 @@ export function createActions({ store, now = () => Date.now(), readExternal }: {
   const memoryActions = createMemoryActions(ctx)
   const inboxActions = createInboxActions(ctx)
   const missActions = createMissActions(ctx)
+  /**
+   * v10 只增不改：账本 / 证据链 / 可见性 / 节律 / 未命中出口 / 召回审计。
+   * 与旧 34 条并列挂到同一个能力对象上，host 路由与工具复用同一份实现。
+   */
+  const v10Actions = createV10Actions(ctx)
 
   /** 导出：markdown / json，支持按域过滤。 */
   async function exportData({ format = 'markdown', domain }: {
@@ -622,6 +628,8 @@ export function createActions({ store, now = () => Date.now(), readExternal }: {
     reject, undoReject, archive, keep, batchArchive, misses, missDraft, missConfirm,
     missBatchDraft, missDelete, export: exportData, sessionMemory, health, index,
     verifyAnchor: verifyAnchorJob, compact, review, promote, repairMeta,
+    /* v10：10 条新能力（只增不改，旧 34 条行为不变）。 */
+    ...v10Actions,
     store,
   }
 }

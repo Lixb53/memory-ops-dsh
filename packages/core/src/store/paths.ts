@@ -136,6 +136,17 @@ export interface MemoryEntry {
   pinned: boolean
   updatedAt: string
   createdAt: string
+  /**
+   * 双时间轴（v10，R38）。
+   *
+   * - `asOf`：事实从何时开始成立（可为未来：计划 / 生效日 / 合同期）。
+   * - `observedAt`：我们何时得知它（不可能晚于写下它的时刻）。
+   *
+   * 缺省时都退回 `created`（再退回 `updated`），保证老条目也有一条可解释的时间线；
+   * 但界面必须容忍 `—`（日期缺失），不许把它当成「现在」。
+   */
+  asOf: string
+  observedAt: string
   lastCitedAt?: string
   refutedAt?: string
   tags: string[]

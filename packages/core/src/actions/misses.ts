@@ -46,7 +46,16 @@ export function createMissActions({ store, now }: ActionContext) {
         observing: [], 'should-fill': [], drafting: [], verifying: [], verified: [],
       }
       const nowMs = now()
-      for (const miss of list) {
+      /**
+       * 软删静默中的条目不出现在流水线里（v10 `missDismiss`）：
+       * 计数与验证记录都保留，30 天后自动回到清单——「暂时不需要」不等于「问题不存在」。
+       */
+      const active = list.filter((miss) => {
+        if (miss.dismissedUntil === undefined) return true
+        const until = Date.parse(miss.dismissedUntil)
+        return !Number.isFinite(until) || until <= nowMs
+      })
+      for (const miss of active) {
         const state = miss.state ?? 'observing'
         const bucket = pipeline[state] ?? pipeline.observing
         // 验证期剩余天数：从进入验证期的时刻起算，缺字段时退回最近活动时间
@@ -90,8 +99,10 @@ export function createMissActions({ store, now }: ActionContext) {
           verifying: pipeline.verifying.length,
           verified: pipeline.verified.length,
         },
-        total: list.length,
-        conversion: list.length === 0 ? null : pipeline.verified.length / list.length,
+        total: active.length,
+        /** 当前处于软删静默期的条数（可审计，不是「消失」）。 */
+        dismissed: list.length - active.length,
+        conversion: active.length === 0 ? null : pipeline.verified.length / active.length,
         verifyDays: MISS_VERIFY_DAYS,
         /** 阈值：问过几次算「该补了」。UI 上要能说清这个数字的来源。 */
         fillThreshold: 3,

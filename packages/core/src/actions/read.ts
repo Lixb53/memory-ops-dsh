@@ -20,7 +20,7 @@
 
 import {
   CONFIDENCE_STATES, STATE_CONFIDENCE, FILE_TOKEN_SOFT_LIMIT,
-  RESIDENT_TOKEN_BUDGET, needsDecision, expiryOf,
+  RESIDENT_TOKEN_BUDGET, needsDecision, expiryOf, estimateTokens,
   type ConfidenceState,
 } from '../schema.ts'
 import { projectAliasesOf, type ProjectResolution } from '../project.ts'
@@ -457,10 +457,54 @@ export function createReadActions({ store, now }: ActionContext) {
     })
   }
 
+  /**
+   * 双时间轴过滤（v10 R38）。
+   *
+   * 只过滤「能解析且确实在未来」的时间：`asOf > t` 表示事实当时还没成立，
+   * `observedAt > t` 表示当时还不知道。无法解析（`—` / 空 / 非法）**不参与过滤**——
+   * 老条目没有 `as_of`，把它们排除会制造「查询时点越早、库越空」的假空态。
+   */
+  function temporalFilter(entries: MemoryEntry[], atMs: number): {
+    visible: MemoryEntry[]
+    excluded: { id: string; reason: string }[]
+  } {
+    const visible: MemoryEntry[] = []
+    const excluded: { id: string; reason: string }[] = []
+    for (const entry of entries) {
+      const asOf = Date.parse(entry.asOf)
+      const observedAt = Date.parse(entry.observedAt)
+      if (Number.isFinite(asOf) && asOf > atMs) {
+        excluded.push({ id: entry.id, reason: `asOf ${entry.asOf} 晚于查询时点（事实尚未成立）` })
+        continue
+      }
+      if (Number.isFinite(observedAt) && observedAt > atMs) {
+        excluded.push({ id: entry.id, reason: `observedAt ${entry.observedAt} 晚于查询时点（当时尚未得知）` })
+        continue
+      }
+      visible.push(entry)
+    }
+    return { visible, excluded }
+  }
+
+  /** 命中理由（R37）：置顶 / 正文 / 索引层。 */
+  function hitReasonOf(entry: MemoryEntry, terms: string[]): 'index' | 'body' | 'pinned' {
+    if (entry.pinned) return 'pinned'
+    const body = entry.body.toLowerCase()
+    if (terms.some(term => body.includes(term.toLowerCase()))) return 'body'
+    return 'index'
+  }
+
   /** 检索（同样记账未命中）。 */
-  async function search({ query, project, cwd, branch, session = 'plugin', record = true }: {
+  async function search({
+    query, project, cwd, branch, session = 'plugin', record = true,
+    at, includeTemporalFiltered = false,
+  }: {
     query: string; project?: string | null; cwd?: string | null; branch?: string | null
     session?: string; record?: boolean
+    /** 查询时点（ISO / 可解析日期）；缺省 = 现在（R38）。 */
+    at?: string
+    /** 是否返回被时间轴排除的条目（解释用，不参与打分；R39）。 */
+    includeTemporalFiltered?: boolean
   }) {
     return guard(async () => {
       const entries = await store.scan()
@@ -479,16 +523,46 @@ export function createReadActions({ store, now }: ActionContext) {
           ? { ...resolved, branch: branch.trim() }
           : resolved
       }
-      const result = searchEntries(entries, query, { project, scope })
+      const atMs = typeof at === 'string' && at.trim() !== '' ? Date.parse(at) : now()
+      const safeAt = Number.isFinite(atMs) ? atMs : now()
+      const temporal = temporalFilter(entries, safeAt)
+      const result = searchEntries(temporal.visible, query, { project, scope })
       if (record) {
         if (result.matched) {
-          await store.recordCite({ ids: result.hits.map(hit => hit.id), kind: 'recall', session, query: result.query })
+          const injected = searchCost(result.hits.slice(0, 20))
+          await store.recordCite({
+            ids: result.hits.map(hit => hit.id),
+            kind: 'recall',
+            session,
+            query: result.query,
+            /**
+             * 召回留痕（R36）：query / terms / 作用域 / 时点 / 命中明细 / 注入合计 /
+             * 被时间轴排除的 id。全部挂在同一条 append-only 事件上，不建第二张表。
+             */
+            extra: {
+              terms: result.terms,
+              t: new Date(safeAt).toISOString(),
+              scope: scope === null
+                ? (project ?? null)
+                : describeScope({ project: scope.project, branch: scope.branch }),
+              hits: result.hits.map(hit => {
+                const entry = entries.find(item => item.id === hit.id)
+                return {
+                  id: hit.id,
+                  reason: entry === undefined ? 'index' : hitReasonOf(entry, result.terms),
+                  score: hit.score,
+                  tokens: estimateTokens(hit.snippet) + 8,
+                }
+              }),
+              injectedTokens: injected,
+              excluded: temporal.excluded,
+            },
+          })
           /**
            * 命中时推进「验证期」进度。
            *
            * 未命中流水线的最后一态（验证期内 → 已验证生效）依赖这个计数：
            * 草稿落库后，同一个 query 再被检索且**能命中**，说明补对了。
-           * 早先没人写 `hits`，所以最后一态永远是空抽屉。
            */
           await store.recordVerifyHit({ query: result.query })
         } else {
@@ -501,6 +575,10 @@ export function createReadActions({ store, now }: ActionContext) {
         hits: result.hits.slice(0, 20),
         total: result.hits.length,
         cost: searchCost(result.hits.slice(0, 20)),
+        /** 本次查询时点，界面回显（非 now 要高亮）。 */
+        at: new Date(safeAt).toISOString(),
+        /** 只有显式要求时才返回，避免把「解释」混进「结果」。 */
+        excluded: includeTemporalFiltered ? temporal.excluded : undefined,
       }
     })
   }

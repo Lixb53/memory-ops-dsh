@@ -21,8 +21,12 @@ let root
  * 为什么不做成 `routes.length` 自证：那样测试会变成同义反复，
  * 加一条路由、删一条路由都测不出来。这个数字必须**手写**，
  * 每次增删能力都强制回来看一眼——它是「能力集合变更」的人工确认点。
+ *
+ * 46 = v9 的 34 条 + v10 的 12 条（bill / evidence / whyNotVisible / rhythm /
+ * missExpire / missDismiss / recallLog / recallDetail / recallAdopt / whyNotRecalled /
+ * setPinned / declareParent）。
  */
-const ROUTE_COUNT = 34
+const ROUTE_COUNT = 46
 
 before(async () => {
   root = await fsp.mkdtemp(path.join(os.tmpdir(), 'memory-ops-host-'))

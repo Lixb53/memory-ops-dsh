@@ -88,6 +88,10 @@ export function projectEntry(
     domain: entry.domain,
     domainLabel: entry.domainLabel,
     project: entry.project,
+    /** 分支作用域；null = 项目级 / _shared / 未落分支。 */
+    branch: entry.branch,
+    /** 是否还没落到分支目录（可见性解释要用它区分「有意共享」与「未归类」）。 */
+    unscoped: entry.unscoped,
     layer: entry.layer,
     status: entry.status,
     confidence: entry.confidence ?? STATE_CONFIDENCE[entry.status as ConfidenceState] ?? null,
@@ -99,6 +103,11 @@ export function projectEntry(
     overLineLimit: entry.overLineLimit,
     pinned: entry.pinned,
     updatedAt: entry.updatedAt,
+    createdAt: entry.createdAt,
+    /** 双时间轴：事实成立时间 / 得知时间（v10 R38）。 */
+    asOf: entry.asOf,
+    observedAt: entry.observedAt,
+    lastCitedAt: entry.lastCitedAt ?? null,
     origin: entry.origin,
     evidence: entry.evidence,
     anchor: entry.anchor,
