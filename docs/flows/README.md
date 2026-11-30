@@ -37,6 +37,6 @@
 node docs/check-docs.mjs    # 图源与内嵌一致 / 无孤儿图 / 链接与锚点 / R 覆盖
 ```
 
-结构自检（本机无 mermaid 时）：`requirements/core-design-extract/check-flows.mjs` 可复用，
-检查引号成对、subgraph/end 配对、标签是否加引号、箭头写法。
+结构自检：`node docs/check-docs.mjs` 校验「图源与内嵌逐字一致 / 无孤儿图 / 链接与锚点」；
+引号成对、subgraph/end 配对、标签加引号、箭头写法这些解析级问题需本机装 mermaid 才能验。
 **解析级校验仍未跑**（沙箱禁 npm）——见 [`open-questions.md §3`](../open-questions.md)。

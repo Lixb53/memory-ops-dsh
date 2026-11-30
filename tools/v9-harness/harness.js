@@ -35,6 +35,18 @@ import fixtures from './fixtures.json'
 const params = new URLSearchParams(location.search)
 const phase = params.get('phase') ?? 'normal'
 
+/**
+ * 主题开关：模拟宿主的**唯一**信号 —— `body[data-ds-dark-theme]`。
+ *
+ * 为什么要有它：插件现在跟宿主主题走，暗色只在 body 有这个属性时生效
+ * （见 `v10/styles.ts` 头注释）。harness 不设属性就是亮色，正好可以
+ * `?theme=light` 对拍一张，检查有没有「暗色残影」。
+ * 默认仍是暗色：方向卡是暗色控制台，截图基线不变。
+ */
+const theme = params.get('theme') ?? 'dark'
+if (theme === 'dark') document.body.setAttribute('data-ds-dark-theme', '')
+else document.body.removeAttribute('data-ds-dark-theme')
+
 /** 空库夹具：条目、记录流、未命中全清，常驻前缀只剩目录框架（171）。 */
 const emptyFixtures = {
   ...fixtures,

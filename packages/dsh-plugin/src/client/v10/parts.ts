@@ -95,7 +95,14 @@ export function Spark({ values, width = 120, height = 32, color = 'var(--interac
     h('polyline', { points, fill: 'none', stroke: color, strokeWidth: 2 }))
 }
 
-/** 迷你柱：数量级对比。 */
+/**
+ * 迷你柱：数量级对比。
+ *
+ * ⚠️ 只接受**多个同类量**。单值不要传：柱高会自归一化（value / max = 1），
+ * 1 根柱恒为满格——详情「被引用」栏就因为传了 `[Math.max(1, cites)]`，
+ * 让 0 次的条目也画出一条满格柱（2026-11-30 截图评审）。单值请看
+ * `citeChartOf`（v10/model.ts）的三态处理。
+ */
 export function MiniBars({ values, width = 60, height = 30, color = 'var(--interactive-primary)' }: {
   values: number[]
   width?: number

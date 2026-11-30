@@ -32,7 +32,7 @@
 | `overview` | 桥内部填 `skillDescriptions` / `skillsError` / `pinnedTokens` | KPI + 三段预算 + 三层 + 三率；`resident.state` 三态（R28） |
 | `inbox` | `domain?` `state?` `kind?` | 记录流全量 + 吞吐统计 + 类型×状态矩阵 |
 | `search` | `query`（必填）`project?` `cwd?` `branch?` `session?` `record?=true` `at?` `includeTemporalFiltered?` | 索引层 → 详情层；`record` 默认记账；**`at` = 查询时点（默认 now，R38）**；`includeTemporalFiltered` 返回被时间轴排除的条目（供解释用，不参与打分） |
-| `detail` | `path`（必填） | 单条详情（正文 + frontmatter + 锚点） |
+| `detail` | `path`（必填） | 单条详情（正文 + frontmatter + 锚点）；`citeWeeks` = 近 8 周每周 cite 次数（末格最近 7 天，全 0 = 真没被引用，界面据此不画柱） |
 | `misses` | `sort?='frequency'`（`frequency`/`recent`/`breadth`） | 五态流水线 + 统计；排序实现只有一处（R22） |
 | `health` | 无 | 驳回静默 / 待复核 / 超行三项体检 |
 | `index` | `domain?` | L0/L1 索引清单（`layer` 为 l0/l1 或路径以 `index.md` 结尾） |

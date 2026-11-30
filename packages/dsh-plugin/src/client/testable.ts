@@ -46,3 +46,16 @@ export {
   type Bucket, type Clue, type Counts, type Face, type MemoryRow, type Phase,
   type TodoRow, type TodoSection, type VersionInfo,
 } from './v9/view-model.ts'
+
+/**
+ * v10 视图模型（纯函数）。
+ *
+ * `citeChartOf` 是「详情引用柱」的三态判定：取不到 / 真 0 / 有数据。
+ * 它必须能被单测，因为这一层的错会直接变成「0 次也画满格」这种骗子图
+ * （截图评审 2026-11-30 圈出来的就是它）。
+ */
+export {
+  citeChartOf,
+  heatColor,
+  type CiteChart,
+} from './v10/model.ts'

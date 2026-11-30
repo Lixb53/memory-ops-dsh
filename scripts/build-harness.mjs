@@ -1,12 +1,12 @@
 /**
- * 构建 v9 面板的浏览器渲染 harness。
+ * 构建面板的浏览器渲染 harness（面板入口已是 v10 工作台）。
  *
  * 源码在 `tools/v9-harness/`（入库，可复现），产物在 `.tmp/`（忽略）。
  *
  * 流程：
  *   1. 把 harness.js + src/client/v9 + panel.ts 打成浏览器 bundle
  *      （react 从 .tmp/preview/node_modules 解析，不进项目依赖）；
- *   2. 复制 index.html 与宿主令牌复刻（prototype/tokens.css）到输出目录；
+ *   2. 复制 index.html 与设计令牌（design/memory-bank/tokens.css）到输出目录；
  *   3. fixtures.json 由 `scripts/capture-fixtures.mjs` 预先抓取（不入库）。
  *
  * 用法：
@@ -55,13 +55,13 @@ await build({
 /**
  * 把 HTML 与宿主令牌值复刻复制进输出目录。
  *
- * 为什么不在 HTML 里直接引 `../../prototype/tokens.css`：harness 走本地 http
+ * 为什么不在 HTML 里直接引 `../../design/memory-bank/tokens.css`：harness 走本地 http
  * 服务器（file:// 下 ESM 会被 CORS 拦），`../..` 越过服务器根后被裁掉，
- * 变成 `/prototype/tokens.css` → 404 → 所有 `--dsw-alias-*` 变量缺失，
+ * 变成 `/design/memory-bank/tokens.css` → 404 → 所有 `--dsw-alias-*` 变量缺失，
  * 页面看起来「渲染了」，但对比度与底色全是假的。这一条踩过一次。
  */
 await fsp.copyFile(path.join(harnessDir, 'index.html'), path.join(previewDir, 'index.html'))
-await fsp.copyFile(path.join(projectRoot, 'prototype', 'tokens.css'), path.join(previewDir, 'tokens.css'))
+await fsp.copyFile(path.join(projectRoot, 'design', 'memory-bank', 'tokens.css'), path.join(previewDir, 'tokens.css'))
 
 console.log('harness → .tmp/preview/{bundle.js,index.html,tokens.css}')
 console.log('下一步：node scripts/measure-v9-plugin.mjs')

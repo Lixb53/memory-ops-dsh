@@ -37,6 +37,47 @@ export function citeCountsOf(events: { kind?: string; ids?: string[] }[]): Map<s
   return counts
 }
 
+/** 一周的毫秒数（引用柱每格 7 天）。 */
+export const WEEK_MS = 7 * 86_400_000
+
+/**
+ * 某条记忆近 N 周真实的 cite 次数（末格 = 最近 7 天）。
+ *
+ * ## 为什么这个函数存在
+ *
+ * 详情右栏的「被引用」柱过去是这样画的：
+ * `MiniBars({ values: [Math.max(1, cites)] })`。单值柱会自归一化成满格，
+ * 于是一条**从未被引用（0 次）**的记忆也顶着一条满格柱——数字写 0、图形说满，
+ * 自己打自己的脸（截图评审 2026-11-30 圈的就是这条）。
+ * 更根本的问题是那根柱不含任何数据，是画出来的装饰。
+ *
+ * 现在改成从事件流按周分桶：没有引用就全是 0，界面据此**不画柱**并写清原因，
+ * 与「读不到 ≠ 0」「不编假趋势」（product-core 三条硬口径）保持一致。
+ *
+ * ## 边界
+ *
+ * - 时间解析不了的事件直接跳过（宁可少计一格，也不塞进本周冒充「刚被引用」）；
+ * - 未来时间戳（时钟漂移）按「最近 7 天」归档，不丢事件也不倒序。
+ */
+export function citeWeeksOf(
+  events: { kind?: string; ids?: string[]; at?: string }[],
+  id: string,
+  weeks: number,
+  nowMs: number,
+): number[] {
+  const buckets = new Array<number>(Math.max(1, weeks)).fill(0)
+  for (const event of events) {
+    if (event.kind !== 'cite') continue
+    if (!(event.ids ?? []).includes(id)) continue
+    const at = Date.parse(String(event.at ?? ''))
+    if (!Number.isFinite(at)) continue
+    const age = Math.max(0, nowMs - at)
+    const back = Math.min(buckets.length - 1, Math.floor(age / WEEK_MS))
+    buckets[buckets.length - 1 - back] += 1
+  }
+  return buckets
+}
+
 /** 作用域的父链（含自身，由近到远）。 */
 export function projectLineageOf(scope: ScopeResolution): string[] {
   return projectLineage(scope.project, scope.parents)

@@ -1,6 +1,7 @@
 # v9 三栏工作台 · 性能与真机量测报告
 
-> 对应设计契约：[`design/brief.md`](../../design/brief.md)（§八 硬规则、§十三 实测）
+> **状态**：v9 基线记录。v10 工作面已上线，本文只作为产品文档里 361 / 652 等**实测数字的出处**保留。
+> 对应设计契约：[`docs/ui.md`](../../docs/ui.md) 与 [`design/memory-bank/direction-card.md`](../../design/memory-bank/direction-card.md)（硬规则与实测口径）
 > 对应代码：`packages/dsh-plugin/src/client/v9/`（新）+ `client/panel.ts`（重写）
 > 验证工具：`scripts/build-harness.mjs` + `scripts/measure-v9-plugin.mjs`
 > 量测时间：2026-11-21 · 数据源：本机真实库 `C:\Users\51967\.memory-ops`
@@ -145,5 +146,4 @@ cd packages/dsh-plugin; npx tsc --noEmit; node --test test/*.test.mjs
 4. **写操作回执统一在外壳的一条带上**（`.mo-notice-bar`），不在各页内。
    这是评审后的返工决定：各页各放回执会让「撤销」随分区切换消失。
    代价是回执出现时中栏内容下移 26px——量测已覆盖（5 页 + 3 个 empty 用例均 0 溢出）。
-5. **未迁移 / 未修项清单**见 [`review/code-review.md`](../../review/code-review.md) §二「未处置」，
-   其中 `bridge.ts` 的 Content-Type / Origin 校验列为下一轮第一优先。
+5. **未迁移 / 未修项**：`bridge.ts` 的 Content-Type / Origin 校验仍列为下一轮第一优先（登记见 [`docs/open-questions.md`](../../docs/open-questions.md) Q11）。

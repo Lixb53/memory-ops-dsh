@@ -1190,6 +1190,20 @@ function citeCountsOf(events) {
   }
   return counts;
 }
+var WEEK_MS = 7 * 864e5;
+function citeWeeksOf(events, id, weeks, nowMs) {
+  const buckets = new Array(Math.max(1, weeks)).fill(0);
+  for (const event of events) {
+    if (event.kind !== "cite") continue;
+    if (!(event.ids ?? []).includes(id)) continue;
+    const at = Date.parse(String(event.at ?? ""));
+    if (!Number.isFinite(at)) continue;
+    const age = Math.max(0, nowMs - at);
+    const back = Math.min(buckets.length - 1, Math.floor(age / WEEK_MS));
+    buckets[buckets.length - 1 - back] += 1;
+  }
+  return buckets;
+}
 function projectLineageOf(scope) {
   return projectLineage(scope.project, scope.parents);
 }
@@ -1229,6 +1243,7 @@ function navOf(entries) {
 var SKILL_CATALOG_FRAME_TOKENS = 171;
 
 // ../core/src/actions/read.ts
+var CITE_WEEKS = 8;
 function createReadActions({ store, now }) {
   async function snapshot({ project, domain, cwd, branch } = {}) {
     return guard(async () => {
@@ -1639,12 +1654,13 @@ function createReadActions({ store, now }) {
     return guard(async () => {
       const entry = await store.readEntry(path5);
       const events = await store.readEvents();
+      const nowMs = now();
       const refs = events.filter((event) => (event.ids ?? []).includes(entry.id));
       const cites = refs.filter((event) => event.kind === "cite");
       const lastCite = cites.length === 0 ? null : cites[cites.length - 1].at;
       return {
         entry: {
-          ...projectEntry(entry, now()),
+          ...projectEntry(entry, nowMs),
           overTokenLimit: entry.tokens > FILE_TOKEN_SOFT_LIMIT,
           body: entry.body
         },
@@ -1657,6 +1673,13 @@ function createReadActions({ store, now }) {
           anchor: entry.anchor,
           anchorState: entry.status === "stale" ? "stale" : entry.anchor === null ? "none" : "fresh"
         },
+        /**
+         * 近 8 周每周的 cite 次数（末格 = 最近 7 天，全 0 = 真没被引用过）。
+         *
+         * 界面用它画引用柱。返回值长度就是周数，界面照着标注「近 N 周」，
+         * 不让两边各写一个 8——口径只算一次（v10 硬口径 3）。
+         */
+        citeWeeks: citeWeeksOf(events, entry.id, CITE_WEEKS, nowMs),
         references: refs.slice(-20).reverse(),
         states: [...CONFIDENCE_STATES],
         sections: parseSections(entry.body).map((section) => ({

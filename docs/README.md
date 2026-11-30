@@ -48,18 +48,15 @@
 | 文档 | 负责什么 | 谁该读 |
 |---|---|---|
 | [`product.md`](product.md) | **完整设计说明（v10）**：定位、主张、信息架构、数据契约、状态机、成本、账单、事故教训、置顶；§二 当前真实状态与 v9→v10 差异 | 所有人，先读 §二 |
-| [`refactor-v10.md`](refactor-v10.md) | **重构方案**：六条诊断（D1–D6）→ 六个结构性变化（S1–S6）→ 取舍 → 迁移路径 | 想知道「为什么要改、改了什么」的人 |
-| [`impact.md`](impact.md) | 本次重构的「变更 × 影响 × 动作」：模块 / API / 数据 / 验收 / 测试 / 文档 | 要同步改动的人 |
 | [`architecture.md`](architecture.md) | 模块边界与依赖方向：`packages/core` 为什么必须存在、store 的四个子模块、host/client 双半体 | 改代码的人 |
 | [`data-contract.md`](data-contract.md) | 目录布局、frontmatter 字段、INBOX 表格、事件流、未命中记录、锚点、id 派生 | 写入方与迁移方 |
 | [`state-machines.md`](state-machines.md) | 三套状态机（可信度 / INBOX / 未命中）+ 到期分级 + 失败分类，含泳道图 | 改状态逻辑的人 |
 | [`api.md`](api.md) | HTTP 桥路由 + 2 个 agent 工具的参数与返回契约（v9 = 34 条，v10 = 39 条） | 接界面 / 接工具的人 |
-| [`ui.md`](ui.md) | **界面契约（产品侧）**：1 工作台 + 3 投递口、4 工作面、账本抽屉、证据链、可见性解释、节律；§0 写清与 UI 设计的分工（**替代原 `design/brief.md`**） | 改界面的人、UI 设计 |
-| [`flows/README.md`](flows/README.md) | 12 张 mermaid 图的索引：每张画什么、对应哪条 R、被谁内嵌 | 校验图的人 |
-| [`review/`](review/) | 独立评审记录（critic）：触发条件、结论、问题清单；**只跑一轮，不二次复审** | 要核对评审可信度的人 |
+| [`ui.md`](ui.md) | **界面契约（产品侧）**：1 工作台 + 3 投递口、4 工作面、账本抽屉、证据链、可见性解释、节律；§0 写清与 UI 设计的分工 | 改界面的人、UI 设计 |
+| [`flows/README.md`](flows/README.md) | 15 张 mermaid 图的索引：每张画什么、对应哪条 R、被谁内嵌 | 校验图的人 |
 | [`manual.md`](manual.md) | 安装 / 更新 / 卸载 / 各系统路径对照（§负二） | 装它的人 |
 | [`open-questions.md`](open-questions.md) | 尚未拍板的口径、来源冲突、待实测项 | 拍板的人 |
-| [`flows/`](flows/README.md) | **12 张** mermaid 图源（product / architecture / ui 共内嵌 **8 块**，与图源逐字一致） | 校验图的人 |
+| [`flows/`](flows/README.md) | **15 张** mermaid 图源（product / architecture / ui 共内嵌 **10 块**，与图源逐字一致） | 校验图的人 |
 
 ## 5. 当前状态（一句话）
 
@@ -86,7 +83,7 @@
 
 1. **每条规则带编号**（R1–R34），编号在 `product.md §九` 定义一次，别处只引用不重写。
 2. **改了数字必须同时改出处**：本文 §3 的三个数字都写了代码位置；只改一个即为不一致。
-3. **引用了章节号就必须存在**：本目录的章节号由主流引用反推（根 README、`bridge.ts`、`perf-report.md`），
+3. **引用了章节号就必须存在**：本目录的章节号由主流引用反推（根 README、`bridge.ts`），
    删章节前先 `grep` 引用者。
 4. **待定口径不写进正文**，进 `open-questions.md`，正文里用「待确认」标注并给链接。
-5. **测试数字**：`core 279 项` / `plugin 143 项`；改了测试要同步这里（`scripts/audit.mjs` 会校验，写 0 或写错都会红）。
+5. **测试数字**：`core 282 项` / `plugin 155 项`；改了测试要同步这里（`scripts/audit.mjs` 会校验，写 0 或写错都会红）。

@@ -903,6 +903,27 @@ function statusRightOf(input) {
   const counts = countsOf({ snapshot: input.snapshot, overview: input.overview });
   return `${root} \xB7 ${plain(counts.entries)} \u6761\u8BB0\u5FC6 \xB7 \u8BB0\u5F55\u6D41\u53E6\u8BA1`;
 }
+
+// src/client/v10/model.ts
+function heatColor(cites, max) {
+  const ratio = max <= 0 ? 0 : cites / max;
+  if (ratio > 0.75) return "var(--heat-4)";
+  if (ratio > 0.5) return "var(--heat-3)";
+  if (ratio > 0.25) return "var(--heat-2)";
+  return "var(--heat-1)";
+}
+function citeChartOf(citeWeeks, lastCitedAt) {
+  if (citeWeeks === void 0 || citeWeeks.length === 0) {
+    return { mode: "missing", caption: "\u8BFB\u4E0D\u5230\u5F15\u7528\u6D41\u6C34\uFF0C\u5148\u5F53\u300C\u2014\u300D\uFF0C\u4E0D\u5F53\u4E8B 0" };
+  }
+  const weeks = citeWeeks.length;
+  const span = `${weeks} \u683C = \u8FD1 ${weeks} \u5468\uFF08\u6BCF\u683C 7 \u5929\uFF09`;
+  if (citeWeeks.every((value) => value === 0)) {
+    return { mode: "zero", weeks, caption: `${span} \xB7 \u4E00\u6761 cite \u90FD\u6CA1\u6709\uFF0C\u6240\u4EE5\u4E0D\u753B\u67F1` };
+  }
+  const recent = lastCitedAt === null || lastCitedAt === "" ? "" : ` \xB7 \u6700\u8FD1 ${lastCitedAt.slice(0, 10)}`;
+  return { mode: "bars", bars: citeWeeks, caption: `${span}${recent}` };
+}
 export {
   COMMAND_NAME,
   LEDE_MAX,
@@ -912,6 +933,7 @@ export {
   bandFigureFor,
   bandNoteFor,
   bucketsOf,
+  citeChartOf,
   clip,
   closeRememberDialog,
   cluesOf,
@@ -923,6 +945,7 @@ export {
   estimateTokens,
   figureFor,
   gotoPane,
+  heatColor,
   ledeFor,
   memoryEntries,
   memoryGroup,

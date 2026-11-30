@@ -1,5 +1,14 @@
 /* 记忆库 · 设计令牌（由 tokens.json 生成/对齐）
- * 暗色为主；[data-theme="light"] 只换语义映射，不动 primitive。
+ * 三套值：primitive → semantic → component。
+ *
+ * ## 主题切换的两条通道（别混用）
+ *
+ * - 设计原型（本目录 prototype）自己用 `<html data-theme="dark|light">` 演示两套；
+ * - 产品里的插件（`packages/dsh-plugin/.../v10/styles.ts`）跟随宿主 DSH：
+ *   宿主只在 `body` 挂 `data-ds-dark-theme` 表示暗色，没有它就是亮色。
+ *   所以产品端以**亮色为基**、暗色用 `body[data-ds-dark-theme] .mo10` 覆盖，
+ *   两套语义令牌一一对应（缺一项 = 切过去某块不换色）。
+ *
  * 所有组件只允许引用语义 / 组件级变量，禁止直接写裸色值。 */
 
 :root {
@@ -51,6 +60,13 @@
   --cost-rules:var(--green-400);
   --cost-reclaim:var(--amber-400);
 
+  /* ── semantic · heat（树图引用热度 / 日历热力）── */
+  --heat-1:#63B5A4; --heat-2:#3FA892; --heat-3:var(--teal-400); --heat-4:var(--teal-500);
+  --on-heat:#FFFFFF; --heat-badge-bg:rgba(0,0,0,.28); --heat-badge-fg:#FFFFFF;
+  --heat-focus:inset 0 0 0 2px #FFFFFF, inset 0 0 0 4px rgba(0,0,0,.55);
+  --heat-day-1:rgba(224,165,60,.20); --heat-day-2:rgba(224,165,60,.46); --heat-day-3:rgba(201,138,34,.80);
+  --on-heat-day:#1A1206;
+
   /* ── typography ── */
   --font-sans:Inter,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
   --font-mono:'JetBrains Mono','Consolas','Microsoft YaHei',monospace;
@@ -77,7 +93,11 @@
   --ledger-bar-h:14px; --treemap-gap:3px; --treemap-r:var(--r-sm);
 }
 
-/* 亮色只换语义映射（演示可切换；原型默认暗色） */
+/* 亮色语义映射（与上面 :root 的暗色一一对应）
+ *
+ * 设计原型用 `html[data-theme="light"]` 演示；产品端（v10/styles.ts）改成
+ * 「亮色为基 + body[data-ds-dark-theme] 覆盖」，与宿主同一信号，零 JS 跟随。
+ * 两边的值必须一致，否则「原型好看、装上去不对」。 */
 [data-theme="light"] {
   --bg-canvas:#F4F6F8;
   --bg-panel:#FFFFFF;
@@ -90,11 +110,19 @@
   --text-muted:#6B7681;
   --text-inverse:#FFFFFF;
   --interactive-primary:#1F8C7E;
-  --interactive-hover:#166f64;
+  --interactive-hover:#166F64;
   --on-primary:#FFFFFF;
   --focus-ring:#1F8C7E;
-  --tier-fact-fg:#1C7A52;   --tier-fact-soft:rgba(62,158,110,.14);
-  --tier-principle-fg:#2F5FB5; --tier-principle-soft:rgba(74,120,224,.12);
-  --tier-inference-fg:#8A5D0E; --tier-inference-soft:rgba(201,138,34,.14);
-  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E;
+  --tier-fact-fg:#1C7A52;   --tier-fact-dot:#2E9E6B;   --tier-fact-soft:rgba(46,158,107,.14);
+  --tier-principle-fg:#2F5FB5; --tier-principle-dot:#4A78E0; --tier-principle-soft:rgba(74,120,224,.12);
+  --tier-inference-fg:#8A5D0E; --tier-inference-dot:#C98A22; --tier-inference-soft:rgba(201,138,34,.16);
+  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E; --status-danger-strong:#93301F;
+  --cost-index:#1F8C7E; --cost-resident:#2F5FB5; --cost-rules:#2E9E6B; --cost-reclaim:#A26A12;
+  --heat-1:#EDF6F4; --heat-2:#C9E4DF; --heat-3:#8FCBC0; --heat-4:#4FAE9E;
+  --on-heat:#04201C; --heat-badge-bg:rgba(255,255,255,.78); --heat-badge-fg:#04201C;
+  --heat-focus:inset 0 0 0 2px #04201C, inset 0 0 0 4px rgba(255,255,255,.9);
+  --heat-day-1:rgba(201,138,34,.16); --heat-day-2:rgba(201,138,34,.34); --heat-day-3:rgba(201,138,34,.62);
+  --on-heat-day:#FFFFFF;
+  --shadow-sm:0 1px 2px rgba(15,23,32,.08);
+  --shadow-md:0 6px 20px rgba(15,23,32,.16);
 }

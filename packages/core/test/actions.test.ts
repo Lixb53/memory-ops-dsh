@@ -549,3 +549,53 @@ describe('记录流状态按类型校验（决策没有「进行中」）', () =
     )
   })
 })
+
+describe('详情引用柱：近 8 周真实序列', () => {
+  const DAY = 86_400_000
+  const NOW = Date.parse('2026-11-30T12:00:00Z')
+
+  interface DetailData {
+    citeWeeks?: number[]
+    trust: { citeCount: number; recallCount: number }
+  }
+
+  /** 造一条已确认的条目，返回可注入固定 now 的能力层。 */
+  async function seed(name: string) {
+    const context = await freshActions(name, () => NOW)
+    await context.store.createEntry({
+      relPath: 'personal/notes/柱.md',
+      frontmatter: { title: '引用柱', status: 'confirmed', layer: 'l2' },
+      body: 'x',
+    })
+    const entry = await context.store.readEntry('personal/notes/柱.md')
+    return { ...context, id: entry.id }
+  }
+
+  it('按 7 天分桶，末格是最近 7 天，recall 不算引用', async () => {
+    const { actions, store, id } = await seed('detail-cite-weeks')
+    await store.appendEvent({ session: 's1', kind: 'cite', ids: [id], at: new Date(NOW - DAY).toISOString() })
+    await store.appendEvent({ session: 's1', kind: 'cite', ids: [id], at: new Date(NOW - 9 * DAY).toISOString() })
+    await store.appendEvent({ session: 's1', kind: 'recall', ids: [id], at: new Date(NOW - 2 * DAY).toISOString() })
+
+    const detail = assertOk<DetailData>(await actions.detail({ path: 'personal/notes/柱.md' }))
+    assert.equal(detail.citeWeeks?.length, 8, '周数由 core 定，界面照长度标注')
+    assert.deepEqual(detail.citeWeeks, [0, 0, 0, 0, 0, 0, 1, 1],
+      '1 天前落末格、9 天前落倒数第二格，中间空着的格子必须真的是 0')
+    assert.equal(detail.trust.citeCount, 2)
+    assert.equal(detail.trust.recallCount, 1, '搜到 ≠ 用到：recall 不进引用柱')
+  })
+
+  it('从没被引用的条目返回全 0 序列，而不是「读不到」', async () => {
+    const { actions } = await seed('detail-cite-weeks-empty')
+    const detail = assertOk<DetailData>(await actions.detail({ path: 'personal/notes/柱.md' }))
+    assert.deepEqual(detail.citeWeeks, [0, 0, 0, 0, 0, 0, 0, 0],
+      '真 0 要给全 0 序列（界面据此写「没有引用事件」），不能省掉字段让界面自己猜')
+  })
+
+  it('未来时间戳归最后一格，不丢事件也不倒序', async () => {
+    const { actions, store, id } = await seed('detail-cite-weeks-future')
+    await store.appendEvent({ session: 's1', kind: 'cite', ids: [id], at: new Date(NOW + 3 * DAY).toISOString() })
+    const detail = assertOk<DetailData>(await actions.detail({ path: 'personal/notes/柱.md' }))
+    assert.deepEqual(detail.citeWeeks, [0, 0, 0, 0, 0, 0, 0, 1])
+  })
+})

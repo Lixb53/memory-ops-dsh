@@ -32,7 +32,7 @@ import { searchEntries, searchCost } from '../search.ts'
 import { parseSections } from '../parse.ts'
 import type { MemoryEntry } from '../store.ts'
 import { guard, projectEntry, type ActionContext } from './context.ts'
-import { citeCountsOf, projectLineageOf, excludedSummary, navOf } from './helpers.ts'
+import { citeCountsOf, citeWeeksOf, projectLineageOf, excludedSummary, navOf } from './helpers.ts'
 import { SKILL_CATALOG_FRAME_TOKENS } from './constants.ts'
 
 /** 一个常驻 skill 的 description（每请求付费的那部分）。 */
@@ -42,6 +42,14 @@ export interface ResidentSkill {
   description: string
   descriptionTokens: number
 }
+
+/**
+ * 详情引用柱的周数。
+ *
+ * 取 8 与设计稿「近 8 周被引用」一致；它同时是返回数组的长度，
+ * 界面照长度标注，所以这里改一周，文案跟着改，不会出现「图上 8 格、写着 12 周」。
+ */
+const CITE_WEEKS = 8
 
 export function createReadActions({ store, now }: ActionContext) {
   /**
@@ -588,12 +596,13 @@ export function createReadActions({ store, now }: ActionContext) {
     return guard(async () => {
       const entry = await store.readEntry(path)
       const events = await store.readEvents()
+      const nowMs = now()
       const refs = events.filter(event => (event.ids ?? []).includes(entry.id))
       const cites = refs.filter(event => event.kind === 'cite')
       const lastCite = cites.length === 0 ? null : cites[cites.length - 1].at
       return {
         entry: {
-          ...projectEntry(entry, now()),
+          ...projectEntry(entry, nowMs),
           overTokenLimit: entry.tokens > FILE_TOKEN_SOFT_LIMIT,
           body: entry.body,
         },
@@ -606,6 +615,13 @@ export function createReadActions({ store, now }: ActionContext) {
           anchor: entry.anchor,
           anchorState: entry.status === 'stale' ? 'stale' : entry.anchor === null ? 'none' : 'fresh',
         },
+        /**
+         * 近 8 周每周的 cite 次数（末格 = 最近 7 天，全 0 = 真没被引用过）。
+         *
+         * 界面用它画引用柱。返回值长度就是周数，界面照着标注「近 N 周」，
+         * 不让两边各写一个 8——口径只算一次（v10 硬口径 3）。
+         */
+        citeWeeks: citeWeeksOf(events, entry.id, CITE_WEEKS, nowMs),
         references: refs.slice(-20).reverse(),
         states: [...CONFIDENCE_STATES],
         sections: parseSections(entry.body).map(section => ({

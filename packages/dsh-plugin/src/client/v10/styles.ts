@@ -3,9 +3,19 @@
  *
  * 约定：
  *   - 全部选择器以 `.mo10` 为根，避免污染宿主；
- *   - 只引用语义 / 组件级令牌，禁止裸色值（亮色主题另加 `data-theme="light"` 映射）；
+ *   - 只引用语义 / 组件级令牌，规则里禁止裸色值（两套调色板各定义一份）；
  *   - 状态不只用颜色（徽章带文字、状态词与刻度同时出现）；
  *   - `prefers-reduced-motion` 下关闭位移与 morph，保留数值直显。
+ *
+ * ## 主题怎么跟随 DSH
+ *
+ * 宿主（`@deepseek-ai/dsh-client-ui-theme` 的 ThemePresenter）**只用一个信号**表示暗色：
+ * `body` 上的 `data-ds-dark-theme` 属性；没有它就是亮色。所以这里：
+ *   - `.mo10` 默认 = 亮色那套令牌；
+ *   - `body[data-ds-dark-theme] .mo10` = 暗色覆盖。
+ * 两套令牌**同名同序**，切换不需要任何 JS、不需要重渲染，用户改设置即时生效。
+ * 早先写过一个 `.mo10[data-theme="light"]`，但**没有任何地方写这个属性**，
+ * 于是界面上永远是暗色——块存在、从不触发，比没有更坏，已删。
  */
 
 const STYLE_ID = 'dsh-memory-ops-v10-style'
@@ -21,6 +31,49 @@ export const V10_CSS = `
   --blue-400:#5B8DEF; --blue-300:#8FB4FF;
   --amber-500:#C98A22; --amber-400:#E0A53C; --amber-300:#F0C36A;
   --red-500:#C0453A; --red-400:#E2654A; --red-300:#F08A75;
+  /* ── 亮色（默认）── 宿主没挂 data-ds-dark-theme 就是亮色 */
+  --bg-canvas:#F4F6F8; --bg-panel:#FFFFFF; --bg-raised:#F0F3F6;
+  --border-default:#DDE3E9; --border-subtle:#EAEEF2; --border-strong:#C4CDD6;
+  --text-primary:#101519; --text-secondary:#48535E; --text-muted:#6B7681;
+  --text-inverse:#FFFFFF;
+  --interactive-primary:#1F8C7E; --interactive-hover:#166F64; --on-primary:#FFFFFF; --focus-ring:#1F8C7E;
+  --tier-fact-fg:#1C7A52; --tier-fact-dot:#2E9E6B; --tier-fact-soft:rgba(46,158,107,.14);
+  --tier-principle-fg:#2F5FB5; --tier-principle-dot:#4A78E0; --tier-principle-soft:rgba(74,120,224,.12);
+  --tier-inference-fg:#8A5D0E; --tier-inference-dot:#C98A22; --tier-inference-soft:rgba(201,138,34,.16);
+  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E; --status-danger-strong:#93301F;
+  --cost-index:#1F8C7E; --cost-resident:#2F5FB5; --cost-rules:#2E9E6B; --cost-reclaim:#A26A12;
+  /* 树图热度：亮色下用浅底 + 深字（深底浅字在白底上会糊成一团） */
+  --heat-1:#EDF6F4; --heat-2:#C9E4DF; --heat-3:#8FCBC0; --heat-4:#4FAE9E;
+  --on-heat:#04201C; --heat-badge-bg:rgba(255,255,255,.78); --heat-badge-fg:#04201C;
+  --heat-focus:inset 0 0 0 2px #04201C,inset 0 0 0 4px rgba(255,255,255,.9);
+  /* 日历热力：琥珀色底，最深一档配白字 */
+  --heat-day-1:rgba(201,138,34,.16); --heat-day-2:rgba(201,138,34,.34); --heat-day-3:rgba(201,138,34,.62);
+  --on-heat-day:#FFFFFF;
+  --scrim:rgba(15,23,32,.38);
+  color-scheme:light;
+  --font-sans:Inter,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono','Consolas','Microsoft YaHei',monospace;
+  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-body:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:26px; --fs-3xl:32px;
+  --lh-tight:1.2; --lh-normal:1.5; --lh-relaxed:1.7;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --r-xs:3px; --r-sm:6px; --r-md:8px; --r-lg:10px; --r-xl:14px; --r-pill:999px;
+  --size-touch:24px; --size-control:32px; --size-row:44px; --size-topbar:54px;
+  --shadow-sm:0 1px 2px rgba(15,23,32,.08); --shadow-md:0 6px 20px rgba(15,23,32,.16);
+  --shadow-focus:0 0 0 2px var(--bg-canvas),0 0 0 4px var(--focus-ring);
+  --motion-fast:120ms; --motion-base:200ms; --motion-slow:320ms;
+  --ease:cubic-bezier(.2,.6,.2,1); --ease-emphasis:cubic-bezier(.34,1.3,.5,1);
+  --badge-h:20px; --badge-pad-x:8px; --badge-r:999px;
+  --btn-h:var(--size-control); --btn-pad-x:12px; --btn-r:var(--r-md);
+  --ledger-bar-h:14px; --treemap-r:var(--r-sm);
+  height:100%; min-height:520px; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--bg-canvas); color:var(--text-primary); font-family:var(--font-sans);
+  font-size:var(--fs-body); line-height:var(--lh-normal); -webkit-font-smoothing:antialiased;
+}
+/* ── 暗色：宿主在 body 上挂 data-ds-dark-theme（与 design-platform.css 同一信号）──
+   同名覆盖，缺一项就是「暗色下那块不换色」，所以两套必须一一对应。 */
+body[data-ds-dark-theme] .mo10{
+  color-scheme:dark;
   --bg-canvas:var(--graphite-900); --bg-panel:var(--graphite-800); --bg-raised:var(--graphite-700);
   --border-default:var(--graphite-600); --border-subtle:var(--graphite-850); --border-strong:var(--graphite-500);
   --text-primary:var(--graphite-50); --text-secondary:var(--graphite-200); --text-muted:var(--graphite-300);
@@ -32,34 +85,13 @@ export const V10_CSS = `
   --tier-inference-fg:var(--amber-300); --tier-inference-dot:var(--amber-400); --tier-inference-soft:rgba(240,195,106,.15);
   --status-ok:var(--green-300); --status-warn:var(--amber-300); --status-danger:var(--red-300); --status-danger-strong:var(--red-400);
   --cost-index:var(--teal-500); --cost-resident:var(--blue-400); --cost-rules:var(--green-400); --cost-reclaim:var(--amber-400);
-  --font-sans:Inter,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
-  --font-mono:'JetBrains Mono','Consolas','Microsoft YaHei',monospace;
-  --fs-xs:11px; --fs-sm:12px; --fs-md:13px; --fs-body:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:26px; --fs-3xl:32px;
-  --lh-tight:1.2; --lh-normal:1.5; --lh-relaxed:1.7;
-  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700; --fw-black:800;
-  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
-  --r-xs:3px; --r-sm:6px; --r-md:8px; --r-lg:10px; --r-xl:14px; --r-pill:999px;
-  --size-touch:24px; --size-control:32px; --size-row:44px; --size-topbar:54px;
+  --heat-1:#63B5A4; --heat-2:#3FA892; --heat-3:var(--teal-400); --heat-4:var(--teal-500);
+  --on-heat:#FFFFFF; --heat-badge-bg:rgba(0,0,0,.28); --heat-badge-fg:#FFFFFF;
+  --heat-focus:inset 0 0 0 2px #FFFFFF,inset 0 0 0 4px rgba(0,0,0,.55);
+  --heat-day-1:rgba(224,165,60,.20); --heat-day-2:rgba(224,165,60,.46); --heat-day-3:rgba(201,138,34,.80);
+  --on-heat-day:#1A1206;
   --shadow-sm:0 1px 2px rgba(0,0,0,.35); --shadow-md:0 6px 20px rgba(0,0,0,.45);
-  --shadow-focus:0 0 0 2px var(--bg-canvas),0 0 0 4px var(--focus-ring);
-  --motion-fast:120ms; --motion-base:200ms; --motion-slow:320ms;
-  --ease:cubic-bezier(.2,.6,.2,1); --ease-emphasis:cubic-bezier(.34,1.3,.5,1);
-  --badge-h:20px; --badge-pad-x:8px; --badge-r:999px;
-  --btn-h:var(--size-control); --btn-pad-x:12px; --btn-r:var(--r-md);
-  --ledger-bar-h:14px; --treemap-r:var(--r-sm);
-  height:100%; min-height:520px; display:flex; flex-direction:column; overflow:hidden;
-  background:var(--bg-canvas); color:var(--text-primary); font-family:var(--font-sans);
-  font-size:var(--fs-body); line-height:var(--lh-normal); -webkit-font-smoothing:antialiased;
-}
-.mo10[data-theme="light"]{
-  --bg-canvas:#F4F6F8; --bg-panel:#FFFFFF; --bg-raised:#F0F3F6;
-  --border-default:#DDE3E9; --border-subtle:#EAEEF2; --border-strong:#C4CDD6;
-  --text-primary:#101519; --text-secondary:#48535E; --text-muted:#6B7681; --text-inverse:#FFFFFF;
-  --interactive-primary:#1F8C7E; --interactive-hover:#166f64; --on-primary:#FFFFFF; --focus-ring:#1F8C7E;
-  --tier-fact-fg:#1C7A52; --tier-fact-soft:rgba(62,158,110,.14);
-  --tier-principle-fg:#2F5FB5; --tier-principle-soft:rgba(74,120,224,.12);
-  --tier-inference-fg:#8A5D0E; --tier-inference-soft:rgba(201,138,34,.14);
-  --status-ok:#1C7A52; --status-warn:#8A5D0E; --status-danger:#B03A2E;
+  --scrim:rgba(0,0,0,.5);
 }
 .mo10 *{box-sizing:border-box}
 .mo10 button{font-family:inherit;cursor:pointer}
@@ -72,11 +104,11 @@ export const V10_CSS = `
 .mo10-topbar{height:var(--size-topbar);flex:0 0 auto;display:flex;align-items:center;gap:var(--sp-4);
   padding:0 var(--sp-5);border-bottom:1px solid var(--border-default);background:var(--bg-panel)}
 .mo10-brand{display:flex;align-items:center;gap:var(--sp-2);font-weight:var(--fw-bold);font-size:var(--fs-lg)}
-.mo10-mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);box-shadow:0 0 0 3px rgba(53,183,166,.18)}
+.mo10-mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--interactive-primary) 18%, transparent)}
 .mo10-nav{display:flex;gap:3px}
 .mo10-navbtn{background:none;border:none;color:var(--text-secondary);font-size:var(--fs-md);padding:7px 13px;border-radius:var(--r-sm);font-weight:var(--fw-medium)}
 .mo10-navbtn:hover{background:var(--bg-raised);color:var(--text-primary)}
-.mo10-navbtn.on{background:rgba(53,183,166,.14);color:var(--text-primary);font-weight:var(--fw-semibold)}
+.mo10-navbtn.on{background:color-mix(in srgb, var(--interactive-primary) 14%, transparent);color:var(--text-primary);font-weight:var(--fw-semibold)}
 .mo10-search{display:flex;align-items:center;gap:7px;background:var(--bg-canvas);border:1px solid var(--border-default);
   border-radius:var(--r-sm);padding:7px 11px;color:var(--text-muted);font-size:var(--fs-sm);width:220px}
 .mo10-search input{background:none;border:none;color:var(--text-primary);font-family:inherit;font-size:var(--fs-sm);width:100%;outline:none}
@@ -90,7 +122,7 @@ export const V10_CSS = `
 .mo10-main{flex:1;min-height:0;overflow:auto;padding:var(--sp-4) var(--sp-5)}
 .mo10-notice{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin:0 var(--sp-5);margin-top:var(--sp-3);
   padding:8px 12px;border-radius:var(--r-md);font-size:var(--fs-sm);border:1px solid var(--border-default);background:var(--bg-raised)}
-.mo10-notice[data-tone="ok"]{border-color:rgba(69,192,138,.4)}
+.mo10-notice[data-tone="ok"]{border-color:color-mix(in srgb, var(--status-ok) 40%, transparent)}
 .mo10-notice[data-tone="err"]{border-color:var(--status-danger-strong);color:var(--status-danger)}
 .mo10-notice button{margin-left:auto;background:none;border:none;color:var(--interactive-primary);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
 
@@ -114,11 +146,11 @@ export const V10_CSS = `
 .mo10-b-pr{background:var(--tier-principle-soft);color:var(--tier-principle-fg)}
 .mo10-b-inf{background:var(--tier-inference-soft);color:var(--tier-inference-fg)}
 .mo10-b-gray{background:var(--bg-raised);color:var(--text-muted)}
-.mo10-b-bad{background:rgba(226,101,74,.15);color:var(--status-danger)}
-.mo10-b-ok{background:rgba(69,192,138,.14);color:var(--status-ok)}
+.mo10-b-bad{background:color-mix(in srgb, var(--status-danger-strong) 15%, transparent);color:var(--status-danger)}
+.mo10-b-ok{background:color-mix(in srgb, var(--status-ok) 14%, transparent);color:var(--status-ok)}
 .mo10-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
 .mo10-chip{font-size:var(--fs-xs);padding:4px 9px;border-radius:var(--r-sm);background:var(--bg-canvas);border:1px solid var(--border-default);color:var(--text-muted)}
-.mo10-chip.on{background:rgba(53,183,166,.14);border-color:transparent;color:var(--text-primary);font-weight:var(--fw-semibold)}
+.mo10-chip.on{background:color-mix(in srgb, var(--interactive-primary) 14%, transparent);border-color:transparent;color:var(--text-primary);font-weight:var(--fw-semibold)}
 .mo10-sec{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
 .mo10-tinybar{height:6px;border-radius:3px;background:var(--border-default);overflow:hidden}
 .mo10-tinybar i{display:block;height:100%;border-radius:3px;background:var(--interactive-primary);transition:width var(--motion-slow) var(--ease)}
@@ -176,7 +208,7 @@ export const V10_CSS = `
 .mo10-subbar h2{font-size:var(--fs-2xl);font-weight:var(--fw-black);letter-spacing:-.01em;margin:0}
 .mo10-board{display:flex;gap:11px;flex:1;min-height:0;overflow:auto}
 .mo10-col{flex:1;min-width:198px;display:flex;flex-direction:column;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
-.mo10-col.drop{outline:2px dashed var(--interactive-primary);outline-offset:-4px;background:rgba(53,183,166,.06)}
+.mo10-col.drop{outline:2px dashed var(--interactive-primary);outline-offset:-4px;background:color-mix(in srgb, var(--interactive-primary) 6%, transparent)}
 .mo10-col-h{padding:10px 12px;display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--border-default)}
 .mo10-col-h .nm{font-size:var(--fs-md);font-weight:var(--fw-bold)}
 .mo10-col-h .cnt{font-size:var(--fs-xs);font-weight:var(--fw-bold);color:var(--on-primary);border-radius:20px;padding:1px 8px}
@@ -212,7 +244,7 @@ export const V10_CSS = `
 .mo10-fbox .mo10-sec{margin-bottom:9px}
 .mo10-fitem{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:5px 6px;border-radius:6px;color:var(--text-primary);background:none;border:none;width:100%;text-align:left}
 .mo10-fitem:hover{background:var(--bg-raised)}
-.mo10-fitem.on{background:rgba(53,183,166,.12)}
+.mo10-fitem.on{background:color-mix(in srgb, var(--interactive-primary) 12%, transparent)}
 .mo10-fitem .fb{height:6px;border-radius:3px;background:var(--border-default);flex:1;overflow:hidden}
 .mo10-fitem .fb i{display:block;height:100%;background:var(--interactive-primary)}
 .mo10-fitem .fc{width:26px;text-align:right;color:var(--text-muted);font-size:var(--fs-xs);font-family:var(--font-mono)}
@@ -221,7 +253,7 @@ export const V10_CSS = `
 .mo10-li{display:flex;align-items:center;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;color:inherit}
 .mo10-li:last-child{border-bottom:none}
 .mo10-li:hover{background:var(--bg-raised)}
-.mo10-li.sel{background:rgba(53,183,166,.12);box-shadow:inset 2px 0 0 var(--interactive-primary)}
+.mo10-li.sel{background:color-mix(in srgb, var(--interactive-primary) 12%, transparent);box-shadow:inset 2px 0 0 var(--interactive-primary)}
 .mo10-li .txt{flex:1;min-width:0;display:block}
 .mo10-li .t{font-size:var(--fs-md);font-weight:var(--fw-semibold)}
 .mo10-li .m{font-size:var(--fs-xs);color:var(--text-muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -229,12 +261,12 @@ export const V10_CSS = `
 .mo10-li .sz{width:64px;text-align:right}
 .mo10-li .sz .tk{font-size:var(--fs-xs);color:var(--text-muted);font-family:var(--font-mono)}
 .mo10-tmap{position:relative;height:240px;background:var(--bg-raised);border-radius:var(--r-sm);overflow:hidden}
-.mo10-tmblock{position:absolute;border:none;border-radius:6px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;transition:filter var(--motion-fast)}
+.mo10-tmblock{position:absolute;border:none;border-radius:6px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;color:var(--on-heat);cursor:pointer;overflow:hidden;text-align:left;font-family:inherit;transition:filter var(--motion-fast)}
 .mo10-tmblock:hover{filter:brightness(1.08)}
-.mo10-tmblock:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px rgba(0,0,0,.55)}
+.mo10-tmblock:focus-visible{outline:none;box-shadow:var(--heat-focus)}
 .mo10-tmblock .nm{font-size:var(--fs-sm);font-weight:var(--fw-bold);line-height:1.2}
 .mo10-tmblock .tk{font-size:var(--fs-xs);opacity:.92;font-family:var(--font-mono)}
-.mo10-tmblock .heat{position:absolute;right:7px;top:7px;font-size:9.5px;background:rgba(0,0,0,.28);padding:1px 5px;border-radius:5px}
+.mo10-tmblock .heat{position:absolute;right:7px;top:7px;font-size:9.5px;background:var(--heat-badge-bg);color:var(--heat-badge-fg);padding:1px 5px;border-radius:5px}
 .mo10-legend2{display:flex;align-items:center;gap:10px;font-size:var(--fs-xs);color:var(--text-muted);margin-top:8px;flex-wrap:wrap}
 .mo10-heatscale{display:flex;gap:3px}
 .mo10-heatscale i{width:14px;height:8px;border-radius:2px}
@@ -296,20 +328,20 @@ export const V10_CSS = `
 .mo10-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .mo10-day{height:40px;border-radius:6px;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 6px;font-size:var(--fs-xs);color:var(--text-secondary);border:none;cursor:pointer;font-family:inherit;background:var(--bg-raised);transition:outline var(--motion-fast)}
 .mo10-day.blank{background:transparent;cursor:default}
-.mo10-day.h1{background:rgba(224,165,60,.20);color:var(--tier-inference-fg)}
-.mo10-day.h2{background:rgba(224,165,60,.46);color:#1a1206;font-weight:700}
-.mo10-day.h3{background:rgba(201,138,34,.8);color:#1a1206;font-weight:800}
+.mo10-day.h1{background:var(--heat-day-1);color:var(--tier-inference-fg)}
+.mo10-day.h2{background:var(--heat-day-2);color:var(--on-heat-day);font-weight:700}
+.mo10-day.h3{background:var(--heat-day-3);color:var(--on-heat-day);font-weight:800}
 .mo10-day.sel{outline:2px solid var(--interactive-primary);outline-offset:-2px}
 .mo10-three{display:flex;gap:12px}
 .mo10-task{flex:1;min-width:0;background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);padding:12px;display:flex;flex-direction:column;gap:8px}
 .mo10-task .tt{font-size:var(--fs-md);font-weight:var(--fw-bold);line-height:1.4}
 .mo10-task .imp{font-size:var(--fs-xs);color:var(--text-secondary);line-height:1.6}
 .mo10-task .imp b{color:var(--text-primary)}
-.mo10-task .cost{font-size:var(--fs-xs);color:var(--status-danger);background:rgba(226,101,74,.10);border-radius:6px;padding:5px 8px}
+.mo10-task .cost{font-size:var(--fs-xs);color:var(--status-danger);background:color-mix(in srgb, var(--status-danger-strong) 10%, transparent);border-radius:6px;padding:5px 8px}
 .mo10-task .tag{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.06em;color:var(--interactive-primary)}
 
 /* ── ledger drawer ── */
-.mo10-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9000;display:flex;justify-content:flex-end}
+.mo10-overlay{position:fixed;inset:0;background:var(--scrim);z-index:9000;display:flex;justify-content:flex-end}
 .mo10-drawer{width:min(460px,92vw);height:100%;background:var(--bg-panel);border-left:1px solid var(--border-strong);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-md)}
 .mo10-drawer-h{padding:14px 16px;border-bottom:1px solid var(--border-default);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .mo10-drawer-h h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}

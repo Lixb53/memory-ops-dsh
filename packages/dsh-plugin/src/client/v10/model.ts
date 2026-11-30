@@ -604,12 +604,19 @@ export function squarify(items: DomainStat[], width: number, height: number): Tr
   return rects
 }
 
+/**
+ * 引用热度色阶（冷 → 热）。
+ *
+ * 返回令牌而不是裸色值：亮/暗两套调色板各自定义 `--heat-1..4`，
+ * 切主题时这里一个字都不用改——早先这里硬编码了 `#63B5A4` / `#3FA892`，
+ * 亮色主题下就是两块洗不掉的深绿。
+ */
 export function heatColor(cites: number, max: number): string {
   const ratio = max <= 0 ? 0 : cites / max
-  if (ratio > 0.75) return 'var(--teal-500)'
-  if (ratio > 0.5) return 'var(--teal-400)'
-  if (ratio > 0.25) return '#3FA892'
-  return '#63B5A4'
+  if (ratio > 0.75) return 'var(--heat-4)'
+  if (ratio > 0.5) return 'var(--heat-3)'
+  if (ratio > 0.25) return 'var(--heat-2)'
+  return 'var(--heat-1)'
 }
 
 export interface LibraryFilter {
@@ -660,6 +667,41 @@ export function todoJudge(counts: Counts): string {
   const total = counts.pending + counts.stale + counts.fillable + counts.observing + counts.verifying + counts.flow
   if (total === 0) return '三段都空了'
   return clip(`${total} 件压着，先清待拍板`)
+}
+
+/* ============================================================
+ * 详情：引用柱的三态
+ * ============================================================ */
+
+/**
+ * 引用柱读数：取不到 / 真 0 / 有数据。
+ *
+ * ## 为什么要在模型层定三态
+ *
+ * 详情右栏过去画的是 `MiniBars({ values: [Math.max(1, cites)] })`——单值柱自归一化成
+ * 满格，于是**从没被引用（0 次）**的记忆也顶着一条满格柱：数字说 0、图形说满，
+ * 而那根柱根本不含数据（截图评审 2026-11-30 圈出来的就是它）。
+ *
+ * 「取不到」和「真的是 0」必须分开：前者写 `—`（读不到 ≠ 0），
+ * 后者要明说「一条 cite 都没有」并**不画柱**，不许拿图形凑画面。
+ * 组件只负责按 mode 画，判断与文案都收在这里，能被单测钉住。
+ */
+export type CiteChart =
+  | { mode: 'missing'; caption: string }
+  | { mode: 'zero'; caption: string; weeks: number }
+  | { mode: 'bars'; bars: number[]; caption: string }
+
+export function citeChartOf(citeWeeks: number[] | undefined, lastCitedAt: string | null): CiteChart {
+  if (citeWeeks === undefined || citeWeeks.length === 0) {
+    return { mode: 'missing', caption: '读不到引用流水，先当「—」，不当事 0' }
+  }
+  const weeks = citeWeeks.length
+  const span = `${weeks} 格 = 近 ${weeks} 周（每格 7 天）`
+  if (citeWeeks.every(value => value === 0)) {
+    return { mode: 'zero', weeks, caption: `${span} · 一条 cite 都没有，所以不画柱` }
+  }
+  const recent = lastCitedAt === null || lastCitedAt === '' ? '' : ` · 最近 ${lastCitedAt.slice(0, 10)}`
+  return { mode: 'bars', bars: citeWeeks, caption: `${span}${recent}` }
 }
 
 export interface CalendarDay {

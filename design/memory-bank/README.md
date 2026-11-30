@@ -9,10 +9,10 @@
 |---|---|
 | `direction-card.md` | 锁定方向卡（七项契约 + 四面映射 + 差异化 + 可访问性自测） |
 | `tokens.json` | DTCG 三层令牌（primitive → semantic → component），JSON 已校验通过 |
-| `tokens.css` | 语义 / 组件级 CSS 变量（暗色默认 + 亮色映射） |
+| `tokens.css` | 语义 / 组件级 CSS 变量（原型默认暗色 + 亮色映射；产品端亮色为基、跟随宿主，见 `docs/ui.md §14`） |
 | `components.md` | 10 个组件规范（anatomy / 变体 / 状态 / 令牌 / a11y / 禁忌） |
 | `prototype/index.html` | **可交互原型**（单页，五视图联动） |
-| `prototype/p-*.png` | 五个关键界面截图 |
+| `prototype/p-*.png` | 7 张关键界面截图（今天 / 待办 / 库两面 / 节律 / 详情 / 移动端） |
 
 ## 打开原型
 

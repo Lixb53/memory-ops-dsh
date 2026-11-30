@@ -5,10 +5,10 @@
 
 它不是笔记软件。笔记软件假设读者是人，这个产品假设**读者主要是 agent**。
 
-> **文档入口**：产品设计、真实完成度、设计稿与对账记录**全部以 [`docs/`](docs/) 为准**。
+> **文档入口**：产品设计与真实完成度**以 [`docs/`](docs/) 为准**，UI 设计稿在 [`design/memory-bank/`](design/memory-bank/)。
 > - [`docs/README.md`](docs/README.md) — 一页总结（先看这个）
 > - [`docs/product.md`](docs/product.md) — 完整设计说明（§二 当前真实状态）
-> - [`design/`](design/) — HTML 设计稿与 QA 脚本（**与代码不同源**）
+> - [`design/memory-bank/`](design/memory-bank/) — 最终 UI 设计稿：方向卡 / 令牌 / 组件规范 / 可交互原型（**与代码不同源**）
 >
 > 本文件只是仓库门面，不承载产品状态。
 

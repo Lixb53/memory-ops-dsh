@@ -21,13 +21,13 @@ import { MemoryIcon } from '../ui.ts'
 import * as actions from './actions.ts'
 import { phaseOf, useWorkbenchData, type Phase, type WorkbenchData } from './data.ts'
 import {
-  calendarOf, clip, countsOf, domainStats, heatColor, libraryRows, memoryEntries, num, pct,
+  calendarOf, citeChartOf, clip, countsOf, domainStats, heatColor, libraryRows, memoryEntries, num, pct,
   boardColumns, rhythmJudge, squarify, tierLabel, tierOf, todayActions, todoJudge,
-  type ActionButton, type ActionItem, type BoardCard, type BoardColumn, type ColumnId, type Counts,
-  type DomainStat, type LibraryFilter, type Tier,
+  type ActionButton, type ActionItem, type BoardCard, type BoardColumn, type CiteChart, type ColumnId,
+  type Counts, type DomainStat, type LibraryFilter, type Tier,
 } from './model.ts'
 import {
-  ActorTag, Badge, Btn, Donut, KV, MiniBars, Spark, StackBar, StatusBadge, TierBadge,
+  ActorTag, Badge, Btn, Donut, KV, MiniBars, StackBar, StatusBadge, TierBadge,
   h, sizeWidth,
 } from './parts.ts'
 
@@ -225,7 +225,9 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
 
   const activeRoute: Route = route === 'detail' ? 'library' : route
 
-  return h('div', { className: 'mo10', 'data-theme': 'dark', 'data-route': route },
+  /* 主题不在这里定：亮/暗由宿主 body[data-ds-dark-theme] 驱动（见 v10/styles.ts）。
+     早先这里写死 data-theme="dark"，但没有任何样式消费它，界面因此永远暗色。 */
+  return h('div', { className: 'mo10', 'data-route': route },
     h(Topbar, {
       route: activeRoute,
       resident: counts.resident,
@@ -786,10 +788,10 @@ function CostMap({ stats, ctx }: { stats: DomainStat[]; ctx: ViewCtx }): ReactNo
       h('div', { className: 'mo10-legend2' },
         h('span', null, '引用热度'),
         h('div', { className: 'mo10-heatscale' },
-          h('i', { style: { background: '#63B5A4' } }),
-          h('i', { style: { background: '#3FA892' } }),
-          h('i', { style: { background: 'var(--teal-400)' } }),
-          h('i', { style: { background: 'var(--teal-500)' } })),
+          h('i', { style: { background: 'var(--heat-1)' } }),
+          h('i', { style: { background: 'var(--heat-2)' } }),
+          h('i', { style: { background: 'var(--heat-3)' } }),
+          h('i', { style: { background: 'var(--heat-4)' } })),
         h('span', null, '冷 → 热'),
         h('span', { style: { marginLeft: 'auto' } }, '点方块 → 筛选该域'))))
 }
@@ -951,6 +953,14 @@ function RhythmView({ ctx }: { ctx: ViewCtx }): ReactNode {
   }
   const rhythm = data.rhythm.data
   const cards = rhythm?.cards ?? []
+  /**
+   * 卡片微柱的分母：三类里「条数」最多的那个。
+   *
+   * 早先这里是 `MiniBars({ values: [entries, tokens] })`——两个量单位不同（条 vs token），
+   * 画在同一根轴上只能比出「谁数字大」，读出来的意思并不存在；而且单值一多就满格。
+   * 现在只画一个量（条数），并按三类中的最大值归一，跨卡可比。
+   */
+  const maxImpact = Math.max(1, ...cards.map(card => card.impact.entries))
   const entries = memoryEntries(data.snapshot.data)
   const days = calendarOf(entries, now.getFullYear(), now.getMonth())
   const dayInfo = days.find(day => day.day === selectedDay)
@@ -993,7 +1003,19 @@ function RhythmView({ ctx }: { ctx: ViewCtx }): ReactNode {
             h('div', { className: 'tag' }, card.tag),
             h('div', { className: 'tt' }, card.title),
             h('div', { className: 'imp' }, card.impact.summary),
-            card.impact.tokens === null ? null : MiniBars({ values: [card.impact.entries, Math.max(1, card.impact.tokens)], width: 120, height: 26, color: 'var(--cost-reclaim)' }),
+            /* 一根柱只编码一个量：条数，且以三类中最多者为分母（跨卡可比）。 */
+            h('div', {
+              className: 'mo10-tinybar',
+              style: { marginTop: 6 },
+              role: 'img',
+              'aria-label': `影响 ${card.impact.entries} 条（三类中最多的 ${maxImpact} 条）`,
+              title: `影响 ${card.impact.entries} 条 · 三类中最多的 ${maxImpact} 条`,
+            }, h('i', {
+              style: {
+                width: `${Math.max(6, (card.impact.entries / maxImpact) * 100).toFixed(0)}%`,
+                background: 'var(--cost-reclaim)',
+              },
+            })),
             h('div', { className: 'cost' }, card.costOfInaction),
             h('div', { style: { marginTop: 'auto', paddingTop: 8 } },
               Btn({
@@ -1013,7 +1035,23 @@ function RhythmView({ ctx }: { ctx: ViewCtx }): ReactNode {
       h('div', { className: 'mo10-panel' },
         h('div', { className: 'mo10-panel-h' }, h('span', null, '维护负荷 · 三源'), h('span', { className: 'mo10-hint' }, '最多 3 件，不凑数')),
         h('div', { className: 'mo10-panel-b' },
-          MiniBars({ values: cards.map(card => card.impact.entries), width: 300, height: 56, color: 'var(--cost-reclaim)' })))),
+          cards.length === 0
+            ? h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)' } }, '这周没有积压，所以没有可比的三源。')
+            /* 带标签的条数对比：无标签的裸柱看不出每根是谁，等于没编码。 */
+            : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+            cards.map(card => h('div', {
+              key: card.id,
+              style: { display: 'grid', gridTemplateColumns: '76px 1fr 52px', gap: 8, alignItems: 'center', fontSize: 'var(--fs-xs)' },
+            },
+            h('span', { style: { color: 'var(--text-secondary)' } }, card.tag),
+            h('div', { className: 'mo10-tinybar', style: { height: 8 } }, h('i', {
+              style: {
+                width: `${Math.max(4, (card.impact.entries / maxImpact) * 100).toFixed(0)}%`,
+                background: 'var(--cost-reclaim)',
+              },
+            })),
+            h('span', { className: 'mo10-num', style: { textAlign: 'right', color: 'var(--text-primary)' } },
+              `${num(card.impact.entries)} 条`))))))),
 
     h('div', { className: 'mo10-calcol' },
       h('div', { className: 'mo10-panel' },
@@ -1022,10 +1060,12 @@ function RhythmView({ ctx }: { ctx: ViewCtx }): ReactNode {
           h('div', { style: { display: 'flex', gap: 20, fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' } },
             h('span', null, '本月 ', h('b', { style: { color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' } }, pct(overview?.kpi.expireRate))),
             h('span', null, '目标 ', h('b', { style: { color: 'var(--text-primary)' } }, '逐月下降'))),
-          h('div', { style: { marginTop: 10 } },
-            Spark({ values: [overview?.kpi.expireRate ?? 0], width: 240, height: 60, color: 'var(--status-danger)' })),
-          h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 6 } },
-            '当前只有本月口径；没有历史序列，就不画假趋势。'))),
+          /*
+           * 这里原来画了一条只有 1 个点的折线——不是趋势，是把「当前值」画成了线的形状，
+           * 旁边还写着「没有历史序列就不画假趋势」，自相矛盾。只有一个读数就只给读数。
+           */
+          h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 10 } },
+            '当前只有本月口径：没有历史序列，就不画趋势线。'))),
       h('div', { className: 'mo10-panel' },
         h('div', { className: 'mo10-panel-h' }, h('span', null, '命中率')),
         h('div', { className: 'mo10-panel-b', style: { display: 'flex', gap: 12, alignItems: 'center' } },
@@ -1089,6 +1129,7 @@ function DetailView({ ctx, path }: { ctx: ViewCtx; path: string }): ReactNode {
   const entry = memory.entry
   const tier = tierOf(entry)
   const cites = memory.trust.citeCount
+  const cite = citeChartOf(memory.citeWeeks, memory.trust.lastCitedAt)
   const maxTokens = 600
   const ev = evidence.data
   const diagnosis = why.data
@@ -1126,7 +1167,8 @@ function DetailView({ ctx, path }: { ctx: ViewCtx; path: string }): ReactNode {
         h('div', { className: 'mo10-sbox' },
           h('div', { className: 'label' }, '被引用'),
           h('div', { className: 'big' }, num(cites), ' ', h('small', null, '次')),
-          h('div', { className: 'mo10-chart' }, MiniBars({ values: [Math.max(1, cites)], width: 240, height: 44 }))),
+          citeChart(cite),
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 6 } }, cite.caption)),
         h('div', { className: 'mo10-sbox' },
           h('div', { className: 'label' }, '成本'),
           h('div', { className: 'big' }, num(entry.tokens), ' ', h('small', null, 'tok / 请求')),
@@ -1145,6 +1187,38 @@ function DetailView({ ctx, path }: { ctx: ViewCtx; path: string }): ReactNode {
           entry.status === 'archived'
             ? Btn({ label: '恢复', onClick: () => { ctx.act({ kind: 'restore', path: entry.path, label: '恢复' }) } })
             : Btn({ label: '归档', danger: true, onClick: () => { ctx.act({ kind: 'archive', path: entry.path, label: '归档' }) } })))))
+}
+
+/**
+ * 引用柱：近 N 周，每格 7 天，值全部来自事件流水（core 的 `citeWeeks`）。
+ *
+ * 上一版是 `MiniBars({ values: [Math.max(1, cites)] })`：单值柱会自归一化成满格，
+ * 于是一条**从没被引用（0 次）**的记忆也顶着一条满格柱——数字说 0、图形说满，
+ * 图形还完全不含数据（截图评审 2026-11-30 圈的就是这一条）。
+ *
+ * 三态判断在 `citeChartOf`（v10/model.ts，可单测），这里只负责画：
+ *   取不到 → 写「—」；真 0 → 写原因、不画柱；有数据 → 每格按真实次数出高度，
+ *   0 的格子只留一道浅底，让人一眼看出是「稀疏」而不是「用得很凶」。
+ */
+function citeChart(chart: CiteChart): ReactNode {
+  if (chart.mode !== 'bars') {
+    const text = chart.mode === 'missing' ? '—（取不到引用流水）' : `近 ${chart.weeks} 周没有引用事件`
+    return h('div', { className: 'mo10-chart', style: { alignItems: 'center' } },
+      h('span', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', lineHeight: 1.5 } }, text))
+  }
+  const max = Math.max(...chart.bars)
+  return h('div', {
+    className: 'mo10-chart',
+    role: 'img',
+    'aria-label': `近 ${chart.bars.length} 周每周被引用次数（由旧到新）：${chart.bars.join(' / ')}`,
+  },
+  chart.bars.map((value, index) => h('i', {
+    key: index,
+    style: {
+      height: `${Math.max(3, (value / max) * 100).toFixed(1)}%`,
+      opacity: value === 0 ? 0.18 : 0.8,
+    },
+  })))
 }
 
 function doubleAxis(asOf: string, observedAt: string): ReactNode {

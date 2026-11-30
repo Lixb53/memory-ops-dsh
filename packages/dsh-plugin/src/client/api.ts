@@ -327,6 +327,8 @@ export interface DetailView {
     anchor: Record<string, string> | null
     anchorState: string
   }
+  /** 近 N 周每周的 cite 次数（末格 = 最近 7 天）；长度即周数。全 0 = 真没被引用。 */
+  citeWeeks?: number[]
   references: { at: string; kind: string; query?: string }[]
   states: string[]
   sections: { title: string; level: number; lines: number }[]

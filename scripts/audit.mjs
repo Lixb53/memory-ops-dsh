@@ -298,7 +298,14 @@ function countTests() {
     if (isTs) args.unshift('--experimental-strip-types')
     const result = spawnSync(process.execPath, args, { encoding: 'utf8', cwd: root })
     const out = `${result.stdout ?? ''}${result.stderr ?? ''}`
-    const match = /# tests (\d+)/.exec(out)
+    /*
+     * 两种报告格式都要认：
+     *   - TAP：`# tests 282`（老 Node / 显式 --test-reporter=tap）
+     *   - spec（Node 22+ 默认，管道下也是）：`ℹ tests 282`
+     * 只认一种时，换 Node 版本就会「取不到数字」→ doc-numbers 整条规则静默失效
+     * （audit 会报「没有检查到任何目标」），文档里的测试数就再没人管了。
+     */
+    const match = /(?:#|ℹ)\s*tests\s+(\d+)/.exec(out)
     return { tests: match === null ? 0 : Number(match[1]), ok: match !== null }
   }
   return { core: run('packages/core/test'), plugin: run('packages/dsh-plugin/test') }

@@ -205,6 +205,158 @@ describe('动作反馈（点了要有反应，失败要说话）', () => {
   })
 })
 
+describe('v10 详情右栏的读数不许造假（截图评审 2026-11-30）', () => {
+  /*
+   * 被圈出来的问题：「被引用 0 次」的条目下方顶着一条满格柱。
+   *
+   * 成因是 `MiniBars({ values: [Math.max(1, cites)] })`——单值柱自归一化成满格，
+   * 于是 0 次也被画成 100%，数字与图形互相打脸，而那根柱根本不含数据。
+   * 修法：core 给真实的周序列（citeWeeks），组件按「取不到 / 全 0 / 有数据」三态分别写。
+   *
+   * 这条测试用静态扫描挡住回潮：只要有人再把 0 顶成 1 交给 MiniBars，就红。
+   */
+  it('引用柱必须用真实周序列，0 次不许画成满格', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    /*
+     * 只扫代码，不扫注释：修法本身要能把 `Math.max(1, cites)` 写进注释里留作教训，
+     * 若连注释一起扫，这条规则会把「解释为什么不能这么写」判成「又这么写了」。
+     */
+    const code = panel
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(/\r?\n/)
+      .filter(line => !line.trimStart().startsWith('//'))
+      .join('\n')
+    assert.equal(
+      /Math\.max\(\s*1\s*,\s*cites\s*\)/.test(code), false,
+      '有 Math.max(1, cites)：0 次会被归一化成满格，图形说的不是数据',
+    )
+    assert.match(code, /citeWeeks/, '引用柱必须读 core 的 citeWeeks（真实周序列）')
+    assert.match(
+      code, /citeChartOf\(memory\.citeWeeks, memory\.trust\.lastCitedAt\)/,
+      '三态必须由 citeChartOf 判（v10/model.ts），组件不许自己算',
+    )
+    assert.match(code, /citeChart\(cite\)/, '柱子只负责按 mode 画')
+
+    const model = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'model.ts'), 'utf8')
+    assert.match(model, /mode: 'zero'/, '全 0 必须是独立一态，不许和「有数据」共用画法')
+    assert.match(model, /mode: 'missing'/, '取不到必须是独立一态（读不到 ≠ 0）')
+  })
+})
+
+describe('主题：亮色 / 暗色都跟宿主走（v10）', () => {
+  /** 取出一个 CSS 块的声明体（花括号配平，值里没有花括号）。 */
+  const blockOf = (text, opener) => {
+    const at = text.indexOf(opener)
+    assert.notEqual(at, -1, `找不到选择器 ${opener}`)
+    const open = text.indexOf('{', at)
+    let depth = 0
+    for (let i = open; i < text.length; i += 1) {
+      if (text[i] === '{') depth += 1
+      else if (text[i] === '}') {
+        depth -= 1
+        if (depth === 0) return { start: at, end: i + 1, body: text.slice(open + 1, i) }
+      }
+    }
+    throw new Error(`选择器 ${opener} 的块没有闭合`)
+  }
+  const tokensOf = body => new Set([...body.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m => m[1]))
+
+  /** 界面/组件实际消费的语义令牌（漏一个 = 某个颜色切主题时不换）。 */
+  const REQUIRED = [
+    '--bg-canvas', '--bg-panel', '--bg-raised',
+    '--border-default', '--border-subtle', '--border-strong',
+    '--text-primary', '--text-secondary', '--text-muted', '--text-inverse',
+    '--interactive-primary', '--interactive-hover', '--on-primary', '--focus-ring',
+    '--tier-fact-fg', '--tier-fact-dot', '--tier-fact-soft',
+    '--tier-principle-fg', '--tier-principle-dot', '--tier-principle-soft',
+    '--tier-inference-fg', '--tier-inference-dot', '--tier-inference-soft',
+    '--status-ok', '--status-warn', '--status-danger', '--status-danger-strong',
+    '--cost-index', '--cost-resident', '--cost-rules', '--cost-reclaim',
+    '--heat-1', '--heat-2', '--heat-3', '--heat-4',
+    '--on-heat', '--heat-badge-bg', '--heat-badge-fg', '--heat-focus',
+    '--heat-day-1', '--heat-day-2', '--heat-day-3', '--on-heat-day',
+    '--shadow-sm', '--shadow-md', '--scrim',
+  ]
+
+  it('亮 / 暗两套语义令牌一一对应，缺一项就是切过去不换色', async () => {
+    const source = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'styles.ts'), 'utf8')
+    const css = source.slice(source.indexOf('= `') + 3, source.lastIndexOf('`'))
+    const light = tokensOf(blockOf(css, '\n.mo10{').body)
+    const dark = tokensOf(blockOf(css, '\nbody[data-ds-dark-theme] .mo10{').body)
+
+    const missingLight = REQUIRED.filter(token => !light.has(token))
+    const missingDark = REQUIRED.filter(token => !dark.has(token))
+    assert.deepEqual(missingLight, [], `亮色缺这些令牌（组件会解析到空值）：\n${missingLight.join(', ')}`)
+    assert.deepEqual(missingDark, [], `暗色缺这些令牌（切到暗色这些地方不换色）：\n${missingDark.join(', ')}`)
+
+    const darkOnly = [...dark].filter(token => !light.has(token))
+    assert.deepEqual(darkOnly, [], `这些令牌只在暗色定义过，亮色下没有对应值：\n${darkOnly.join(', ')}`)
+  })
+
+  it('暗色只由 body[data-ds-dark-theme] 触发，不许再有第二套开关', async () => {
+    const sources = await clientSource()
+    /* 只扫代码，不扫注释：两处注释正好在讲「为什么删掉 data-theme」。 */
+    const withTheme = sources.filter((item) => {
+      const code = item.text
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split(/\r?\n/)
+        .filter(line => !line.trimStart().startsWith('//'))
+        .join('\n')
+      return /data-theme/.test(code)
+    }).map(item => item.file.split('/').pop())
+    assert.deepEqual(withTheme, [], `这些文件还写着 data-theme（宿主不认这个信号）：\n${withTheme.join(', ')}`)
+
+    const css = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'styles.ts'), 'utf8')
+    assert.match(css, /body\[data-ds-dark-theme\] \.mo10\{/, '暗色必须挂宿主那个属性上')
+    assert.match(css, /color-scheme:light/, '亮色要声明 color-scheme（原生滚动条才对）')
+    assert.match(css, /color-scheme:dark/, '暗色同上')
+  })
+
+  it('规则里不许出现裸色值（否则亮色下留暗色残影）', async () => {
+    const source = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'styles.ts'), 'utf8')
+    const css = source.slice(source.indexOf('= `') + 3, source.lastIndexOf('`'))
+    const light = blockOf(css, '\n.mo10{')
+    const dark = blockOf(css, '\nbody[data-ds-dark-theme] .mo10{')
+    /* 去掉两块调色板，剩下的才是「规则」——规则只许用令牌。 */
+    const rules = css.slice(0, light.start) + css.slice(light.end, dark.start) + css.slice(dark.end)
+    const hex = rules.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []
+    const rgb = rules.match(/\brgba?\(/g) ?? []
+    assert.deepEqual(hex, [], `v10 规则里出现裸色值：${hex.join(', ')}（令牌里定义，规则里引用）`)
+    assert.deepEqual(rgb, [], `v10 规则里出现裸 rgba：${rgb.join(', ')}（半透明底用 color-mix + 语义令牌）`)
+  })
+})
+
+describe('图表只编码它真的知道的量（截图评审 2026-11-30 同批）', () => {
+  /*
+   * 这一批「假图」是同一类错：柱子/折线编码了一个不存在的比较。
+   *   - `MiniBars({ values: [entries, tokens] })`：条 与 token 单位不同，画在同一轴上没有意义；
+   *   - `Spark({ values: [expireRate] })`：一个点画不出趋势，旁边却写着「没有历史序列就不画假趋势」。
+   * 静态挡回去，避免下次又「顺手加个图好看」。
+   */
+  it('不许把不同单位的量塞进同一张柱图', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    /* 只扫代码：注释里正写着「旧写法长什么样」，别把它当成新违规。 */
+    const code = panel
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(/\r?\n/)
+      .filter(line => !line.trimStart().startsWith('//'))
+      .join('\n')
+    const bad = [...code.matchAll(/MiniBars\(\{\s*values:\s*\[([^\]]*)\]/g)]
+      .filter(match => /impact\.entries|tokens/.test(match[1]))
+      .map(match => match[0])
+    assert.deepEqual(bad, [], `出现混单位的迷你柱：\n${bad.join('\n')}`)
+  })
+
+  it('只有一个读数时不画折线（假趋势）', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    /* 「一个点」= 方括号里没有逗号。多点是合法趋势，单点是把读数画成线的形状。 */
+    const bad = [...panel.matchAll(/Spark\(\{\s*values:\s*\[([^\]]*)\]/g)]
+      .filter(match => !match[1].includes(','))
+      .map(match => match[0])
+    assert.deepEqual(bad, [], `出现单值折线（画不出趋势）：\n${bad.join('\n')}`)
+  })
+})
+
 describe('路由接线全表（防止「有路由没入口」回潮）', () => {
   const ALLOWED_WITHOUT_UI = {
     index: '内部索引能力',
