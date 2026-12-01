@@ -97,6 +97,8 @@ export const ROUTES: Readonly<Record<string, RouteSpec>> = {
   reject: { method: 'POST', run: (a, b) => a.reject(b as never) },
   undoReject: { method: 'POST', run: (a, b) => a.undoReject(b as never) },
   archive: { method: 'POST', run: (a, b) => a.archive(b as never) },
+  // 彻底删除：不可恢复。只给界面（人）用，agent 工具不暴露这条路
+  deleteEntry: { method: 'POST', run: (a, b) => a.deleteEntry(b as never) },
   keep: { method: 'POST', run: (a, b) => a.keep(b as never) },
   batchArchive: { method: 'POST', run: (a, b) => a.batchArchive(b as never) },
   // —— 未命中 ——

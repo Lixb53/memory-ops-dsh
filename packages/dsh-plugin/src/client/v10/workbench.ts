@@ -65,6 +65,8 @@ interface ViewCtx {
   go: (route: Route) => void
   openDetail: (path: string) => void
   requestReject: (path: string) => void
+  /** 打开「彻底删除」确认框（不可恢复，必须写理由）。 */
+  requestDelete: (path: string) => void
   togglePin: (path: string, pinned: boolean) => void
   dropCard: (column: ColumnId, path: string) => void
   face: Face
@@ -98,6 +100,9 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [rejectPath, setRejectPath] = useState('')
   const [rejectReason, setRejectReason] = useState('')
+  /* 彻底删除：路径 + 理由。不可恢复，所以和驳回一样走对话框而不是一点就删。 */
+  const [deletePath, setDeletePath] = useState('')
+  const [deleteReason, setDeleteReason] = useState('')
 
   const busy = useRef(false)
 
@@ -188,6 +193,7 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
     go: (next) => { setNotice(null); setRoute(next) },
     openDetail: (path) => { setNotice(null); setSelectedPath(path); setRoute('detail') },
     requestReject: (path) => { setRejectPath(path); setRejectReason('') },
+    requestDelete: (path) => { setDeletePath(path); setDeleteReason('') },
     togglePin, dropCard,
     face, setFace,
     filter,
@@ -206,6 +212,22 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       '已驳回 · 30 天静默（可撤销）',
       async () => { await actions.undoReject(path) },
     )
+  }
+
+  /* 彻底删除：不可恢复，成功后退回库（这条已经不存在了，留在详情会读不到）。 */
+  const openDelete = deletePath !== ''
+  const submitDelete = (): void => {
+    const path = deletePath
+    const reason = deleteReason.trim()
+    if (path === '' || reason === '') return
+    setDeletePath('')
+    setDeleteReason('')
+    run(async () => {
+      await actions.deleteEntry(path, reason)
+      setNotice(null)
+      setRoute('library')
+      setSelectedPath('')
+    }, '已彻底删除 · 只剩事件流里那条记录')
   }
 
   /* 账本抽屉：Esc 关闭。 */
@@ -251,6 +273,12 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       onReason: setRejectReason,
       onCancel: () => { setRejectPath(''); setRejectReason('') },
       onConfirm: submitReject,
+    }) : null,
+    openDelete ? h(DeleteDialog, {
+      reason: deleteReason,
+      onReason: setDeleteReason,
+      onCancel: () => { setDeletePath(''); setDeleteReason('') },
+      onConfirm: submitDelete,
     }) : null)
 }
 
@@ -267,7 +295,7 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }: {
   onLedger: () => void
 }): ReactNode {
   return h('header', { className: 'mo10-topbar' },
-    h('div', { className: 'mo10-brand' }, h('span', { className: 'mo10-mark' }), '记忆库'),
+    h('div', { className: 'mo10-brand' }, h('span', { className: 'mo10-mark', 'aria-hidden': 'true' }, MemoryIcon({ size: 13 })), '记忆库'),
     h('nav', { className: 'mo10-nav', role: 'tablist', 'aria-label': '工作面' },
       NAV.map(item => h('button', {
         key: item.id,
@@ -291,7 +319,8 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }: {
       type: 'button', className: 'mo10-ledgerbtn', onClick: onLedger,
       title: '账本：每请求成本拆成可关的行',
     }, '账本 ', h('b', null, num(resident))),
-    h('button', { type: 'button', className: 'mo10-avatar', title: '我', 'aria-label': '我' }, '我'))
+    /* 原来最右侧有个纯装饰的「我」头像按钮：没有点击行为，却占着黄金位置，已删。 */
+    )
 }
 
 /* ============================================================
@@ -1186,7 +1215,14 @@ function DetailView({ ctx, path }: { ctx: ViewCtx; path: string }): ReactNode {
           Btn({ label: '驳回', onClick: () => { ctx.requestReject(entry.path) } }),
           entry.status === 'archived'
             ? Btn({ label: '恢复', onClick: () => { ctx.act({ kind: 'restore', path: entry.path, label: '恢复' }) } })
-            : Btn({ label: '归档', danger: true, onClick: () => { ctx.act({ kind: 'archive', path: entry.path, label: '归档' }) } })))))
+            : Btn({ label: '归档', danger: true, onClick: () => { ctx.act({ kind: 'archive', path: entry.path, label: '归档' }) } }),
+          /*
+           * 彻底删除：整库里唯一能真正删掉东西的入口。
+           * 归档是「移走、可恢复」，这里是「删文件、不可恢复」，所以：
+           *   - 必须写理由（事件流里那条 delete 是唯一残留）；
+           *   - 不做批量、不给 agent 开（否则自动整理能把库删干净）。
+           */
+          Btn({ label: '彻底删除…', danger: true, onClick: () => { ctx.requestDelete(entry.path) } })))))
 }
 
 /**
@@ -1392,5 +1428,51 @@ function RejectDialog({ reason, onReason, onCancel, onConfirm }: {
       h('div', { style: { marginTop: 10, display: 'flex', gap: 8 } },
         Btn({ label: '取消', onClick: onCancel }),
         Btn({ label: '确认驳回', danger: true, onClick: onConfirm }))))
+  )
+}
+
+/**
+ * 「彻底删除」确认框。
+ *
+ * 和驳回框长得像，但语义相反：驳回可以撤销、文件还在；这里删完就没了。
+ * 所以三处不同：标题写明不可恢复、正文给出「可恢复的替代方案」、
+ * 理由为空时确认键是禁用的（不给误点留机会）。
+ */
+function DeleteDialog({ reason, onReason, onCancel, onConfirm }: {
+  reason: string
+  onReason: (value: string) => void
+  onCancel: () => void
+  onConfirm: () => void
+}): ReactNode {
+  const ready = reason.trim() !== ''
+  return h('div', { className: 'mo10-overlay', onClick: onCancel, role: 'presentation' },
+    h('aside', {
+      className: 'mo10-drawer', style: { width: 'min(440px,92vw)' }, role: 'dialog', 'aria-modal': 'true', 'aria-label': '彻底删除确认',
+      onClick: (event: { stopPropagation(): void }) => { event.stopPropagation() },
+    },
+    h('div', { className: 'mo10-drawer-h' }, h('h3', null, '彻底删除 · 不可恢复'), Btn({ label: '取消', small: true, onClick: onCancel })),
+    h('div', { className: 'mo10-drawer-b' },
+      h('p', { style: { fontSize: 'var(--fs-sm)', lineHeight: 1.6, marginTop: 0 } },
+        '这条记忆的文件会被真的删掉：检索、置顶注入、证据链都不再找得到它，只剩事件流里一条 ',
+        h('code', null, 'delete'),
+        '（含 id、理由、时间）。'),
+      h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-sm)', lineHeight: 1.6 } },
+        '只是想让它别再出现？用「归档」——移进 archive/、可恢复、可追溯。'),
+      h('div', { style: { marginTop: 10 } },
+        h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 6 } }, '删除理由（必填，写清为什么这条不该再留着）'),
+        h('input', {
+          type: 'text',
+          value: reason,
+          'aria-label': '删除理由',
+          placeholder: '例：与现状冲突且无法修正，重写后会另立一条',
+          style: { width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-canvas)', color: 'var(--text-primary)', padding: '0 10px', fontFamily: 'inherit' },
+          onChange: (event: { target: { value: string } }) => { onReason(event.target.value) },
+          onKeyDown: (event: { key: string; preventDefault(): void }) => {
+            if (event.key === 'Enter' && ready) { event.preventDefault(); onConfirm() }
+          },
+        })),
+      h('div', { style: { marginTop: 12, display: 'flex', gap: 8 } },
+        Btn({ label: '取消（改为归档）', onClick: onCancel }),
+        Btn({ label: '确认彻底删除', danger: true, disabled: !ready, onClick: onConfirm }))))
   )
 }

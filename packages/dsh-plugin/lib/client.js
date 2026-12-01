@@ -302,6 +302,11 @@ async function undoReject(path) {
 async function archiveEntry(path) {
   await call("archive", { path });
 }
+async function deleteEntry(path, reason) {
+  const trimmed = reason.trim();
+  if (trimmed === "") throw new Error("\u5F7B\u5E95\u5220\u9664\u8981\u5199\u7406\u7531\uFF1A\u5220\u5B8C\u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u4E00\u6761\u8BB0\u5F55");
+  await call("deleteEntry", { path, reason: trimmed });
+}
 async function keepEntry(path) {
   await call("keep", { path });
 }
@@ -1059,6 +1064,8 @@ function MemoryOpsPage(props) {
   const [ledgerOpen, setLedgerOpen] = (0, import_react7.useState)(false);
   const [rejectPath, setRejectPath] = (0, import_react7.useState)("");
   const [rejectReason, setRejectReason] = (0, import_react7.useState)("");
+  const [deletePath, setDeletePath] = (0, import_react7.useState)("");
+  const [deleteReason, setDeleteReason] = (0, import_react7.useState)("");
   const busy = (0, import_react7.useRef)(false);
   const requestedPane = usePaneRequest();
   (0, import_react7.useEffect)(() => {
@@ -1234,6 +1241,10 @@ function MemoryOpsPage(props) {
       setRejectPath(path);
       setRejectReason("");
     },
+    requestDelete: (path) => {
+      setDeletePath(path);
+      setDeleteReason("");
+    },
     togglePin,
     dropCard,
     face,
@@ -1262,6 +1273,20 @@ function MemoryOpsPage(props) {
         await undoReject(path);
       }
     );
+  };
+  const openDelete = deletePath !== "";
+  const submitDelete = () => {
+    const path = deletePath;
+    const reason = deleteReason.trim();
+    if (path === "" || reason === "") return;
+    setDeletePath("");
+    setDeleteReason("");
+    run(async () => {
+      await deleteEntry(path, reason);
+      setNotice(null);
+      setRoute("library");
+      setSelectedPath("");
+    }, "\u5DF2\u5F7B\u5E95\u5220\u9664 \xB7 \u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u6761\u8BB0\u5F55");
   };
   (0, import_react7.useEffect)(() => {
     if (!ledgerOpen) return;
@@ -1322,6 +1347,15 @@ function MemoryOpsPage(props) {
         setRejectReason("");
       },
       onConfirm: submitReject
+    }) : null,
+    openDelete ? h2(DeleteDialog, {
+      reason: deleteReason,
+      onReason: setDeleteReason,
+      onCancel: () => {
+        setDeletePath("");
+        setDeleteReason("");
+      },
+      onConfirm: submitDelete
     }) : null
   );
 }
@@ -1329,7 +1363,7 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }) {
   return h2(
     "header",
     { className: "mo10-topbar" },
-    h2("div", { className: "mo10-brand" }, h2("span", { className: "mo10-mark" }), "\u8BB0\u5FC6\u5E93"),
+    h2("div", { className: "mo10-brand" }, h2("span", { className: "mo10-mark", "aria-hidden": "true" }, MemoryIcon({ size: 13 })), "\u8BB0\u5FC6\u5E93"),
     h2(
       "nav",
       { className: "mo10-nav", role: "tablist", "aria-label": "\u5DE5\u4F5C\u9762" },
@@ -1364,8 +1398,8 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }) {
       className: "mo10-ledgerbtn",
       onClick: onLedger,
       title: "\u8D26\u672C\uFF1A\u6BCF\u8BF7\u6C42\u6210\u672C\u62C6\u6210\u53EF\u5173\u7684\u884C"
-    }, "\u8D26\u672C ", h2("b", null, num(resident))),
-    h2("button", { type: "button", className: "mo10-avatar", title: "\u6211", "aria-label": "\u6211" }, "\u6211")
+    }, "\u8D26\u672C ", h2("b", null, num(resident)))
+    /* 原来最右侧有个纯装饰的「我」头像按钮：没有点击行为，却占着黄金位置，已删。 */
   );
 }
 function StateBlock({ phase, retry, title, text }) {
@@ -2678,6 +2712,15 @@ function DetailView({ ctx, path }) {
             ctx.act({ kind: "restore", path: entry.path, label: "\u6062\u590D" });
           } }) : Btn({ label: "\u5F52\u6863", danger: true, onClick: () => {
             ctx.act({ kind: "archive", path: entry.path, label: "\u5F52\u6863" });
+          } }),
+          /*
+           * 彻底删除：整库里唯一能真正删掉东西的入口。
+           * 归档是「移走、可恢复」，这里是「删文件、不可恢复」，所以：
+           *   - 必须写理由（事件流里那条 delete 是唯一残留）；
+           *   - 不做批量、不给 agent 开（否则自动整理能把库删干净）。
+           */
+          Btn({ label: "\u5F7B\u5E95\u5220\u9664\u2026", danger: true, onClick: () => {
+            ctx.requestDelete(entry.path);
           } })
         )
       )
@@ -2966,6 +3009,70 @@ function RejectDialog({ reason, onReason, onCancel, onConfirm }) {
           { style: { marginTop: 10, display: "flex", gap: 8 } },
           Btn({ label: "\u53D6\u6D88", onClick: onCancel }),
           Btn({ label: "\u786E\u8BA4\u9A73\u56DE", danger: true, onClick: onConfirm })
+        )
+      )
+    )
+  );
+}
+function DeleteDialog({ reason, onReason, onCancel, onConfirm }) {
+  const ready = reason.trim() !== "";
+  return h2(
+    "div",
+    { className: "mo10-overlay", onClick: onCancel, role: "presentation" },
+    h2(
+      "aside",
+      {
+        className: "mo10-drawer",
+        style: { width: "min(440px,92vw)" },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "\u5F7B\u5E95\u5220\u9664\u786E\u8BA4",
+        onClick: (event) => {
+          event.stopPropagation();
+        }
+      },
+      h2("div", { className: "mo10-drawer-h" }, h2("h3", null, "\u5F7B\u5E95\u5220\u9664 \xB7 \u4E0D\u53EF\u6062\u590D"), Btn({ label: "\u53D6\u6D88", small: true, onClick: onCancel })),
+      h2(
+        "div",
+        { className: "mo10-drawer-b" },
+        h2(
+          "p",
+          { style: { fontSize: "var(--fs-sm)", lineHeight: 1.6, marginTop: 0 } },
+          "\u8FD9\u6761\u8BB0\u5FC6\u7684\u6587\u4EF6\u4F1A\u88AB\u771F\u7684\u5220\u6389\uFF1A\u68C0\u7D22\u3001\u7F6E\u9876\u6CE8\u5165\u3001\u8BC1\u636E\u94FE\u90FD\u4E0D\u518D\u627E\u5F97\u5230\u5B83\uFF0C\u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u4E00\u6761 ",
+          h2("code", null, "delete"),
+          "\uFF08\u542B id\u3001\u7406\u7531\u3001\u65F6\u95F4\uFF09\u3002"
+        ),
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-sm)", lineHeight: 1.6 } },
+          "\u53EA\u662F\u60F3\u8BA9\u5B83\u522B\u518D\u51FA\u73B0\uFF1F\u7528\u300C\u5F52\u6863\u300D\u2014\u2014\u79FB\u8FDB archive/\u3001\u53EF\u6062\u590D\u3001\u53EF\u8FFD\u6EAF\u3002"
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 10 } },
+          h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 6 } }, "\u5220\u9664\u7406\u7531\uFF08\u5FC5\u586B\uFF0C\u5199\u6E05\u4E3A\u4EC0\u4E48\u8FD9\u6761\u4E0D\u8BE5\u518D\u7559\u7740\uFF09"),
+          h2("input", {
+            type: "text",
+            value: reason,
+            "aria-label": "\u5220\u9664\u7406\u7531",
+            placeholder: "\u4F8B\uFF1A\u4E0E\u73B0\u72B6\u51B2\u7A81\u4E14\u65E0\u6CD5\u4FEE\u6B63\uFF0C\u91CD\u5199\u540E\u4F1A\u53E6\u7ACB\u4E00\u6761",
+            style: { width: "100%", height: 36, borderRadius: 8, border: "1px solid var(--border-default)", background: "var(--bg-canvas)", color: "var(--text-primary)", padding: "0 10px", fontFamily: "inherit" },
+            onChange: (event) => {
+              onReason(event.target.value);
+            },
+            onKeyDown: (event) => {
+              if (event.key === "Enter" && ready) {
+                event.preventDefault();
+                onConfirm();
+              }
+            }
+          })
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 12, display: "flex", gap: 8 } },
+          Btn({ label: "\u53D6\u6D88\uFF08\u6539\u4E3A\u5F52\u6863\uFF09", onClick: onCancel }),
+          Btn({ label: "\u786E\u8BA4\u5F7B\u5E95\u5220\u9664", danger: true, disabled: !ready, onClick: onConfirm })
         )
       )
     )
@@ -4615,7 +4722,7 @@ body[data-ds-dark-theme] .mo10{
 .mo10-topbar{height:var(--size-topbar);flex:0 0 auto;display:flex;align-items:center;gap:var(--sp-4);
   padding:0 var(--sp-5);border-bottom:1px solid var(--border-default);background:var(--bg-panel)}
 .mo10-brand{display:flex;align-items:center;gap:var(--sp-2);font-weight:var(--fw-bold);font-size:var(--fs-lg)}
-.mo10-mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--interactive-primary) 18%, transparent)}
+.mo10-mark{width:20px;height:20px;border-radius:6px;background:var(--interactive-primary);color:var(--on-primary);display:grid;place-items:center;flex:0 0 auto;box-shadow:0 0 0 3px color-mix(in srgb, var(--interactive-primary) 18%, transparent)}
 .mo10-nav{display:flex;gap:3px}
 .mo10-navbtn{background:none;border:none;color:var(--text-secondary);font-size:var(--fs-md);padding:7px 13px;border-radius:var(--r-sm);font-weight:var(--fw-medium)}
 .mo10-navbtn:hover{background:var(--bg-raised);color:var(--text-primary)}
@@ -4623,8 +4730,6 @@ body[data-ds-dark-theme] .mo10{
 .mo10-search{display:flex;align-items:center;gap:7px;background:var(--bg-canvas);border:1px solid var(--border-default);
   border-radius:var(--r-sm);padding:7px 11px;color:var(--text-muted);font-size:var(--fs-sm);width:220px}
 .mo10-search input{background:none;border:none;color:var(--text-primary);font-family:inherit;font-size:var(--fs-sm);width:100%;outline:none}
-.mo10-avatar{width:28px;height:28px;border-radius:50%;background:var(--interactive-primary);color:var(--on-primary);
-  border:none;display:flex;align-items:center;justify-content:center;font-size:var(--fs-sm);font-weight:var(--fw-bold)}
 .mo10-ledgerbtn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:var(--r-sm);
   border:1px solid var(--border-default);background:var(--bg-raised);color:var(--text-primary);font-size:var(--fs-sm)}
 .mo10-ledgerbtn b{font-family:var(--font-mono);color:var(--interactive-primary)}

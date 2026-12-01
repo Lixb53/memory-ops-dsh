@@ -772,6 +772,38 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
     })
   }
 
+  /**
+   * 彻底删除：把文件从库里移除（不可恢复），只留一条 `delete` 事件。
+   *
+   * ## 与归档的区别（别混用）
+   *
+   * - 归档 = 移进 `archive/`、`status: archived`，可恢复、可追溯（R13）；
+   * - 彻底删除 = 文件与正文真的消失，只剩审计事件（id + 理由 + 时间）。
+   *
+   * 所以它是**人的逃生口**，不是日常操作：调用方必须先二次确认并写理由；
+   * 不做批量，也不给 agent 开这个口子（否则「自动整理」能把库删干净）。
+   *
+   * ## 顺序
+   *
+   * 先读文件拿 id（事件要能指回删掉的是哪条），再 unlink，最后写事件。
+   * unlink 失败会抛出，界面据此报错——不会出现「界面说删了、文件还在」。
+   */
+  async function deleteEntryPhysical({ relPath, reason }: {
+    relPath: string; reason: string
+  }): Promise<{ path: string; id: string }> {
+    const relative = safeRelPath(relPath)
+    const absolute = absoluteOf(relative)
+    return withLock(absolute, async () => {
+      const source = await fsp.readFile(absolute, 'utf8')
+      const { frontmatter } = splitFrontmatter(source)
+      const meta = parseFrontmatter(frontmatter) as Record<string, unknown>
+      const id = identityOf(relative, meta as Frontmatter)
+      await fsp.unlink(absolute)
+      await appendEvent({ session: 'plugin', kind: 'delete', ids: [id], query: reason })
+      return { path: relative, id }
+    })
+  }
+
   /** 再留 90 天：**只刷新 updated**，让 134 天倒计时重新开始。 */
   async function keepLonger({ relPath }: { relPath: string }): Promise<MemoryEntry> {
     return patchMeta(relPath, { updated: new Date(now()).toISOString().slice(0, 10) })
@@ -868,6 +900,7 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
     updateInboxRow,
     deleteInboxRows,
     archiveEntry,
+    deleteEntryPhysical,
     keepLonger,
     recordCite,
     summarize: summarizeStats,

@@ -615,7 +615,7 @@ export function createActions({ store, now = () => Date.now(), readExternal }: {
     batchInboxState, promoteInbox,
   } = inboxActions
   const {
-    writeBody, setStatus, confirm, reject, undoReject, archive, keep, batchArchive,
+    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, keep, batchArchive,
   } = memoryActions
   const {
     misses, missDraft, missConfirm, missBatchDraft, missDelete,
@@ -625,7 +625,7 @@ export function createActions({ store, now = () => Date.now(), readExternal }: {
   return {
     snapshot, overview, inbox, capture, captureBatch, updateInbox, deleteInbox,
     batchInboxState, promoteInbox, search, detail, writeBody, setStatus, confirm,
-    reject, undoReject, archive, keep, batchArchive, misses, missDraft, missConfirm,
+    reject, undoReject, archive, deleteEntry, keep, batchArchive, misses, missDraft, missConfirm,
     missBatchDraft, missDelete, export: exportData, sessionMemory, health, index,
     verifyAnchor: verifyAnchorJob, compact, review, promote, repairMeta,
     /* v10：10 条新能力（只增不改，旧 34 条行为不变）。 */

@@ -22,11 +22,13 @@ let root
  * 加一条路由、删一条路由都测不出来。这个数字必须**手写**，
  * 每次增删能力都强制回来看一眼——它是「能力集合变更」的人工确认点。
  *
- * 46 = v9 的 34 条 + v10 的 12 条（bill / evidence / whyNotVisible / rhythm /
+ * 47 = v9 的 34 条 + v10 的 13 条（bill / evidence / whyNotVisible / rhythm /
  * missExpire / missDismiss / recallLog / recallDetail / recallAdopt / whyNotRecalled /
- * setPinned / declareParent）。
+ * setPinned / declareParent / deleteEntry）。
+ *
+ * deleteEntry 是「人」的逃生口（彻底删除，不可恢复）：只走界面，不进 agent 工具。
  */
-const ROUTE_COUNT = 46
+const ROUTE_COUNT = 47
 
 before(async () => {
   root = await fsp.mkdtemp(path.join(os.tmpdir(), 'memory-ops-host-'))
@@ -219,6 +221,48 @@ describe('host 路由', () => {
     assert.equal(payload.ok, true)
     assert.equal(payload.entries.length >= 1, true)
     assert.equal(payload.stats.layers.l0.files >= 1, true)
+  })
+
+  it('deleteEntry 走桥真的把文件删掉，并留一条 delete 事件', async () => {
+    await fsp.writeFile(
+      path.join(root, 'personal', 'to-delete.md'),
+      '---\nid: personal.to-delete\ntitle: 待删\nlayer: l2\nstatus: confirmed\n---\n\n要删掉的正文\n',
+      'utf8',
+    )
+    const { routes } = mount()
+    const route = routes.find(item => item.path.endsWith('/deleteEntry'))
+    assert.ok(route !== undefined, '桥必须注册 deleteEntry')
+    const { req, res, captured } = makeCall({
+      url: `${BRIDGE_PREFIX}/deleteEntry`,
+      body: JSON.stringify({ path: 'personal/to-delete.md', reason: '重复条目，合并后删掉' }),
+    })
+    await route.handler(req, res)
+    const payload = JSON.parse(captured.payload)
+    assert.equal(payload.ok, true, payload.error)
+    assert.equal(await fsp.readFile(path.join(root, 'personal', 'to-delete.md'), 'utf8').then(() => true, () => false), false, '文件必须真的消失')
+
+    const events = await fsp.readFile(path.join(root, '.state', 'events.jsonl'), 'utf8')
+    assert.match(events, /"kind":"delete"/, '销毁必须留痕')
+    assert.match(events, /合并后删掉/, '理由要写进事件')
+  })
+
+  it('deleteEntry 理由为空 → 拒（400 或 ok:false），文件不动', async () => {
+    await fsp.writeFile(
+      path.join(root, 'personal', 'keep-me.md'),
+      '---\nid: personal.keep-me\ntitle: 别删\nlayer: l2\nstatus: confirmed\n---\n\n正文\n',
+      'utf8',
+    )
+    const { routes } = mount()
+    const route = routes.find(item => item.path.endsWith('/deleteEntry'))
+    const { req, res, captured } = makeCall({
+      url: `${BRIDGE_PREFIX}/deleteEntry`,
+      body: JSON.stringify({ path: 'personal/keep-me.md', reason: '   ' }),
+    })
+    await route.handler(req, res)
+    const payload = JSON.parse(captured.payload)
+    assert.equal(payload.ok, false)
+    assert.match(payload.error ?? '', /彻底删除要写理由/)
+    assert.equal(await fsp.readFile(path.join(root, 'personal', 'keep-me.md'), 'utf8').then(() => true, () => false), true, '拒绝时不许动文件')
   })
 
   it('坏 JSON 请求体返回 500 而不是崩掉进程', async () => {

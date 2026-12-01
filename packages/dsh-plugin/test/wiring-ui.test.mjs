@@ -357,6 +357,24 @@ describe('图表只编码它真的知道的量（截图评审 2026-11-30 同批�
   })
 })
 
+describe('彻底删除：全库唯一真删入口，必须过确认 + 写理由', () => {
+  /*
+   * 「彻底删除」与「归档」相反：删完正文就没了。所以界面上只许走确认框，
+   * 而且理由必填。这条静态断言挡两种回潮：
+   *   1. 有人图省事在别处直接 `actions.deleteEntry(...)`（绕过确认框）；
+   *   2. 有人把确认键改成永远可点（理由为空也能删）。
+   */
+  it('只有一个调用点，且在确认框里', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    const calls = (panel.match(/actions\.deleteEntry\(/g) ?? []).length
+    assert.equal(calls, 1, `deleteEntry 只能有一个调用点（确认框的确认键），现在有 ${calls} 个`)
+    assert.match(panel, /function DeleteDialog\(/, '必须有独立的删除确认框')
+    assert.match(panel, /const ready = reason\.trim\(\) !== ''/, '理由为空时不能放行')
+    assert.match(panel, /disabled: !ready/, '确认键要按理由是否填写来禁用')
+    assert.match(panel, /label: '彻底删除…'/, '详情页要有入口按钮（带省略号，表示还有一步确认）')
+  })
+})
+
 describe('路由接线全表（防止「有路由没入口」回潮）', () => {
   const ALLOWED_WITHOUT_UI = {
     index: '内部索引能力',

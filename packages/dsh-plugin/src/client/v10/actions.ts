@@ -46,6 +46,19 @@ export async function archiveEntry(path: string): Promise<void> {
   await call('archive', { path })
 }
 
+/**
+ * 彻底删除（不可恢复）。
+ *
+ * 与 `archiveEntry` 的区别必须在界面上说清：归档只是移走、还能恢复；
+ * 这里删的是文件本体，只剩事件流里那一条 `delete`。
+ * 理由为空时在动作层就拒掉——不给「误点一下」留机会。
+ */
+export async function deleteEntry(path: string, reason: string): Promise<void> {
+  const trimmed = reason.trim()
+  if (trimmed === '') throw new Error('彻底删除要写理由：删完只剩事件流里那一条记录')
+  await call('deleteEntry', { path, reason: trimmed })
+}
+
 export async function keepEntry(path: string): Promise<void> {
   await call('keep', { path })
 }

@@ -138,6 +138,22 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   /**
+   * 彻底删除某条记忆（不可恢复）。
+   *
+   * 为什么必须带理由：删完正文就没了，唯一剩下的痕迹是事件流里那条 `delete`。
+   * 理由为空时拒绝执行——否则三个月后没人知道当初为什么删。
+   * 这是**人**的逃生口；agent 工具（memory_write）不暴露它。
+   */
+  async function deleteEntry({ path, reason }: { path: string; reason: string }) {
+    return guard(async () => {
+      const trimmed = reason.trim()
+      if (trimmed === '') throw new Error('彻底删除要写理由：删完只剩事件流里那一条记录')
+      const deleted = await store.deleteEntryPhysical({ relPath: path, reason: trimmed })
+      return { deleted }
+    })
+  }
+
+  /**
    * 批量归档。
    *
    * 必须报出失败数：部分失败却返回「已归档 N 条」会让人以为清干净了。
@@ -157,6 +173,6 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   return {
-    writeBody, setStatus, confirm, reject, undoReject, archive, keep, batchArchive,
+    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, keep, batchArchive,
   }
 }

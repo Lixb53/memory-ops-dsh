@@ -7,7 +7,7 @@
 ## 1. Button 按钮
 
 - **Anatomy**：容器（高度 `--btn-h`=32）+ 文本（`--fs-sm`）+ 可选前导图标。
-- **Variants**：`primary`（信号青实心，主操作）、`default`（描边/抬升面）、`danger`（红字，破坏性）、`ghost`（无底，用于面包屑）。
+- **Variants**：`primary`（信号青实心，主操作）、`default`（描边/抬升面）、`danger`（红字，破坏性；归档与彻底删除都用它，但**彻底删除必须再走确认框**）、`ghost`（无底，用于面包屑）。
 - **Sizes**：`md` 32h（默认）、`sm` 26h（列表内联）。
 - **States**：hover 换 `--interactive-hover`（primary）/`--border-default` 底（default）；`active` 下沉 1px；`focus-visible` 用统一 `--shadow-focus`；`disabled` 透明度 0.5 且 `cursor:not-allowed`；`loading` 保留全强度 + spinner，**不借用 disabled 降透明度**。
 - **Token 映射**：`--interactive-primary / --on-primary / --btn-r / --btn-pad-x`。

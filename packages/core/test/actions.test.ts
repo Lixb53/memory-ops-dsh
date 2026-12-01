@@ -550,6 +550,54 @@ describe('记录流状态按类型校验（决策没有「进行中」）', () =
   })
 })
 
+describe('彻底删除：唯一能真删的出口', () => {
+  /** 文件是否存在（用 fsp，别引入第二套 fs）。 */
+  const exists = async (file: string): Promise<boolean> => {
+    try { await fsp.access(file); return true } catch { return false }
+  }
+
+  const seed = async (name: string) => {
+    const context = await freshActions(name)
+    await context.store.createEntry({
+      relPath: 'personal/junk.md',
+      frontmatter: { title: '要删掉的', status: 'confirmed' },
+      body: '这条要被真的删掉',
+    })
+    return context
+  }
+
+  it('删掉文件本体，并留一条 delete 事件（id + 理由）', async () => {
+    const { actions, store, dir } = await seed('delete-entry')
+    const result = assertOk<{ deleted: { path: string; id: string } }>(
+      await actions.deleteEntry({ path: 'personal/junk.md', reason: '与现状冲突，重写' }),
+    )
+    assert.equal(result.deleted.path, 'personal/junk.md')
+    assert.equal(await exists(path.join(dir, 'personal', 'junk.md')), false, '文件必须真的消失')
+
+    const events = await store.readEvents()
+    const deleted = events.filter(event => event.kind === 'delete')
+    assert.equal(deleted.length, 1, '销毁必须留痕：事件流里要有一条 delete')
+    assert.deepEqual(deleted[0]!.ids, [result.deleted.id], '事件要能指回被删条目')
+    assert.match(deleted[0]!.query ?? '', /重写/, '理由要写进事件，方便日后追溯')
+  })
+
+  it('理由为空直接拒绝，文件不许动', async () => {
+    const { actions, store, dir } = await seed('delete-no-reason')
+    const result = await actions.deleteEntry({ path: 'personal/junk.md', reason: '   ' })
+    assert.equal(result.ok, false)
+    assert.match(result.error ?? '', /彻底删除要写理由/)
+    assert.equal(await exists(path.join(dir, 'personal', 'junk.md')), true, '拒绝时不能删任何东西')
+    assert.equal((await store.readEvents()).filter(event => event.kind === 'delete').length, 0)
+  })
+
+  it('删不存在的条目：报错而不是假装成功', async () => {
+    const { actions } = await seed('delete-missing')
+    const result = await actions.deleteEntry({ path: 'personal/not-there.md', reason: '清垃圾' })
+    assert.equal(result.ok, false)
+    assert.match(result.error ?? '', /ENOENT|找不到|不存在/)
+  })
+})
+
 describe('详情引用柱：近 8 周真实序列', () => {
   const DAY = 86_400_000
   const NOW = Date.parse('2026-11-30T12:00:00Z')

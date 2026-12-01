@@ -1829,6 +1829,14 @@ function createMemoryActions({ store, now }) {
       return { kept: { id: entry.id, path: entry.path, updatedAt: entry.updatedAt } };
     });
   }
+  async function deleteEntry({ path: path5, reason }) {
+    return guard(async () => {
+      const trimmed = reason.trim();
+      if (trimmed === "") throw new Error("\u5F7B\u5E95\u5220\u9664\u8981\u5199\u7406\u7531\uFF1A\u5220\u5B8C\u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u4E00\u6761\u8BB0\u5F55");
+      const deleted = await store.deleteEntryPhysical({ relPath: path5, reason: trimmed });
+      return { deleted };
+    });
+  }
   async function batchArchive({ paths = [], reason = "\u6279\u91CF\u9000\u5F79", session = "plugin" }) {
     const archived = [];
     const failed = [];
@@ -1846,6 +1854,7 @@ function createMemoryActions({ store, now }) {
     reject,
     undoReject,
     archive,
+    deleteEntry,
     keep,
     batchArchive
   };
@@ -3163,6 +3172,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     reject,
     undoReject,
     archive,
+    deleteEntry,
     keep,
     batchArchive
   } = memoryActions;
@@ -3192,6 +3202,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     reject,
     undoReject,
     archive,
+    deleteEntry,
     keep,
     batchArchive,
     misses,
@@ -3931,6 +3942,19 @@ ${body.replace(/^\n+/, "")}`);
       return { from: relative, to: targetRel };
     });
   }
+  async function deleteEntryPhysical({ relPath, reason }) {
+    const relative = safeRelPath(relPath);
+    const absolute = absoluteOf(relative);
+    return withLock(absolute, async () => {
+      const source = await fsp2.readFile(absolute, "utf8");
+      const { frontmatter } = splitFrontmatter(source);
+      const meta = parseFrontmatter(frontmatter);
+      const id = identityOf(relative, meta);
+      await fsp2.unlink(absolute);
+      await appendEvent({ session: "plugin", kind: "delete", ids: [id], query: reason });
+      return { path: relative, id };
+    });
+  }
   async function keepLonger({ relPath }) {
     return patchMeta(relPath, { updated: new Date(now()).toISOString().slice(0, 10) });
   }
@@ -3986,6 +4010,7 @@ ${body.replace(/^\n+/, "")}`);
     updateInboxRow,
     deleteInboxRows,
     archiveEntry,
+    deleteEntryPhysical,
     keepLonger,
     recordCite,
     summarize: summarizeStats,
@@ -4039,6 +4064,8 @@ var ROUTES = {
   reject: { method: "POST", run: (a, b) => a.reject(b) },
   undoReject: { method: "POST", run: (a, b) => a.undoReject(b) },
   archive: { method: "POST", run: (a, b) => a.archive(b) },
+  // 彻底删除：不可恢复。只给界面（人）用，agent 工具不暴露这条路
+  deleteEntry: { method: "POST", run: (a, b) => a.deleteEntry(b) },
   keep: { method: "POST", run: (a, b) => a.keep(b) },
   batchArchive: { method: "POST", run: (a, b) => a.batchArchive(b) },
   // —— 未命中 ——

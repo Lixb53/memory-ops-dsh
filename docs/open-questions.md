@@ -23,7 +23,7 @@
 | Q3 | `missRate` 目标 | 不设目标，只展示 | `product.md §13` |
 | Q4 | 数字写公式还是定值 | 公式 + 本机实测括注；361 = 不含置顶的底价 | `product.md §12` |
 | Q5 | 「跨会话 ≥2 → observed」无常量 | **补常量：同一条被 ≥2 个不同会话引用**（实现待做） | `product.md §11.4`、`state-machines.md §1.3` |
-| Q6 | 是否存在「删除条目」 | **不做删除，只归档** | `product.md §十八` |
+| Q6 | 是否存在「删除条目」 | 默认只归档；**人**可对单条「彻底删除」（必填理由 + 留 `delete` 事件，不可恢复，不做批量，agent 不可调用） | `product.md §十八` |
 | Q7 | `verifyAnchor({apply:true})` 自动降级 | 保留；界面二次确认并列受影响条目 | `product.md §11.2`、`ui.md §7` |
 | Q8 | 验证期超期处置 | 退回 `should-fill`，保留 `count`/`sessions`（R34） | `state-machines.md §3` |
 | Q9 | 载态未定义 | 骨架屏 + 「保留上次读数标刷新中」已定义，实现待做 | `ui.md §8` |
