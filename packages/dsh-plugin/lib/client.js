@@ -4957,7 +4957,8 @@ body[data-ds-dark-theme] .mo10{
 .mo10-task .tag{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.06em;color:var(--interactive-primary)}
 
 /* \u2500\u2500 ledger drawer \u2500\u2500 */
-.mo10-overlay{position:fixed;inset:0;background:var(--scrim);z-index:9000;display:flex;justify-content:flex-end}
+/* \u9876\u90E8\u8BA9\u5F00\u5BBF\u4E3B\u6807\u9898\u680F\uFF1AWindows/macOS \u7684\u6700\u5C0F\u5316/\u5173\u95ED\u6309\u94AE\u5728\u53F3\u4E0A\u89D2\uFF0C\u6D6E\u5C42\u4ECE 0 \u5F00\u59CB\u4F1A\u88AB\u538B\u4F4F\u3002 */
+.mo10-overlay{position:fixed;inset:var(--dsh-frame-overlay-top, 0px) 0 0 0;background:var(--scrim);z-index:9000;display:flex;justify-content:flex-end}
 .mo10-drawer{width:min(460px,92vw);height:100%;background:var(--bg-panel);border-left:1px solid var(--border-strong);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-md)}
 .mo10-drawer-h{padding:14px 16px;border-bottom:1px solid var(--border-default);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .mo10-drawer-h h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}

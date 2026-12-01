@@ -573,6 +573,25 @@ describe('布局与样式契约', () => {
     assert.match(css, /\.mo-skel-row \{ opacity: 1; \}/, '骨架在 reduce 下静止但仍可见')
   })
 
+  it('浮层顶部让开宿主标题栏（否则被窗口按钮压住）', async () => {
+    /*
+     * Windows / macOS 的宿主有一层窗口标题栏，右上角是最小化/最大化/关闭按钮
+     * （Electron app-region，画在 WebView 之上）。`position:fixed; inset:0` 的浮层
+     * 从视口 0 开始，于是**右侧抽屉**的标题与那排按钮叠在一起（截图 2026-11-30）。
+     *
+     * 宿主已经把安全距离算成 --dsh-frame-overlay-top（= 标题栏高 + 20px），
+     * 并明说 overlay primitives 要自己加这个 inset。只有「占满高度的侧边抽屉」必须让，
+     * 居中的小对话框（.dmo-overlay / /remember）保持 inset:0 即可——它们碰不到那排按钮。
+     */
+    const v10 = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'styles.ts'), 'utf8')
+    assert.match(
+      v10, /\.mo10-overlay\{position:fixed;inset:var\(--dsh-frame-overlay-top/,
+      'v10 抽屉/对话框的浮层必须用宿主给的安全 inset，否则标题会被窗口按钮压住',
+    )
+    const naked = v10.match(/position:\s*fixed;\s*inset:\s*0/g) ?? []
+    assert.deepEqual(naked, [], 'v10 里不许再有从视口 0 开始的浮层')
+  })
+
   it('客户端引用的每个 dmo-* 类都在 styles.ts 里有定义（0 缺失）', async () => {
     const styles = await fsp.readFile(path.join(CLIENT_DIR, 'styles.ts'), 'utf8')
     const cssBody = styles.slice(styles.indexOf('const CSS = `') + 13, styles.lastIndexOf('`'))

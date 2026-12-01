@@ -339,7 +339,8 @@ body[data-ds-dark-theme] .mo10{
 .mo10-task .tag{font-size:var(--fs-xs);font-weight:var(--fw-bold);letter-spacing:.06em;color:var(--interactive-primary)}
 
 /* ── ledger drawer ── */
-.mo10-overlay{position:fixed;inset:0;background:var(--scrim);z-index:9000;display:flex;justify-content:flex-end}
+/* 顶部让开宿主标题栏：Windows/macOS 的最小化/关闭按钮在右上角，浮层从 0 开始会被压住。 */
+.mo10-overlay{position:fixed;inset:var(--dsh-frame-overlay-top, 0px) 0 0 0;background:var(--scrim);z-index:9000;display:flex;justify-content:flex-end}
 .mo10-drawer{width:min(460px,92vw);height:100%;background:var(--bg-panel);border-left:1px solid var(--border-strong);display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-md)}
 .mo10-drawer-h{padding:14px 16px;border-bottom:1px solid var(--border-default);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .mo10-drawer-h h3{margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}
