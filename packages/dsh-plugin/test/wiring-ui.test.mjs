@@ -627,6 +627,26 @@ describe('布局与样式契约', () => {
     assert.deepEqual(naked, [], 'v10 里不许再有从视口 0 开始的浮层')
   })
 
+  it('box-sizing 覆盖到 portal 浮层（否则 /remember 多出横向滚动条）', async () => {
+    /*
+     * 真事故（截图 2026-11-30）：`/remember` 的遮罩 portal 到 body，不在 `.dmo-root` 子树里，
+     * 而 border-box 重置只写了 `.dmo-root *`。于是卡片与输入框退回 content-box：
+     * `width:100%` + padding/border 比父容器宽 16px，`.dmo-remember-body` 是
+     * `overflow-y:auto`（另一轴随之变 auto）→ 弹窗底部多出一条横向滚动条。
+     *
+     * 尺寸令牌当年就是因为同一个原因挂在「所有根」上，box-sizing 漏了同一课。
+     */
+    const css = await fsp.readFile(path.join(CLIENT_DIR, 'styles.ts'), 'utf8')
+    /* 取 border-box 那条规则的**选择器部分**（上一条规则的 } 到本条规则的 {）。 */
+    const at = css.indexOf('box-sizing: border-box')
+    assert.notEqual(at, -1, '找不到 box-sizing 重置')
+    const selectors = css.slice(css.lastIndexOf('}', at) + 1, css.lastIndexOf('{', at))
+    assert.match(selectors, /\.dmo-remember-backdrop/, 'box-sizing 重置必须覆盖 portal 浮层（.dmo-remember-backdrop 等）')
+    assert.match(selectors, /\.dmo-root/, '也不能丢掉 .dmo-root 这一支')
+    assert.match(css, /\.dmo-remember-body \{[^}]*overflow-x:\s*hidden/, '浮层滚动容器要禁掉横向溢出')
+    assert.match(css, /\.dmo-remember-input \{[^}]*max-width:\s*100%/, '输入框不许超出父容器')
+  })
+
   it('客户端引用的每个 dmo-* 类都在 styles.ts 里有定义（0 缺失）', async () => {
     const styles = await fsp.readFile(path.join(CLIENT_DIR, 'styles.ts'), 'utf8')
     const cssBody = styles.slice(styles.indexOf('const CSS = `') + 13, styles.lastIndexOf('`'))

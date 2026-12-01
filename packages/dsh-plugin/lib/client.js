@@ -4145,8 +4145,27 @@ var CSS = `
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-base));
 }
-.dmo-root *, .dmo-root *::before, .dmo-root *::after { box-sizing: border-box; }
-.dmo-root button, .dmo-root input, .dmo-root textarea, .dmo-root select { font: inherit; color: inherit; }
+/*
+ * \u6240\u6709\u63D2\u4EF6\u6839\u90FD\u8981 border-box \u2014\u2014 \u5305\u62EC **portal \u5230 body \u7684\u6D6E\u5C42**\u3002
+ *
+ * \u65E9\u5148\u53EA\u5199\u4E86 .dmo-root *\uFF1A/remember \u7684\u906E\u7F69\u662F portal \u5230 body \u7684\uFF0C\u4E0D\u5728 .dmo-root \u5B50\u6811\u91CC\uFF0C
+ * \u4E8E\u662F\u5361\u7247\u4E0E\u8F93\u5165\u6846\u9000\u56DE\u6D4F\u89C8\u5668\u9ED8\u8BA4\u7684 content-box \u2014\u2014
+ * width:100% \u52A0\u4E0A padding/border \u4F1A\u6BD4\u7236\u5BB9\u5668\u5BBD\u51FA 16px\uFF0C
+ * .dmo-remember-body \u53C8\u662F overflow-y:auto\uFF08\u53E6\u4E00\u8F74\u968F\u4E4B\u53D8 auto\uFF09\uFF0C
+ * \u7ED3\u679C\u5F39\u7A97\u5E95\u90E8\u591A\u51FA\u4E00\u6761\u6A2A\u5411\u6EDA\u52A8\u6761\uFF08\u622A\u56FE 2026-11-30\uFF09\u3002
+ * \u5C3A\u5BF8\u4EE4\u724C\u5F53\u521D\u5C31\u662F\u56E0\u4E3A\u540C\u4E00\u4E2A\u539F\u56E0\u6302\u5728\u300C\u6240\u6709\u6839\u300D\u4E0A\uFF0Cbox-sizing \u6F0F\u4E86\u540C\u4E00\u8BFE\u3002
+ */
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *::before,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *::after {
+  box-sizing: border-box;
+}
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) button,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) input,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) textarea,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) select {
+  font: inherit; color: inherit;
+}
 
 /* ============ \u9762\u677F\u5916\u58F3 ============ */
 .dmo-head { flex: 0 0 auto; padding: var(--s3) var(--s3) 0; overflow: hidden; }
@@ -4609,8 +4628,8 @@ var CSS = `
 }
 .dmo-remember-close:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-card-fill-hover, var(--dsw-alias-bg-layer-2)); }
 .dmo-remember-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dmo-remember-body { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
-.dmo-remember-input { min-height: 96px; }
+.dmo-remember-body { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+.dmo-remember-input { min-height: 96px; max-width: 100%; }
 .dmo-remember-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .dmo-remember-toast {
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);

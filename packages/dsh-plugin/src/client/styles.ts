@@ -63,8 +63,27 @@ const CSS = `
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-base));
 }
-.dmo-root *, .dmo-root *::before, .dmo-root *::after { box-sizing: border-box; }
-.dmo-root button, .dmo-root input, .dmo-root textarea, .dmo-root select { font: inherit; color: inherit; }
+/*
+ * 所有插件根都要 border-box —— 包括 **portal 到 body 的浮层**。
+ *
+ * 早先只写了 .dmo-root *：/remember 的遮罩是 portal 到 body 的，不在 .dmo-root 子树里，
+ * 于是卡片与输入框退回浏览器默认的 content-box ——
+ * width:100% 加上 padding/border 会比父容器宽出 16px，
+ * .dmo-remember-body 又是 overflow-y:auto（另一轴随之变 auto），
+ * 结果弹窗底部多出一条横向滚动条（截图 2026-11-30）。
+ * 尺寸令牌当初就是因为同一个原因挂在「所有根」上，box-sizing 漏了同一课。
+ */
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *::before,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) *::after {
+  box-sizing: border-box;
+}
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) button,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) input,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) textarea,
+:where(.dmo-root, .dmo-session, .dmo-capture-pane, .dmo-overlay, .dmo-remember-backdrop, .dmo-remember-toast) select {
+  font: inherit; color: inherit;
+}
 
 /* ============ 面板外壳 ============ */
 .dmo-head { flex: 0 0 auto; padding: var(--s3) var(--s3) 0; overflow: hidden; }
@@ -527,8 +546,8 @@ const CSS = `
 }
 .dmo-remember-close:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-card-fill-hover, var(--dsw-alias-bg-layer-2)); }
 .dmo-remember-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dmo-remember-body { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; overflow-y: auto; }
-.dmo-remember-input { min-height: 96px; }
+.dmo-remember-body { display: flex; flex-direction: column; gap: var(--s2); min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+.dmo-remember-input { min-height: 96px; max-width: 100%; }
 .dmo-remember-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .dmo-remember-toast {
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
