@@ -305,11 +305,15 @@ body[data-ds-dark-theme] .mo10{
 .mo10-sbox .big small{font-size:var(--fs-sm);color:var(--text-muted);font-family:var(--font-sans);font-weight:var(--fw-semibold)}
 .mo10-chart{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:8px}
 .mo10-chart i{flex:1;background:var(--interactive-primary);border-radius:2px 2px 0 0;opacity:.8}
-.mo10-vis{list-style:none;margin:0;padding:0}
-.mo10-vis li{font-size:var(--fs-xs);color:var(--text-muted);margin:5px 0;padding-left:14px;position:relative;line-height:1.5}
-.mo10-vis li::before{content:"·";position:absolute;left:4px;color:var(--interactive-primary);font-weight:800}
+.mo10-vis{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mo10-vis li{font-size:var(--fs-xs);color:var(--text-muted);padding-left:12px;position:relative;line-height:1.55}
+.mo10-vis li::before{content:"·";position:absolute;left:2px;color:var(--interactive-primary);font-weight:800}
 .mo10-vis li.ok b{color:var(--status-ok)}
 .mo10-vis li.bad{color:var(--status-danger)}
+/* 文字与动作各占一行：右栏只有 360px，挤在同一行会互相压住（截图 2026-11-30） */
+.mo10-vis li .txt{display:block;overflow-wrap:anywhere}
+.mo10-vis li .act{display:block;margin-top:5px}
+.mo10-vis li .act .mo10-chip{white-space:normal;height:auto;line-height:1.45;padding:3px 8px;text-align:left;max-width:100%}
 .mo10-acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
 .mo10-acts .mo10-btn{height:36px;width:100%}
 

@@ -226,7 +226,7 @@ function RememberOverlay(props) {
       if (result.ok) {
         closeRememberDialog(sessionId);
         setRememberToast(sessionId, {
-          text: `\u5DF2\u5B58\u5165 ${orEmpty(result.captured?.path)}`,
+          text: `\u5DF2\u5B58\u5165\u8BB0\u5F55\u6D41 ${orEmpty(result.captured?.path)}`,
           ok: true,
           savedContent: content,
           savedAt: Date.now()
@@ -298,7 +298,7 @@ function RememberOverlay(props) {
     createElement(
       "span",
       { className: "dmo-row-sub", style: { marginTop: 0 } },
-      "\u5B58\u5165\u540E\u53EF\u5728\u6D6E\u5C42\u91CC 30 \u79D2\u5185\u64A4\u9500"
+      "\u5148\u8FDB INBOX\uFF1B\u786E\u8BA4\u540E\u624D\u8FDB\u68C0\u7D22\u300230 \u79D2\u5185\u53EF\u64A4\u9500\u3002"
     ),
     createElement(
       "div",
@@ -363,8 +363,8 @@ function RememberOverlay(props) {
     {
       className: "dmo-remember-card",
       role: "dialog",
-      "aria-modal": "false",
-      "aria-label": "\u5B58\u8FDB\u8BB0\u5FC6\u5E93",
+      "aria-modal": "true",
+      "aria-label": "\u8BB0\u4E00\u6761\uFF08\u8FDB\u8BB0\u5F55\u6D41\uFF09",
       onClick: (event) => {
         event.stopPropagation();
       },
@@ -384,7 +384,7 @@ function RememberOverlay(props) {
     createElement(
       "div",
       { className: "dmo-remember-head" },
-      createElement("span", { className: "dmo-remember-title" }, "\u5B58\u8FDB\u8BB0\u5FC6\u5E93"),
+      createElement("span", { className: "dmo-remember-title" }, "\u8BB0\u4E00\u6761 \xB7 \u8FDB\u8BB0\u5F55\u6D41"),
       createElement("button", {
         type: "button",
         className: "dmo-remember-close",

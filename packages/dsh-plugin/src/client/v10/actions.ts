@@ -59,6 +59,34 @@ export async function deleteEntry(path: string, reason: string): Promise<void> {
   await call('deleteEntry', { path, reason: trimmed })
 }
 
+/**
+ * 归类 / 移动：把条目搬进目标分支目录。
+ *
+ * 作用域是从路径推出来的，所以「看不见」的根因常在路径上；这是唯一能治的动作。
+ * `project` 为空 = 个人域；`branch` 为 `_shared` 时 `knowledgeKind` 必填（准入闸门在 store）。
+ */
+export async function reclassifyEntry(input: {
+  path: string
+  project?: string
+  branch?: string
+  knowledgeKind?: string
+  reason?: string
+}): Promise<void> {
+  const project = (input.project ?? '').trim()
+  const branch = (input.branch ?? '').trim()
+  if (project !== '' && branch === '') throw new Error('工作域必须给分支名（跨分支共享请用 _shared）')
+  if (branch === '_shared' && (input.knowledgeKind ?? '').trim() === '') {
+    throw new Error('_shared 只收机制 / 约定类，请先选知识类型')
+  }
+  await call('reclassifyEntry', {
+    path: input.path,
+    project,
+    branch,
+    knowledgeKind: input.knowledgeKind,
+    reason: input.reason ?? '界面归类',
+  })
+}
+
 export async function keepEntry(path: string): Promise<void> {
   await call('keep', { path })
 }

@@ -375,6 +375,41 @@ describe('彻底删除：全库唯一真删入口，必须过确认 + 写理由'
   })
 })
 
+describe('诊断要能治病（截图评审 2026-11-30 第 2 批）', () => {
+  /*
+   * 用户原话：「归类、归分支这些都没有找到在什么地方」「要置顶没发现入口」。
+   * 原因是两条：可见性诊断只输出 chip（不可点），详情页只有「关闭置顶」。
+   * 这里把三件事钉住：
+   *   1. 诊断行拆成「文字 / 动作」两段，不许再挤成一行互相压住；
+   *   2. categorize / move-shared / 未归类 三类都给出**可点**按钮；
+   *   3. 非置顶条目必须能看到置顶入口。
+   */
+  it('可见性诊断：文字与动作分行，且三类问题都有可点的动作', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    assert.match(panel, /className: 'txt'/, '诊断行必须有独立的文字段')
+    assert.match(panel, /className: 'act'/, '动作要另起一行（右栏 360px 挤不下）')
+    for (const kind of ["'categorize'", "'move-shared'", "'declare-parent'"]) {
+      assert.ok(panel.includes(`reason.fix.kind === ${kind}`), `缺少 ${kind} 的动作分支`)
+    }
+    assert.match(panel, /label: '归类…'/, '未归类要能一键打开归类对话框')
+    assert.match(panel, /label: '移到 _shared…'/, '_shared 诊断要能打开共享对话框')
+  })
+
+  it('详情页：非置顶条目有置顶入口，且归类随时可用', async () => {
+    const panel = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'workbench.ts'), 'utf8')
+    assert.match(panel, /label: '置顶（每请求注入）'/, '没有置顶入口 = 用户找不到怎么置顶')
+    assert.match(panel, /label: '归类 \/ 移动…'/, '详情页要能主动归类，不只靠诊断')
+    const actions = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'actions.ts'), 'utf8')
+    assert.match(actions, /call\('reclassifyEntry'/, '归类动作要真的接到桥')
+  })
+
+  it('/remember 浮层：模态语义正确，文案说清落点是记录流', async () => {
+    const remember = await fsp.readFile(path.join(CLIENT_DIR, 'remember.ts'), 'utf8')
+    assert.match(remember, /'aria-modal': 'true'/, '有遮罩的对话框必须是模态')
+    assert.match(remember, /先进 INBOX；确认后才进检索/, '要写明先进记录流，不能让人以为直接落库')
+  })
+})
+
 describe('路由接线全表（防止「有路由没入口」回潮）', () => {
   const ALLOWED_WITHOUT_UI = {
     index: '内部索引能力',

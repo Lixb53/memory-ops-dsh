@@ -51,7 +51,7 @@
 | [`architecture.md`](architecture.md) | 模块边界与依赖方向：`packages/core` 为什么必须存在、store 的四个子模块、host/client 双半体 | 改代码的人 |
 | [`data-contract.md`](data-contract.md) | 目录布局、frontmatter 字段、INBOX 表格、事件流、未命中记录、锚点、id 派生 | 写入方与迁移方 |
 | [`state-machines.md`](state-machines.md) | 三套状态机（可信度 / INBOX / 未命中）+ 到期分级 + 失败分类，含泳道图 | 改状态逻辑的人 |
-| [`api.md`](api.md) | HTTP 桥路由 + 2 个 agent 工具的参数与返回契约（v9 = 34 条，v10 = 47 条） | 接界面 / 接工具的人 |
+| [`api.md`](api.md) | HTTP 桥路由 + 2 个 agent 工具的参数与返回契约（v9 = 34 条，v10 = 48 条） | 接界面 / 接工具的人 |
 | [`ui.md`](ui.md) | **界面契约（产品侧）**：1 工作台 + 3 投递口、4 工作面、账本抽屉、证据链、可见性解释、节律；§0 写清与 UI 设计的分工 | 改界面的人、UI 设计 |
 | [`flows/README.md`](flows/README.md) | 15 张 mermaid 图的索引：每张画什么、对应哪条 R、被谁内嵌 | 校验图的人 |
 | [`manual.md`](manual.md) | 安装 / 更新 / 卸载 / 各系统路径对照（§负二） | 装它的人 |
@@ -86,4 +86,4 @@
 3. **引用了章节号就必须存在**：本目录的章节号由主流引用反推（根 README、`bridge.ts`），
    删章节前先 `grep` 引用者。
 4. **待定口径不写进正文**，进 `open-questions.md`，正文里用「待确认」标注并给链接。
-5. **测试数字**：`core 285 项` / `plugin 159 项`；改了测试要同步这里（`scripts/audit.mjs` 会校验，写 0 或写错都会红）。
+5. **测试数字**：`core 289 项` / `plugin 163 项`；改了测试要同步这里（`scripts/audit.mjs` 会校验，写 0 或写错都会红）。

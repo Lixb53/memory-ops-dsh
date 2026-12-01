@@ -550,6 +550,67 @@ describe('记录流状态按类型校验（决策没有「进行中」）', () =
   })
 })
 
+describe('归类 / 移动：把条目搬进分支目录（可见性诊断的治病动作）', () => {
+
+  /** 文件是否存在（用 fsp，别给测试再引入第二套 fs）。 */
+  const exists = async (file: string): Promise<boolean> => {
+    try { await fsp.access(file); return true } catch { return false }
+  }
+  const seed = async (name: string, relPath: string, extra: Record<string, unknown> = {}) => {
+    const context = await freshActions(name)
+    await context.store.createEntry({
+      relPath,
+      frontmatter: { title: '未归类条目', status: 'confirmed', kind: 'fact', ...extra },
+      body: '正文原样保留',
+    })
+    const entry = await context.store.readEntry(relPath)
+    return { ...context, entry }
+  }
+
+  it('把 work 根下的条目搬进分支目录：id 不变、留 move 事件、旧路径消失', async () => {
+    const { actions, store, dir, entry } = await seed('move-into-branch', 'work/proj/stray.md')
+    const result = assertOk<{ moved: { from: string; to: string; id: string } }>(
+      await actions.reclassifyEntry({ path: 'work/proj/stray.md', project: 'proj', branch: 'main' }),
+    )
+    assert.equal(result.moved.to, 'work/proj/main/stray.md')
+    assert.equal(result.moved.id, entry.id, 'id 必须随条目走：事件流全靠它指回')
+    assert.equal(await exists(path.join(dir, 'work/proj/stray.md')), false, '旧文件必须消失')
+    assert.equal(await exists(path.join(dir, 'work/proj/main/stray.md')), true, '新文件必须就位')
+    const moved = await store.readEntry('work/proj/main/stray.md')
+    assert.equal(moved.branch, 'main', '分支从路径推出来，搬家后立刻生效')
+    assert.equal(moved.unscoped, false, '不再是未归类')
+    const events = await store.readEvents()
+    assert.equal(events.filter(event => event.kind === 'move').length, 1, '搬家要留痕')
+  })
+
+  it('搬到 _shared 缺 knowledgeKind → 拒（准入闸门仍在一处）', async () => {
+    const { actions, dir } = await seed('move-shared-denied', 'work/proj/stray.md')
+    const result = await actions.reclassifyEntry({ path: 'work/proj/stray.md', project: 'proj', branch: '_shared' })
+    assert.equal(result.ok, false)
+    assert.match(result.error ?? '', /_shared|knowledgeKind|共享/)
+    assert.equal(await exists(path.join(dir, 'work/proj/stray.md')), true, '被拒时文件不许动')
+  })
+
+  it('搬到 _shared 带 knowledgeKind=convention → 放行', async () => {
+    const { actions, dir } = await seed('move-shared-ok', 'work/proj/stray.md')
+    assertOk(await actions.reclassifyEntry({
+      path: 'work/proj/stray.md', project: 'proj', branch: '_shared', knowledgeKind: 'convention',
+    }))
+    assert.equal(await exists(path.join(dir, 'work/proj/_shared/stray.md')), true)
+  })
+
+  it('目标已存在 / 目标就是当前目录 → 报错，绝不覆盖', async () => {
+    const { actions } = await seed('move-conflict', 'work/proj/stray.md')
+    assertOk(await actions.reclassifyEntry({ path: 'work/proj/stray.md', project: 'proj', branch: 'main' }))
+    const again = await actions.reclassifyEntry({
+      path: 'work/proj/stray.md', project: 'proj', branch: 'main',
+    })
+    assert.equal(again.ok, false)
+    assert.match(again.error ?? '', /不存在|ENOENT|找不到/)
+    const same = await actions.reclassifyEntry({ path: 'work/proj/main/stray.md', project: 'proj', branch: 'main' })
+    assert.equal(same.ok, false)
+  })
+})
 describe('彻底删除：唯一能真删的出口', () => {
   /** 文件是否存在（用 fsp，别引入第二套 fs）。 */
   const exists = async (file: string): Promise<boolean> => {

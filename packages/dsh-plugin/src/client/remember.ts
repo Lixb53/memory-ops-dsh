@@ -232,7 +232,7 @@ function RememberOverlay(props: Record<string, unknown>): ReactNode {
         if (result.ok) {
           closeRememberDialog(sessionId)
           setRememberToast(sessionId, {
-            text: `已存入 ${orEmpty(result.captured?.path)}`,
+            text: `已存入记录流 ${orEmpty(result.captured?.path)}`,
             ok: true,
             savedContent: content,
             savedAt: Date.now(),
@@ -316,7 +316,7 @@ function RememberOverlay(props: Record<string, unknown>): ReactNode {
 
   const foot = createElement('div', { className: 'dmo-remember-foot' },
     createElement('span', { className: 'dmo-row-sub', style: { marginTop: 0 } },
-      '存入后可在浮层里 30 秒内撤销'),
+      '先进 INBOX；确认后才进检索。30 秒内可撤销。'),
     createElement('div', { className: 'dmo-hrow', style: { flex: '0 0 auto' } },
       createElement(Button, { onClick: close }, '取消'),
       createElement(Button, {
@@ -364,8 +364,8 @@ function RememberOverlay(props: Record<string, unknown>): ReactNode {
   const card = createElement('div', {
     className: 'dmo-remember-card',
     role: 'dialog',
-    'aria-modal': 'false',
-    'aria-label': '存进记忆库',
+    'aria-modal': 'true',
+    'aria-label': '记一条（进记录流）',
     onClick: (event: { stopPropagation(): void }) => { event.stopPropagation() },
     onKeyDown: (event: { key: string; metaKey?: boolean; ctrlKey?: boolean; preventDefault(): void; stopPropagation(): void }) => {
       if (event.key === 'Escape') {
@@ -381,7 +381,7 @@ function RememberOverlay(props: Record<string, unknown>): ReactNode {
     },
   },
   createElement('div', { className: 'dmo-remember-head' },
-    createElement('span', { className: 'dmo-remember-title' }, '存进记忆库'),
+    createElement('span', { className: 'dmo-remember-title' }, '记一条 · 进记录流'),
     createElement('button', {
       type: 'button',
       className: 'dmo-remember-close',

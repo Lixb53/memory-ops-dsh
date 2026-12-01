@@ -67,6 +67,8 @@ interface ViewCtx {
   requestReject: (path: string) => void
   /** 打开「彻底删除」确认框（不可恢复，必须写理由）。 */
   requestDelete: (path: string) => void
+  /** 打开「归类 / 移动」对话框：分支归类，或移到 _shared。 */
+  requestClassify: (path: string, mode: 'branch' | 'shared') => void
   togglePin: (path: string, pinned: boolean) => void
   dropCard: (column: ColumnId, path: string) => void
   face: Face
@@ -103,6 +105,12 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
   /* 彻底删除：路径 + 理由。不可恢复，所以和驳回一样走对话框而不是一点就删。 */
   const [deletePath, setDeletePath] = useState('')
   const [deleteReason, setDeleteReason] = useState('')
+  /* 归类 / 移动：可见性诊断里「未归类 / 分支不匹配 / 移到 _shared」的治病动作。 */
+  const [classifyPath, setClassifyPath] = useState('')
+  const [classifyMode, setClassifyMode] = useState<'branch' | 'shared'>('branch')
+  const [classifyProject, setClassifyProject] = useState('')
+  const [classifyBranch, setClassifyBranch] = useState('')
+  const [classifyKind, setClassifyKind] = useState<'mechanism' | 'convention'>('mechanism')
 
   const busy = useRef(false)
 
@@ -194,6 +202,14 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
     openDetail: (path) => { setNotice(null); setSelectedPath(path); setRoute('detail') },
     requestReject: (path) => { setRejectPath(path); setRejectReason('') },
     requestDelete: (path) => { setDeletePath(path); setDeleteReason('') },
+    requestClassify: (path, mode) => {
+      const entry = memoryEntries(data.snapshot.data).find(item => item.path === path)
+      setClassifyPath(path)
+      setClassifyMode(mode)
+      setClassifyProject(entry?.project ?? '')
+      setClassifyBranch(mode === 'shared' ? '_shared' : (entry?.branch ?? 'main'))
+      setClassifyKind('mechanism')
+    },
     togglePin, dropCard,
     face, setFace,
     filter,
@@ -228,6 +244,28 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       setRoute('library')
       setSelectedPath('')
     }, '已彻底删除 · 只剩事件流里那条记录')
+  }
+
+  /* 归类 / 移动：搬完文件路径就变了，留在旧详情会 404 → 回到库。 */
+  const openClassify = classifyPath !== ''
+  const closeClassify = (): void => { setClassifyPath('') }
+  const submitClassify = (): void => {
+    const path = classifyPath
+    if (path === '') return
+    const project = classifyProject.trim()
+    const branch = classifyMode === 'shared' ? '_shared' : classifyBranch.trim()
+    setClassifyPath('')
+    run(async () => {
+      await actions.reclassifyEntry({
+        path,
+        project,
+        branch,
+        knowledgeKind: branch === '_shared' ? classifyKind : undefined,
+        reason: `界面归类：${project === '' ? '个人域' : `${project}/${branch}`}`,
+      })
+      setRoute('library')
+      setSelectedPath('')
+    }, '已归类 · 可见范围按新目录重算')
   }
 
   /* 账本抽屉：Esc 关闭。 */
@@ -279,6 +317,18 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       onReason: setDeleteReason,
       onCancel: () => { setDeletePath(''); setDeleteReason('') },
       onConfirm: submitDelete,
+    }) : null,
+    openClassify ? h(ClassifyDialog, {
+      path: classifyPath,
+      mode: classifyMode,
+      project: classifyProject,
+      branch: classifyBranch,
+      knowledgeKind: classifyKind,
+      onProject: setClassifyProject,
+      onBranch: setClassifyBranch,
+      onKind: setClassifyKind,
+      onCancel: closeClassify,
+      onConfirm: submitClassify,
     }) : null)
 }
 
@@ -1213,6 +1263,12 @@ function DetailView({ ctx, path }: { ctx: ViewCtx; path: string }): ReactNode {
             ? Btn({ label: '关闭置顶（每请求少付）', onClick: () => { ctx.togglePin(entry.path, false) }, primary: true })
             : Btn({ label: '确认（写入检索）', onClick: () => { ctx.act({ kind: 'confirm', path: entry.path, label: '确认' }) }, primary: true }),
           Btn({ label: '驳回', onClick: () => { ctx.requestReject(entry.path) } }),
+          /* 置顶入口：此前只有「关闭置顶」——非置顶条目在界面上根本找不到置顶的地方。 */
+          entry.pinned
+            ? null
+            : Btn({ label: '置顶（每请求注入）', onClick: () => { ctx.togglePin(entry.path, true) } }),
+          /* 归类 / 移动：可见性诊断的治病动作，也允许主动整理。 */
+          Btn({ label: '归类 / 移动…', onClick: () => { ctx.requestClassify(entry.path, 'branch') } }),
           entry.status === 'archived'
             ? Btn({ label: '恢复', onClick: () => { ctx.act({ kind: 'restore', path: entry.path, label: '恢复' }) } })
             : Btn({ label: '归档', danger: true, onClick: () => { ctx.act({ kind: 'archive', path: entry.path, label: '归档' }) } }),
@@ -1317,31 +1373,54 @@ function evidenceBlock(ev: EvidenceView | undefined): ReactNode {
 }
 
 function visibilityList(why: WhyNotVisibleView | undefined, entry: EntryView, ctx: ViewCtx, ev: EvidenceView | undefined): ReactNode {
+  /**
+   * 一行诊断 = 「文字 + 动作」两段，各占一行。
+   *
+   * 早先是一个 li 里塞一句长中文 + 一个 inline 按钮，右栏只有 360px：
+   * 文字换行时按钮压到字上（截图 2026-11-30 的「样式混乱」就是它）。
+   * 现在统一结构：txt 独占一行（可换行），动作按钮另起一行左对齐；
+   * 只有**真的有动作**的诊断才出按钮，纯解释用 chip（不可点的东西不许长成按钮样）。
+   */
+  const row = (key: string, tone: string, textNode: ReactNode, action?: ReactNode): ReactNode =>
+    h('li', { key, className: tone },
+      h('span', { className: 'txt' }, textNode),
+      action === undefined ? null : h('span', { className: 'act' }, action))
+
   const items: ReactNode[] = []
   if (why === undefined) {
-    items.push(h('li', { key: 'load', className: 'mo10-muted' }, '读取中（—）'))
+    items.push(row('load', 'mo10-muted', '读取中（—）'))
   } else if (why.visible) {
-    items.push(h('li', { key: 'ok', className: 'ok' }, '当前作用域：', h('b', null, '已可见')))
+    items.push(row('ok', 'ok', h('span', null, '当前作用域：', h('b', null, '已可见'))))
   } else {
     for (const reason of why.reasons) {
-      items.push(h('li', { key: reason.code, className: 'bad' },
-        reason.title,
-        reason.fix.kind === 'declare-parent' && reason.fix.payload?.project !== undefined
-          ? h('button', {
-            type: 'button', className: 'mo10-btn sm', style: { marginLeft: 8 },
-            onClick: () => {
-              const payload = reason.fix.payload ?? {}
-              ctx.run(async () => { await actions.declareParent(payload.project ?? '', payload.parent ?? '') }, '已声明父项目')
-            },
-          }, '一键声明 parent')
-          : h('span', { className: 'mo10-chip', style: { marginLeft: 8 } }, reason.fix.label)))
+      const payload = reason.fix.payload ?? {}
+      let action: ReactNode = h('span', { className: 'mo10-chip' }, reason.fix.label)
+      if (reason.fix.kind === 'declare-parent' && payload.project !== undefined) {
+        action = Btn({
+          label: '声明 parent', small: true,
+          onClick: () => {
+            ctx.run(async () => { await actions.declareParent(payload.project ?? '', payload.parent ?? '') }, '已声明父项目')
+          },
+        })
+      } else if (reason.fix.kind === 'categorize') {
+        action = Btn({ label: '归类…', small: true, onClick: () => { ctx.requestClassify(entry.path, 'branch') } })
+      } else if (reason.fix.kind === 'move-shared') {
+        action = Btn({ label: '移到 _shared…', small: true, onClick: () => { ctx.requestClassify(entry.path, 'shared') } })
+      }
+      items.push(row(reason.code, 'bad', reason.title, action))
     }
   }
-  items.push(h('li', { key: 'unscoped', className: entry.unscoped ? 'bad' : 'ok' },
-    '归类：', h('b', null, entry.unscoped ? '尚未归类' : '已归类'),
-    entry.unscoped ? h('span', { className: 'mo10-chip', style: { marginLeft: 8 } }, '归类属于结构变更，需人确认') : null))
+  /* 诊断里已经列了 unscoped 就不再补一行同样的按钮，避免一个动作两个入口。 */
+  const listedUnscoped = why !== undefined && why.reasons.some(reason => reason.code === 'unscoped')
+  if (!listedUnscoped) {
+    items.push(row('unscoped', entry.unscoped ? 'bad' : 'ok',
+      h('span', null, '归类：', h('b', null, entry.unscoped ? '尚未归类' : '已归类')),
+      entry.unscoped
+        ? Btn({ label: '归类…', small: true, onClick: () => { ctx.requestClassify(entry.path, 'branch') } })
+        : undefined))
+  }
   if (ev?.completeness.evidence === false) {
-    items.push(h('li', { key: 'evidence', className: 'bad' }, '证据：', h('b', null, '未取证')))
+    items.push(row('evidence', 'bad', h('span', null, '证据：', h('b', null, '未取证'))))
   }
   return h('ul', { className: 'mo10-vis' }, items)
 }
@@ -1474,5 +1553,100 @@ function DeleteDialog({ reason, onReason, onCancel, onConfirm }: {
       h('div', { style: { marginTop: 12, display: 'flex', gap: 8 } },
         Btn({ label: '取消（改为归档）', onClick: onCancel }),
         Btn({ label: '确认彻底删除', danger: true, disabled: !ready, onClick: onConfirm }))))
+  )
+}
+
+/** 对话框里统一的输入框样式（三处对话框共用，别各写一份）。 */
+const FIELD_STYLE = {
+  width: '100%', height: 36, borderRadius: 8, border: '1px solid var(--border-default)',
+  background: 'var(--bg-canvas)', color: 'var(--text-primary)', padding: '0 10px', fontFamily: 'inherit',
+}
+
+/**
+ * 「归类 / 移动」对话框 —— 可见性诊断里那几条**终于能点**的地方。
+ *
+ * 作用域是从路径推出来的，所以「看不见」的根因常在路径上：条目躺在
+ * `work/<project>/xxx.md`（缺分支层）就等于没有作用域。这个对话框只做一件事：
+ * 把文件搬进 `work/<project>/<branch>/`（或 `personal/`、`work/<project>/_shared/`）。
+ *
+ * 三种目标都在这一个框里，不另开入口：
+ *   - 项目留空 → 个人域 `personal/`；
+ *   - 项目 + 分支 → `work/<project>/<branch>/`；
+ *   - 项目 + `_shared` → 必须选知识类型（机制 / 约定），其余类型随版本变，不许共享。
+ */
+function ClassifyDialog({ path, mode, project, branch, knowledgeKind, onProject, onBranch, onKind, onCancel, onConfirm }: {
+  path: string
+  mode: 'branch' | 'shared'
+  project: string
+  branch: string
+  knowledgeKind: 'mechanism' | 'convention'
+  onProject: (value: string) => void
+  onBranch: (value: string) => void
+  onKind: (value: 'mechanism' | 'convention') => void
+  onCancel: () => void
+  onConfirm: () => void
+}): ReactNode {
+  const shared = mode === 'shared'
+  const isPersonal = project.trim() === ''
+  const ready = shared ? project.trim() !== '' : isPersonal || branch.trim() !== ''
+  const folderName = path.split('/').pop() ?? path
+  const target = isPersonal
+    ? `personal/${folderName}`
+    : `work/${project.trim()}/${shared ? '_shared' : (branch.trim() || '…')}/${folderName}`
+
+  return h('div', { className: 'mo10-overlay', onClick: onCancel, role: 'presentation' },
+    h('aside', {
+      className: 'mo10-drawer', style: { width: 'min(460px,92vw)' }, role: 'dialog', 'aria-modal': 'true', 'aria-label': '归类 / 移动',
+      onClick: (event: { stopPropagation(): void }) => { event.stopPropagation() },
+    },
+    h('div', { className: 'mo10-drawer-h' },
+      h('h3', null, shared ? '移到 _shared（跨分支共享）' : '归类到分支目录'),
+      Btn({ label: '取消', small: true, onClick: onCancel })),
+    h('div', { className: 'mo10-drawer-b' },
+      h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', lineHeight: 1.6, marginTop: 0 } },
+        '当前文件：', h('code', null, path)),
+      shared
+        ? h('p', { style: { fontSize: 'var(--fs-sm)', lineHeight: 1.6 } },
+          '_shared 只收机制 / 约定类知识；架构、映射、契约随版本变，必须落到具体分支。')
+        : h('p', { style: { fontSize: 'var(--fs-sm)', lineHeight: 1.6 } },
+          '作用域是从目录推出来的：没有分支层的条目在任何分支视图里都看不见。'),
+
+      h('div', { style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 } },
+        h('label', null,
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '项目（留空 = 个人域）'),
+          h('input', {
+            type: 'text', value: project, 'aria-label': '项目名', placeholder: '例：memory-ops-dsh',
+            style: FIELD_STYLE,
+            onChange: (event: { target: { value: string } }) => { onProject(event.target.value) },
+          })),
+        isPersonal
+          ? null
+          : h('label', null,
+            h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } },
+              shared ? '分支（固定 _shared）' : '分支'),
+            h('input', {
+              type: 'text', value: shared ? '_shared' : branch, 'aria-label': '分支名',
+              placeholder: '例：main / V2.1.25-dev', disabled: shared,
+              style: { ...FIELD_STYLE, opacity: shared ? 0.7 : 1 },
+              onChange: (event: { target: { value: string } }) => { onBranch(event.target.value) },
+            })),
+        shared
+          ? h('label', null,
+            h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '知识类型（准入闸门要看它）'),
+            h('select', {
+              value: knowledgeKind, 'aria-label': '知识类型',
+              style: { ...FIELD_STYLE, height: 34 },
+              onChange: (event: { target: { value: string } }) => { onKind(event.target.value as 'mechanism' | 'convention') },
+            },
+            h('option', { value: 'mechanism' }, 'mechanism · 机制'),
+            h('option', { value: 'convention' }, 'convention · 约定')))
+          : null),
+
+      h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 10, overflowWrap: 'anywhere' } },
+        '将移动到：', h('code', null, target)),
+
+      h('div', { style: { marginTop: 12, display: 'flex', gap: 8 } },
+        Btn({ label: '取消', onClick: onCancel }),
+        Btn({ label: '确认归类', primary: true, disabled: !ready, onClick: onConfirm }))))
   )
 }

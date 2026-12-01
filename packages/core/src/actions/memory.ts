@@ -154,6 +154,26 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   /**
+   * 归类 / 移动：把条目搬到目标分支目录（`work/<project>/<branch>/`，或 `personal/`）。
+   *
+   * 这是「可见性诊断」里那几条（未归类 / 分支不匹配 / 移到 _shared）**唯一能治病的手**：
+   * 诊断只解释原因，不搬文件；真正让条目进作用域的是这个动作。
+   * 不传 project 就是个人域；`_shared` 需要 knowledgeKind，准入闸门仍在 store 里。
+   */
+  async function reclassifyEntry({ path, project, branch, knowledgeKind, reason = '界面归类' }: {
+    path: string
+    project?: string
+    branch?: string
+    knowledgeKind?: string
+    reason?: string
+  }) {
+    return guard(async () => {
+      const moved = await store.moveEntry({ relPath: path, project, branch, knowledgeKind, reason })
+      return { moved }
+    })
+  }
+
+  /**
    * 批量归档。
    *
    * 必须报出失败数：部分失败却返回「已归档 N 条」会让人以为清干净了。
@@ -173,6 +193,6 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   return {
-    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, keep, batchArchive,
+    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, reclassifyEntry, keep, batchArchive,
   }
 }

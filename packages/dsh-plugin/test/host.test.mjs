@@ -28,7 +28,7 @@ let root
  *
  * deleteEntry 是「人」的逃生口（彻底删除，不可恢复）：只走界面，不进 agent 工具。
  */
-const ROUTE_COUNT = 47
+const ROUTE_COUNT = 48
 
 before(async () => {
   root = await fsp.mkdtemp(path.join(os.tmpdir(), 'memory-ops-host-'))
@@ -244,6 +244,27 @@ describe('host 路由', () => {
     const events = await fsp.readFile(path.join(root, '.state', 'events.jsonl'), 'utf8')
     assert.match(events, /"kind":"delete"/, '销毁必须留痕')
     assert.match(events, /合并后删掉/, '理由要写进事件')
+  })
+
+  it('reclassifyEntry 走桥真的把文件搬进分支目录', async () => {
+    await fsp.mkdir(path.join(root, 'work', 'proj'), { recursive: true })
+    await fsp.writeFile(path.join(root, 'work', 'proj', 'stray.md'),
+      '---\nid: work/proj/stray\ntitle: 未归类\nlayer: l2\nstatus: confirmed\n---\n\n正文\n', 'utf8')
+    const { routes } = mount()
+    const route = routes.find(item => item.path.endsWith('/reclassifyEntry'))
+    assert.ok(route !== undefined, '桥必须注册 reclassifyEntry')
+    const { req, res, captured } = makeCall({
+      url: `${BRIDGE_PREFIX}/reclassifyEntry`,
+      body: JSON.stringify({ path: 'work/proj/stray.md', project: 'proj', branch: 'main' }),
+    })
+    await route.handler(req, res)
+    const payload = JSON.parse(captured.payload)
+    assert.equal(payload.ok, true, payload.error)
+    assert.equal(payload.moved.to, 'work/proj/main/stray.md')
+    const hasNew = await fsp.access(path.join(root, 'work', 'proj', 'main', 'stray.md')).then(() => true, () => false)
+    const hasOld = await fsp.access(path.join(root, 'work', 'proj', 'stray.md')).then(() => true, () => false)
+    assert.equal(hasNew, true, '新位置必须有文件')
+    assert.equal(hasOld, false, '旧位置必须没了')
   })
 
   it('deleteEntry 理由为空 → 拒（400 或 ok:false），文件不动', async () => {

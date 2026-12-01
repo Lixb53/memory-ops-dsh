@@ -1837,6 +1837,12 @@ function createMemoryActions({ store, now }) {
       return { deleted };
     });
   }
+  async function reclassifyEntry({ path: path5, project, branch, knowledgeKind, reason = "\u754C\u9762\u5F52\u7C7B" }) {
+    return guard(async () => {
+      const moved = await store.moveEntry({ relPath: path5, project, branch, knowledgeKind, reason });
+      return { moved };
+    });
+  }
   async function batchArchive({ paths = [], reason = "\u6279\u91CF\u9000\u5F79", session = "plugin" }) {
     const archived = [];
     const failed = [];
@@ -1855,6 +1861,7 @@ function createMemoryActions({ store, now }) {
     undoReject,
     archive,
     deleteEntry,
+    reclassifyEntry,
     keep,
     batchArchive
   };
@@ -3173,6 +3180,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     undoReject,
     archive,
     deleteEntry,
+    reclassifyEntry,
     keep,
     batchArchive
   } = memoryActions;
@@ -3203,6 +3211,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     undoReject,
     archive,
     deleteEntry,
+    reclassifyEntry,
     keep,
     batchArchive,
     misses,
@@ -3790,6 +3799,42 @@ ${String(body).replace(/^\n+/, "")}`);
       `\u4E0D\u80FD\u5199\u5165 ${SHARED_BRANCH}/\uFF1AknowledgeKind\u300C${String(kind ?? "\u672A\u6807\u6CE8")}\u300D\u968F\u7248\u672C\u53D8\u5316\uFF0C\u5FC5\u987B\u843D\u5230\u5177\u4F53\u5206\u652F\u3002\u5141\u8BB8\u5171\u4EAB\uFF1A${SHARED_ALLOWED_KINDS.join(" / ")}`
     );
   }
+  async function moveEntry({ relPath, project, branch, knowledgeKind, reason = "\u5F52\u7C7B" }) {
+    const from = safeRelPath(relPath);
+    const base2 = path3.posix.basename(from);
+    const safeProject = String(project ?? "").trim().replace(/[\\/]/g, "");
+    const safeBranch = String(branch ?? "").trim().replace(/[\\/]/g, "");
+    const to = safeProject === "" ? `personal/${base2}` : branchPathOf({ project: safeProject, branch: safeBranch, tail: base2, kind: knowledgeKind });
+    if (to === from) throw new Error("\u76EE\u6807\u76EE\u5F55\u4E0E\u5F53\u524D\u4F4D\u7F6E\u76F8\u540C");
+    const absoluteFrom = absoluteOf(from);
+    return withLock(absoluteFrom, async () => {
+      const raw = await fsp2.readFile(absoluteFrom, "utf8");
+      const { frontmatter, body } = splitFrontmatter(raw);
+      const meta = parseFrontmatter(frontmatter);
+      const id = identityOf(from, meta);
+      const patches = {};
+      if (meta.id === void 0) patches.id = id;
+      const nextScope = domainKeyOf(to);
+      if (meta.scope !== nextScope) patches.scope = nextScope;
+      if (knowledgeKind !== void 0 && meta.knowledgeKind !== knowledgeKind) patches.knowledgeKind = knowledgeKind;
+      const nextMeta = { ...meta, ...patches };
+      assertSharedAdmission(to, nextMeta);
+      const absoluteTo = absoluteOf(to);
+      if (fs.existsSync(absoluteTo)) throw new Error(`\u76EE\u6807\u5DF2\u5B58\u5728\uFF1A${to}`);
+      await fsp2.mkdir(path3.dirname(absoluteTo), { recursive: true });
+      const text = Object.keys(patches).length === 0 ? raw : `${serializeFrontmatter(nextMeta)}
+${body.replace(/^\n+/, "")}`;
+      await atomicWrite(absoluteTo, text);
+      await fsp2.unlink(absoluteFrom);
+      await appendEvent({
+        session: "plugin",
+        kind: "move",
+        ids: [id],
+        query: `${from} \u2192 ${to}${reason === "" ? "" : ` \xB7 ${reason}`}`
+      });
+      return { from, to, id };
+    });
+  }
   function inboxPathOf(domain) {
     const key = String(domain ?? "personal");
     return `${key}/INBOX.md`;
@@ -4011,6 +4056,7 @@ ${body.replace(/^\n+/, "")}`);
     deleteInboxRows,
     archiveEntry,
     deleteEntryPhysical,
+    moveEntry,
     keepLonger,
     recordCite,
     summarize: summarizeStats,
@@ -4066,6 +4112,8 @@ var ROUTES = {
   archive: { method: "POST", run: (a, b) => a.archive(b) },
   // 彻底删除：不可恢复。只给界面（人）用，agent 工具不暴露这条路
   deleteEntry: { method: "POST", run: (a, b) => a.deleteEntry(b) },
+  // 归类 / 移动：把条目搬进目标分支目录（可见性诊断的「治病」动作）
+  reclassifyEntry: { method: "POST", run: (a, b) => a.reclassifyEntry(b) },
   keep: { method: "POST", run: (a, b) => a.keep(b) },
   batchArchive: { method: "POST", run: (a, b) => a.batchArchive(b) },
   // —— 未命中 ——

@@ -22,7 +22,7 @@
 > 已知缺口：桥目前**没有 Content-Type / Origin 校验**（只有回环 + 方法 + 体限长），
 > 列为下一轮第一优先（[`open-questions.md` Q11](open-questions.md#2-已按推荐落定q1q22)）。
 
-## 2. 路由表（47 条）
+## 2. 路由表（48 条）
 
 ### 2.1 读（8）
 
@@ -48,7 +48,7 @@
 | `batchInboxState` | `domain?` `lineIndexes[]` `state` `session?` | 批量流转；非法类型/状态要报清单 |
 | `promoteInbox` | `domain?` `lineIndex` `target?` `session?` | 把一行流转成正式条目 |
 
-### 2.3 记忆写（9）
+### 2.3 记忆写（10）
 
 | 路由 | 参数 | 语义 |
 |---|---|---|
@@ -61,6 +61,7 @@
 | `keep` | `path` `session?` | 再留 90 天（重置最后引用时间） |
 | `batchArchive` | `paths[]` `reason?='批量退役'` `session?` | 返回 `archived` 与 **`failed` 计数**（部分失败必须报出来） |
 | `deleteEntry` | `path` `reason` | **彻底删除**：删文件本体，只留 `delete` 事件（id + 理由）；理由为空直接拒；不可恢复，不做批量 |
+| `reclassifyEntry` | `path` `project?` `branch?` `knowledgeKind?` `reason?` | **归类 / 移动**：搬到 `work/<project>/<branch>/`（`project` 空 = `personal/`）；id 不变，留 `move` 事件；`_shared` 需 `knowledgeKind` |
 
 ### 2.4 未命中（4）
 
@@ -92,7 +93,7 @@
 | `sessionMemory` | `query?` `project?` `sessionId?` `cwd?` | 会话侧记忆视图 |
 | `healthCheck` | **GET** | `{ ok, root, routes: 34 }`（`routes` 是实时键数） |
 
-### 2.7 v10 新增（13 条，34 → 47）
+### 2.7 v10 新增（14 条，34 → 48）
 
 | 路由 | 参数 | 语义 | 写？ | 批次 |
 |---|---|---|---|---|
@@ -109,6 +110,7 @@
 | `setPinned` | `path` `pinned?=true` `session?` | 账本的唯一开关：关闭 / 打开一条置顶；只改布尔字段，不刷新 `updated` | 写 | v10.1 |
 | `declareParent` | `project` `parent` `apply?=false` `session?` | 在 `work/<project>/index.md` 声明 `parent`（结构变更，必须显式 `apply:true`） | 默认只读 | v10.1 |
 | `deleteEntry` | `path` `reason` | 彻底删除一条记忆：`fsp.unlink` 文件 + 事件流写 `delete`；理由必填（空 → 拒），不可恢复，不做批量 | 写 | v10.2 |
+| `reclassifyEntry` | `path` `project?` `branch?` `knowledgeKind?` `reason?` | 归类 / 移动：`atomicWrite` 到目标目录 + `unlink` 原文件 + 写 `move` 事件；id 由 frontmatter 固定，搬家不变 | 写 | v10.2 |
 
 **兼容性**：旧 34 条路由名称、方法、参数**一律不变**；新增路由只读或需显式动作。`deleteEntry` 属破坏性写，只允许界面（人）调用。
 `bill` / `evidence` / `whyNotVisible` / `recallLog` 若底层数据缺失（如旧库无 `last_cited`、无 `recall` 明细），

@@ -594,6 +594,74 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
     )
   }
 
+  /**
+   * 移动条目：把文件从当前位置搬到目标分支目录（「归类」的物理动作）。
+   *
+   * ## 为什么会需要它
+   *
+   * 作用域是**从路径推出来**的（`work/<project>/<branch>/…`）。一条躺在
+   * `work/<project>/xxx.md` 的记忆没有分支层，因此在任何分支作用域视图里都不可见，
+   * 界面上写着「尚未归类」——可原来**没有任何入口能把它归进去**，诊断只能看不能治。
+   *
+   * ## 三条硬约束
+   *
+   * 1. **id 不随搬家而变**：frontmatter 没有 `id` 时先补一个（按原路径派生），
+   *    否则移动后 id 变了，事件流里所有 cite/recall 记录都会指空。
+   * 2. **目标不许已存在**：宁可报错，也不覆盖别人的文件。
+   * 3. **`_shared` 仍走准入闸门**：随版本变化的知识不许进共享层（复用同一处校验）。
+   *
+   * 文件名保持不变（只在目录间搬），正文与 frontmatter 原样保留；只有需要补的字段才重写。
+   */
+  async function moveEntry({ relPath, project, branch, knowledgeKind, reason = '归类' }: {
+    relPath: string
+    /** 空 = 个人域（`personal/`）。 */
+    project?: string
+    branch?: string
+    knowledgeKind?: string
+    reason?: string
+  }): Promise<{ from: string; to: string; id: string }> {
+    const from = safeRelPath(relPath)
+    const base = path.posix.basename(from)
+    const safeProject = String(project ?? '').trim().replace(/[\\/]/g, '')
+    const safeBranch = String(branch ?? '').trim().replace(/[\\/]/g, '')
+    const to = safeProject === ''
+      ? `personal/${base}`
+      : branchPathOf({ project: safeProject, branch: safeBranch, tail: base, kind: knowledgeKind })
+    if (to === from) throw new Error('目标目录与当前位置相同')
+
+    const absoluteFrom = absoluteOf(from)
+    return withLock(absoluteFrom, async () => {
+      const raw = await fsp.readFile(absoluteFrom, 'utf8')
+      const { frontmatter, body } = splitFrontmatter(raw)
+      const meta = parseFrontmatter(frontmatter) as Record<string, unknown>
+      const id = identityOf(from, meta as Frontmatter)
+
+      /* 搬家前把身份钉住：缺 id 就按原路径补一个，事件流才不会指空。 */
+      const patches: Record<string, unknown> = {}
+      if (meta.id === undefined) patches.id = id
+      const nextScope = domainKeyOf(to)
+      if (meta.scope !== nextScope) patches.scope = nextScope
+      if (knowledgeKind !== undefined && meta.knowledgeKind !== knowledgeKind) patches.knowledgeKind = knowledgeKind
+
+      const nextMeta = { ...meta, ...patches }
+      assertSharedAdmission(to, nextMeta)
+
+      const absoluteTo = absoluteOf(to)
+      if (fs.existsSync(absoluteTo)) throw new Error(`目标已存在：${to}`)
+      await fsp.mkdir(path.dirname(absoluteTo), { recursive: true })
+      const text = Object.keys(patches).length === 0
+        ? raw
+        : `${serializeFrontmatter(nextMeta)}\n${body.replace(/^\n+/, '')}`
+      await atomicWrite(absoluteTo, text)
+      await fsp.unlink(absoluteFrom)
+      await appendEvent({
+        session: 'plugin', kind: 'move', ids: [id],
+        query: `${from} → ${to}${reason === '' ? '' : ` · ${reason}`}`,
+      })
+      return { from, to, id }
+    })
+  }
+
   /** INBOX 路径：默认个人域。 */
   function inboxPathOf(domain?: string | null): string {
     const key = String(domain ?? 'personal')
@@ -901,6 +969,7 @@ export function createStore({ root, now = () => Date.now() }: { root?: string; n
     deleteInboxRows,
     archiveEntry,
     deleteEntryPhysical,
+    moveEntry,
     keepLonger,
     recordCite,
     summarize: summarizeStats,

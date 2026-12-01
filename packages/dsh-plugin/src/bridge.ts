@@ -99,6 +99,8 @@ export const ROUTES: Readonly<Record<string, RouteSpec>> = {
   archive: { method: 'POST', run: (a, b) => a.archive(b as never) },
   // 彻底删除：不可恢复。只给界面（人）用，agent 工具不暴露这条路
   deleteEntry: { method: 'POST', run: (a, b) => a.deleteEntry(b as never) },
+  // 归类 / 移动：把条目搬进目标分支目录（可见性诊断的「治病」动作）
+  reclassifyEntry: { method: 'POST', run: (a, b) => a.reclassifyEntry(b as never) },
   keep: { method: 'POST', run: (a, b) => a.keep(b as never) },
   batchArchive: { method: 'POST', run: (a, b) => a.batchArchive(b as never) },
   // —— 未命中 ——

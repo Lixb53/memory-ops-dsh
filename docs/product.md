@@ -73,7 +73,7 @@ v10 的修订是给这句话加上后半句，而不是否掉前半句。
 | 未命中五态流水线 + 草稿人确认 | ✅ | `packages/core/src/actions/misses.ts`、`store.ts:383` |
 | 隐私闸门（9 类模式，拒写 + 审计 + 脱敏） | ✅ | `packages/core/src/privacy.ts` |
 | 维护作业五项（锚点 / 减重 / 复盘 / 爬升 / 修补），纯函数、按需触发 | ✅ | `packages/core/src/maintenance.ts` |
-| HTTP 桥 **47 条** exact 路由 + 2 个 agent 工具 | ✅ | `packages/dsh-plugin/src/bridge.ts`、`tools.ts` |
+| HTTP 桥 **48 条** exact 路由 + 2 个 agent 工具 | ✅ | `packages/dsh-plugin/src/bridge.ts`、`tools.ts` |
 | 置顶注入（个人域、≤256 tokens、按会话冻结） | ✅ | `core/src/pinned.ts`、`dsh-plugin/src/pinned-cache.ts` |
 | 主面板 v9 三栏工作台 + 5 分区 | ✅ | `dsh-plugin/src/client/v9/`、`panel.ts` |
 | 单测：core 266 + 插件 **135**（本次 grep 计数；README 称 143，差异见 Q16） | ✅ 可执行 | 根 `package.json` 脚本、`packages/*/test/` |
@@ -279,14 +279,14 @@ knowledge 用 2.4 MB sqlite + 常驻进程换检索，30 天命中率 62% 已够
 
 | 组 | 路由 | 组 | 路由 |
 |---|---|---|---|
-| 读 | `snapshot` `overview` `inbox` `search` `detail` `misses` `health` `index` | 记忆写 | `writeBody` `setStatus` `confirm` `reject` `undoReject` `archive` `keep` `batchArchive` `deleteEntry` |
+| 读 | `snapshot` `overview` `inbox` `search` `detail` `misses` `health` `index` | 记忆写 | `writeBody` `setStatus` `confirm` `reject` `undoReject` `archive` `keep` `batchArchive` `deleteEntry` `reclassifyEntry` |
 | 记录流写 | `capture` `captureBatch` `updateInbox` `deleteInbox` `batchInboxState` `promoteInbox` | 未命中 | `missDraft` `missConfirm` `missBatchDraft` `missDelete` |
 | 维护 | `verifyAnchor` `compact` `review` `promote` `repairMeta` | 其他/诊断 | `export` `sessionMemory` `healthCheck`(GET) |
 
 > **口径**：路由数以 `bridge.ts:58` 的 `ROUTES` 键数为准（34）。`actions.ts` 头注释写的「30 条」
 > 是旧数，已登记 [`open-questions.md` Q2](open-questions.md)。逐条参数见 [`api.md`](api.md)。
 
-### 8.3 v10 新增能力（+13 条路由，34 → 47）
+### 8.3 v10 新增能力（+14 条路由，34 → 48）
 
 | 路由 | 回答的问题 | 对应变化 | 规则 | 批次 |
 |---|---|---|---|---|
@@ -301,6 +301,7 @@ knowledge 用 2.4 MB sqlite + 常驻进程换检索，30 天命中率 62% 已够
 | `recallAdopt` | 人手动标「采纳 / 没用到」 | S7 | R37 | v10.1 |
 | `whyNotRecalled` | 这条为什么没被捡回来（四类原因） | S7 + 双时间轴 | R39 | v10.1 |
 | `deleteEntry` | 「彻底删除」某条记忆（不可恢复） | 只给人用：必填理由、留 `delete` 事件、不做批量、agent 不可调用 | — | v10.2 |
+| `reclassifyEntry` | 「归类 / 移动」：把条目搬进分支目录 | 可见性诊断的治病动作；`_shared` 走准入闸门（需 knowledgeKind） | — | v10.2 |
 
 > 旧 34 条**一条不删**（v10.0 / v10.1 期间兼容旧界面）。新增路由只读或只做显式动作，不做隐式写。
 > `search` 增加两个参数（`at` 时点、`includeTemporalFiltered`），不新增路由。
@@ -779,6 +780,7 @@ UI 依 `kind` 决定展示，**不解析 error 字符串**；`blocked` 必须带
 | A36 | 以 `at = 过去时点` 检索：只返回 `as_of ≤ at` 且 `observed_at ≤ at`；被排除条目在 `whyNotRecalled` 里标 `temporal-filtered` 并指出是 `asOf` 还是 `observedAt` | R38/R39 |
 | A37 | `whyNotRecalled` 四类原因齐全、每类给出改正动作；召回记录里 `cited` / `human` / `unobserved` 三态可区分 | R37/R39 |
 | A38 | 详情页「彻底删除」：理由为空 → 确认键禁用且服务端拒；删除后文件消失、检索与置顶不再命中、事件流多一条 `delete`（带 id + 理由） | R25/R28 |
+| A39 | 未归类条目可「归类 / 移动」：搬进 `work/<project>/<branch>/` 后 id 不变、`unscoped` 变 false、事件流多一条 `move`；搬 `_shared` 缺 knowledgeKind 被拒 | R31 |
 
 ---
 
@@ -795,7 +797,7 @@ UI 依 `kind` 决定展示，**不解析 error 字符串**；`blocked` 必须带
 | 维护 `apply` | 默认 `false`，`true` 才落盘；拆节永远只建议（R26） | §11.3 |
 | 删除条目 | 默认只归档（R13 两个出口不变）；**人**可在详情页对单条「彻底删除」（必填理由、不可恢复、留事件） | §十八 |
 | 数字写法 | 公式 + 本机实测括注（361 = 不含置顶的底价） | `README.md §3` |
-| 路由计数 | 以 `bridge.ts` ROUTES 为准：v9 = 34，v10 = 47 | §8.1 |
+| 路由计数 | 以 `bridge.ts` ROUTES 为准：v9 = 34，v10 = 48 | §8.1 |
 | 三率/能力数的旧口径 | 以代码实测为准，注释与 README 待改 | — |
 | 视图分支 | 删除是**物理出口**（删文件），不进状态机与流程图；撤销分支已补 | `flows/memory-lifecycle.mmd` |
 | 四件套 | 不升级；UI 设计另行承接（`ui.md §0`） | — |

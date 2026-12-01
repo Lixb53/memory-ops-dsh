@@ -307,6 +307,21 @@ async function deleteEntry(path, reason) {
   if (trimmed === "") throw new Error("\u5F7B\u5E95\u5220\u9664\u8981\u5199\u7406\u7531\uFF1A\u5220\u5B8C\u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u4E00\u6761\u8BB0\u5F55");
   await call("deleteEntry", { path, reason: trimmed });
 }
+async function reclassifyEntry(input) {
+  const project = (input.project ?? "").trim();
+  const branch = (input.branch ?? "").trim();
+  if (project !== "" && branch === "") throw new Error("\u5DE5\u4F5C\u57DF\u5FC5\u987B\u7ED9\u5206\u652F\u540D\uFF08\u8DE8\u5206\u652F\u5171\u4EAB\u8BF7\u7528 _shared\uFF09");
+  if (branch === "_shared" && (input.knowledgeKind ?? "").trim() === "") {
+    throw new Error("_shared \u53EA\u6536\u673A\u5236 / \u7EA6\u5B9A\u7C7B\uFF0C\u8BF7\u5148\u9009\u77E5\u8BC6\u7C7B\u578B");
+  }
+  await call("reclassifyEntry", {
+    path: input.path,
+    project,
+    branch,
+    knowledgeKind: input.knowledgeKind,
+    reason: input.reason ?? "\u754C\u9762\u5F52\u7C7B"
+  });
+}
 async function keepEntry(path) {
   await call("keep", { path });
 }
@@ -1066,6 +1081,11 @@ function MemoryOpsPage(props) {
   const [rejectReason, setRejectReason] = (0, import_react7.useState)("");
   const [deletePath, setDeletePath] = (0, import_react7.useState)("");
   const [deleteReason, setDeleteReason] = (0, import_react7.useState)("");
+  const [classifyPath, setClassifyPath] = (0, import_react7.useState)("");
+  const [classifyMode, setClassifyMode] = (0, import_react7.useState)("branch");
+  const [classifyProject, setClassifyProject] = (0, import_react7.useState)("");
+  const [classifyBranch, setClassifyBranch] = (0, import_react7.useState)("");
+  const [classifyKind, setClassifyKind] = (0, import_react7.useState)("mechanism");
   const busy = (0, import_react7.useRef)(false);
   const requestedPane = usePaneRequest();
   (0, import_react7.useEffect)(() => {
@@ -1245,6 +1265,14 @@ function MemoryOpsPage(props) {
       setDeletePath(path);
       setDeleteReason("");
     },
+    requestClassify: (path, mode) => {
+      const entry = memoryEntries(data.snapshot.data).find((item) => item.path === path);
+      setClassifyPath(path);
+      setClassifyMode(mode);
+      setClassifyProject(entry?.project ?? "");
+      setClassifyBranch(mode === "shared" ? "_shared" : entry?.branch ?? "main");
+      setClassifyKind("mechanism");
+    },
     togglePin,
     dropCard,
     face,
@@ -1287,6 +1315,28 @@ function MemoryOpsPage(props) {
       setRoute("library");
       setSelectedPath("");
     }, "\u5DF2\u5F7B\u5E95\u5220\u9664 \xB7 \u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u6761\u8BB0\u5F55");
+  };
+  const openClassify = classifyPath !== "";
+  const closeClassify = () => {
+    setClassifyPath("");
+  };
+  const submitClassify = () => {
+    const path = classifyPath;
+    if (path === "") return;
+    const project = classifyProject.trim();
+    const branch = classifyMode === "shared" ? "_shared" : classifyBranch.trim();
+    setClassifyPath("");
+    run(async () => {
+      await reclassifyEntry({
+        path,
+        project,
+        branch,
+        knowledgeKind: branch === "_shared" ? classifyKind : void 0,
+        reason: `\u754C\u9762\u5F52\u7C7B\uFF1A${project === "" ? "\u4E2A\u4EBA\u57DF" : `${project}/${branch}`}`
+      });
+      setRoute("library");
+      setSelectedPath("");
+    }, "\u5DF2\u5F52\u7C7B \xB7 \u53EF\u89C1\u8303\u56F4\u6309\u65B0\u76EE\u5F55\u91CD\u7B97");
   };
   (0, import_react7.useEffect)(() => {
     if (!ledgerOpen) return;
@@ -1356,6 +1406,18 @@ function MemoryOpsPage(props) {
         setDeleteReason("");
       },
       onConfirm: submitDelete
+    }) : null,
+    openClassify ? h2(ClassifyDialog, {
+      path: classifyPath,
+      mode: classifyMode,
+      project: classifyProject,
+      branch: classifyBranch,
+      knowledgeKind: classifyKind,
+      onProject: setClassifyProject,
+      onBranch: setClassifyBranch,
+      onKind: setClassifyKind,
+      onCancel: closeClassify,
+      onConfirm: submitClassify
     }) : null
   );
 }
@@ -2708,6 +2770,14 @@ function DetailView({ ctx, path }) {
           Btn({ label: "\u9A73\u56DE", onClick: () => {
             ctx.requestReject(entry.path);
           } }),
+          /* 置顶入口：此前只有「关闭置顶」——非置顶条目在界面上根本找不到置顶的地方。 */
+          entry.pinned ? null : Btn({ label: "\u7F6E\u9876\uFF08\u6BCF\u8BF7\u6C42\u6CE8\u5165\uFF09", onClick: () => {
+            ctx.togglePin(entry.path, true);
+          } }),
+          /* 归类 / 移动：可见性诊断的治病动作，也允许主动整理。 */
+          Btn({ label: "\u5F52\u7C7B / \u79FB\u52A8\u2026", onClick: () => {
+            ctx.requestClassify(entry.path, "branch");
+          } }),
           entry.status === "archived" ? Btn({ label: "\u6062\u590D", onClick: () => {
             ctx.act({ kind: "restore", path: entry.path, label: "\u6062\u590D" });
           } }) : Btn({ label: "\u5F52\u6863", danger: true, onClick: () => {
@@ -2839,40 +2909,56 @@ function evidenceBlock(ev) {
   );
 }
 function visibilityList(why, entry, ctx, ev) {
+  const row = (key, tone, textNode, action) => h2(
+    "li",
+    { key, className: tone },
+    h2("span", { className: "txt" }, textNode),
+    action === void 0 ? null : h2("span", { className: "act" }, action)
+  );
   const items = [];
   if (why === void 0) {
-    items.push(h2("li", { key: "load", className: "mo10-muted" }, "\u8BFB\u53D6\u4E2D\uFF08\u2014\uFF09"));
+    items.push(row("load", "mo10-muted", "\u8BFB\u53D6\u4E2D\uFF08\u2014\uFF09"));
   } else if (why.visible) {
-    items.push(h2("li", { key: "ok", className: "ok" }, "\u5F53\u524D\u4F5C\u7528\u57DF\uFF1A", h2("b", null, "\u5DF2\u53EF\u89C1")));
+    items.push(row("ok", "ok", h2("span", null, "\u5F53\u524D\u4F5C\u7528\u57DF\uFF1A", h2("b", null, "\u5DF2\u53EF\u89C1"))));
   } else {
     for (const reason of why.reasons) {
-      items.push(h2(
-        "li",
-        { key: reason.code, className: "bad" },
-        reason.title,
-        reason.fix.kind === "declare-parent" && reason.fix.payload?.project !== void 0 ? h2("button", {
-          type: "button",
-          className: "mo10-btn sm",
-          style: { marginLeft: 8 },
+      const payload = reason.fix.payload ?? {};
+      let action = h2("span", { className: "mo10-chip" }, reason.fix.label);
+      if (reason.fix.kind === "declare-parent" && payload.project !== void 0) {
+        action = Btn({
+          label: "\u58F0\u660E parent",
+          small: true,
           onClick: () => {
-            const payload = reason.fix.payload ?? {};
             ctx.run(async () => {
               await declareParent(payload.project ?? "", payload.parent ?? "");
             }, "\u5DF2\u58F0\u660E\u7236\u9879\u76EE");
           }
-        }, "\u4E00\u952E\u58F0\u660E parent") : h2("span", { className: "mo10-chip", style: { marginLeft: 8 } }, reason.fix.label)
-      ));
+        });
+      } else if (reason.fix.kind === "categorize") {
+        action = Btn({ label: "\u5F52\u7C7B\u2026", small: true, onClick: () => {
+          ctx.requestClassify(entry.path, "branch");
+        } });
+      } else if (reason.fix.kind === "move-shared") {
+        action = Btn({ label: "\u79FB\u5230 _shared\u2026", small: true, onClick: () => {
+          ctx.requestClassify(entry.path, "shared");
+        } });
+      }
+      items.push(row(reason.code, "bad", reason.title, action));
     }
   }
-  items.push(h2(
-    "li",
-    { key: "unscoped", className: entry.unscoped ? "bad" : "ok" },
-    "\u5F52\u7C7B\uFF1A",
-    h2("b", null, entry.unscoped ? "\u5C1A\u672A\u5F52\u7C7B" : "\u5DF2\u5F52\u7C7B"),
-    entry.unscoped ? h2("span", { className: "mo10-chip", style: { marginLeft: 8 } }, "\u5F52\u7C7B\u5C5E\u4E8E\u7ED3\u6784\u53D8\u66F4\uFF0C\u9700\u4EBA\u786E\u8BA4") : null
-  ));
+  const listedUnscoped = why !== void 0 && why.reasons.some((reason) => reason.code === "unscoped");
+  if (!listedUnscoped) {
+    items.push(row(
+      "unscoped",
+      entry.unscoped ? "bad" : "ok",
+      h2("span", null, "\u5F52\u7C7B\uFF1A", h2("b", null, entry.unscoped ? "\u5C1A\u672A\u5F52\u7C7B" : "\u5DF2\u5F52\u7C7B")),
+      entry.unscoped ? Btn({ label: "\u5F52\u7C7B\u2026", small: true, onClick: () => {
+        ctx.requestClassify(entry.path, "branch");
+      } }) : void 0
+    ));
+  }
   if (ev?.completeness.evidence === false) {
-    items.push(h2("li", { key: "evidence", className: "bad" }, "\u8BC1\u636E\uFF1A", h2("b", null, "\u672A\u53D6\u8BC1")));
+    items.push(row("evidence", "bad", h2("span", null, "\u8BC1\u636E\uFF1A", h2("b", null, "\u672A\u53D6\u8BC1"))));
   }
   return h2("ul", { className: "mo10-vis" }, items);
 }
@@ -3073,6 +3159,134 @@ function DeleteDialog({ reason, onReason, onCancel, onConfirm }) {
           { style: { marginTop: 12, display: "flex", gap: 8 } },
           Btn({ label: "\u53D6\u6D88\uFF08\u6539\u4E3A\u5F52\u6863\uFF09", onClick: onCancel }),
           Btn({ label: "\u786E\u8BA4\u5F7B\u5E95\u5220\u9664", danger: true, disabled: !ready, onClick: onConfirm })
+        )
+      )
+    )
+  );
+}
+var FIELD_STYLE = {
+  width: "100%",
+  height: 36,
+  borderRadius: 8,
+  border: "1px solid var(--border-default)",
+  background: "var(--bg-canvas)",
+  color: "var(--text-primary)",
+  padding: "0 10px",
+  fontFamily: "inherit"
+};
+function ClassifyDialog({ path, mode, project, branch, knowledgeKind, onProject, onBranch, onKind, onCancel, onConfirm }) {
+  const shared = mode === "shared";
+  const isPersonal = project.trim() === "";
+  const ready = shared ? project.trim() !== "" : isPersonal || branch.trim() !== "";
+  const folderName = path.split("/").pop() ?? path;
+  const target = isPersonal ? `personal/${folderName}` : `work/${project.trim()}/${shared ? "_shared" : branch.trim() || "\u2026"}/${folderName}`;
+  return h2(
+    "div",
+    { className: "mo10-overlay", onClick: onCancel, role: "presentation" },
+    h2(
+      "aside",
+      {
+        className: "mo10-drawer",
+        style: { width: "min(460px,92vw)" },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "\u5F52\u7C7B / \u79FB\u52A8",
+        onClick: (event) => {
+          event.stopPropagation();
+        }
+      },
+      h2(
+        "div",
+        { className: "mo10-drawer-h" },
+        h2("h3", null, shared ? "\u79FB\u5230 _shared\uFF08\u8DE8\u5206\u652F\u5171\u4EAB\uFF09" : "\u5F52\u7C7B\u5230\u5206\u652F\u76EE\u5F55"),
+        Btn({ label: "\u53D6\u6D88", small: true, onClick: onCancel })
+      ),
+      h2(
+        "div",
+        { className: "mo10-drawer-b" },
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", lineHeight: 1.6, marginTop: 0 } },
+          "\u5F53\u524D\u6587\u4EF6\uFF1A",
+          h2("code", null, path)
+        ),
+        shared ? h2(
+          "p",
+          { style: { fontSize: "var(--fs-sm)", lineHeight: 1.6 } },
+          "_shared \u53EA\u6536\u673A\u5236 / \u7EA6\u5B9A\u7C7B\u77E5\u8BC6\uFF1B\u67B6\u6784\u3001\u6620\u5C04\u3001\u5951\u7EA6\u968F\u7248\u672C\u53D8\uFF0C\u5FC5\u987B\u843D\u5230\u5177\u4F53\u5206\u652F\u3002"
+        ) : h2(
+          "p",
+          { style: { fontSize: "var(--fs-sm)", lineHeight: 1.6 } },
+          "\u4F5C\u7528\u57DF\u662F\u4ECE\u76EE\u5F55\u63A8\u51FA\u6765\u7684\uFF1A\u6CA1\u6709\u5206\u652F\u5C42\u7684\u6761\u76EE\u5728\u4EFB\u4F55\u5206\u652F\u89C6\u56FE\u91CC\u90FD\u770B\u4E0D\u89C1\u3002"
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 10, display: "flex", flexDirection: "column", gap: 10 } },
+          h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u9879\u76EE\uFF08\u7559\u7A7A = \u4E2A\u4EBA\u57DF\uFF09"),
+            h2("input", {
+              type: "text",
+              value: project,
+              "aria-label": "\u9879\u76EE\u540D",
+              placeholder: "\u4F8B\uFF1Amemory-ops-dsh",
+              style: FIELD_STYLE,
+              onChange: (event) => {
+                onProject(event.target.value);
+              }
+            })
+          ),
+          isPersonal ? null : h2(
+            "label",
+            null,
+            h2(
+              "div",
+              { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } },
+              shared ? "\u5206\u652F\uFF08\u56FA\u5B9A _shared\uFF09" : "\u5206\u652F"
+            ),
+            h2("input", {
+              type: "text",
+              value: shared ? "_shared" : branch,
+              "aria-label": "\u5206\u652F\u540D",
+              placeholder: "\u4F8B\uFF1Amain / V2.1.25-dev",
+              disabled: shared,
+              style: { ...FIELD_STYLE, opacity: shared ? 0.7 : 1 },
+              onChange: (event) => {
+                onBranch(event.target.value);
+              }
+            })
+          ),
+          shared ? h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u77E5\u8BC6\u7C7B\u578B\uFF08\u51C6\u5165\u95F8\u95E8\u8981\u770B\u5B83\uFF09"),
+            h2(
+              "select",
+              {
+                value: knowledgeKind,
+                "aria-label": "\u77E5\u8BC6\u7C7B\u578B",
+                style: { ...FIELD_STYLE, height: 34 },
+                onChange: (event) => {
+                  onKind(event.target.value);
+                }
+              },
+              h2("option", { value: "mechanism" }, "mechanism \xB7 \u673A\u5236"),
+              h2("option", { value: "convention" }, "convention \xB7 \u7EA6\u5B9A")
+            )
+          ) : null
+        ),
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 10, overflowWrap: "anywhere" } },
+          "\u5C06\u79FB\u52A8\u5230\uFF1A",
+          h2("code", null, target)
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 12, display: "flex", gap: 8 } },
+          Btn({ label: "\u53D6\u6D88", onClick: onCancel }),
+          Btn({ label: "\u786E\u8BA4\u5F52\u7C7B", primary: true, disabled: !ready, onClick: onConfirm })
         )
       )
     )
@@ -3627,7 +3841,7 @@ function RememberOverlay(props) {
       if (result.ok) {
         closeRememberDialog(sessionId);
         setRememberToast(sessionId, {
-          text: `\u5DF2\u5B58\u5165 ${orEmpty(result.captured?.path)}`,
+          text: `\u5DF2\u5B58\u5165\u8BB0\u5F55\u6D41 ${orEmpty(result.captured?.path)}`,
           ok: true,
           savedContent: content,
           savedAt: Date.now()
@@ -3699,7 +3913,7 @@ function RememberOverlay(props) {
     (0, import_react10.createElement)(
       "span",
       { className: "dmo-row-sub", style: { marginTop: 0 } },
-      "\u5B58\u5165\u540E\u53EF\u5728\u6D6E\u5C42\u91CC 30 \u79D2\u5185\u64A4\u9500"
+      "\u5148\u8FDB INBOX\uFF1B\u786E\u8BA4\u540E\u624D\u8FDB\u68C0\u7D22\u300230 \u79D2\u5185\u53EF\u64A4\u9500\u3002"
     ),
     (0, import_react10.createElement)(
       "div",
@@ -3764,8 +3978,8 @@ function RememberOverlay(props) {
     {
       className: "dmo-remember-card",
       role: "dialog",
-      "aria-modal": "false",
-      "aria-label": "\u5B58\u8FDB\u8BB0\u5FC6\u5E93",
+      "aria-modal": "true",
+      "aria-label": "\u8BB0\u4E00\u6761\uFF08\u8FDB\u8BB0\u5F55\u6D41\uFF09",
       onClick: (event) => {
         event.stopPropagation();
       },
@@ -3785,7 +3999,7 @@ function RememberOverlay(props) {
     (0, import_react10.createElement)(
       "div",
       { className: "dmo-remember-head" },
-      (0, import_react10.createElement)("span", { className: "dmo-remember-title" }, "\u5B58\u8FDB\u8BB0\u5FC6\u5E93"),
+      (0, import_react10.createElement)("span", { className: "dmo-remember-title" }, "\u8BB0\u4E00\u6761 \xB7 \u8FDB\u8BB0\u5F55\u6D41"),
       (0, import_react10.createElement)("button", {
         type: "button",
         className: "dmo-remember-close",
@@ -4923,11 +5137,15 @@ body[data-ds-dark-theme] .mo10{
 .mo10-sbox .big small{font-size:var(--fs-sm);color:var(--text-muted);font-family:var(--font-sans);font-weight:var(--fw-semibold)}
 .mo10-chart{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:8px}
 .mo10-chart i{flex:1;background:var(--interactive-primary);border-radius:2px 2px 0 0;opacity:.8}
-.mo10-vis{list-style:none;margin:0;padding:0}
-.mo10-vis li{font-size:var(--fs-xs);color:var(--text-muted);margin:5px 0;padding-left:14px;position:relative;line-height:1.5}
-.mo10-vis li::before{content:"\xB7";position:absolute;left:4px;color:var(--interactive-primary);font-weight:800}
+.mo10-vis{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mo10-vis li{font-size:var(--fs-xs);color:var(--text-muted);padding-left:12px;position:relative;line-height:1.55}
+.mo10-vis li::before{content:"\xB7";position:absolute;left:2px;color:var(--interactive-primary);font-weight:800}
 .mo10-vis li.ok b{color:var(--status-ok)}
 .mo10-vis li.bad{color:var(--status-danger)}
+/* \u6587\u5B57\u4E0E\u52A8\u4F5C\u5404\u5360\u4E00\u884C\uFF1A\u53F3\u680F\u53EA\u6709 360px\uFF0C\u6324\u5728\u540C\u4E00\u884C\u4F1A\u4E92\u76F8\u538B\u4F4F\uFF08\u622A\u56FE 2026-11-30\uFF09 */
+.mo10-vis li .txt{display:block;overflow-wrap:anywhere}
+.mo10-vis li .act{display:block;margin-top:5px}
+.mo10-vis li .act .mo10-chip{white-space:normal;height:auto;line-height:1.45;padding:3px 8px;text-align:left;max-width:100%}
 .mo10-acts{display:flex;flex-direction:column;gap:8px;margin-top:auto}
 .mo10-acts .mo10-btn{height:36px;width:100%}
 
