@@ -689,6 +689,17 @@ describe('布局与样式契约', () => {
     assert.equal(tokenBlock.includes('.dmo-remember-backdrop'), true, 'portal 浮层必须能拿到尺寸令牌')
   })
 
+  it('快速捕获面板的根必须是 .dmo-capture-pane（否则尺寸令牌全失效、面板塌成一坨）', async () => {
+    /* 回归锚点：截图 2026-11-16 右侧栏「快速捕获」乱糟糟——根节点写成 .dmo-capture，
+     * 不在 :where(...) 令牌选择器里，--s* / --t* / --r-* / --accent 全部解析失败，
+     * 间距清零、药丸退化成连排文字、按钮没内边距。根必须用 .dmo-capture-pane。 */
+    const text = await fsp.readFile(path.join(CLIENT_DIR, 'capture-tab.ts'), 'utf8')
+    assert.match(text, /className: 'dmo-capture-pane'/, '捕获面板根节点要用 .dmo-capture-pane 承接尺寸令牌')
+    const styles = await fsp.readFile(path.join(CLIENT_DIR, 'styles.ts'), 'utf8')
+    const tokenBlock = styles.slice(styles.indexOf(':where('), styles.indexOf('.dmo-root {'))
+    assert.equal(tokenBlock.includes('.dmo-capture-pane'), true, '尺寸令牌必须挂在 .dmo-capture-pane 上')
+  })
+
   it('v4 令牌在 .dmo-root 上定义（颜色用宿主 token，尺寸本地）', async () => {
     const text = await fsp.readFile(path.join(CLIENT_DIR, 'styles.ts'), 'utf8')
     for (const token of ['--t1', '--t4', '--s1', '--r-control', '--r-overlay']) {

@@ -25,6 +25,7 @@ import {
   type ConfidenceState,
 } from '../schema.ts'
 import { inspectText, auditRecord } from '../privacy.ts'
+import type { MemoryEntry } from '../store.ts'
 import { guard, type ActionContext } from './context.ts'
 
 /** 一条记忆写操作的结果形状。 */
@@ -174,6 +175,86 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   /**
+   * 人手动新建一条记忆条目（「记一条规则」）。
+   *
+   * ## 为什么不绕 INBOX
+   *
+   * 投递口（`/remember`、快速捕获）只负责「先记下来」；而一条已经想清楚的规则
+   * 应当直接落成档案。早先面板只能投递、不能新建，用户想手动记一条本工作域的
+   * 规则时找不到任何入口——这正是 `ui.md` 里 `new-in-branch` 那个「改正动作」
+   * 一直只有文案、没有实现留下的洞。
+   *
+   * 落点规则与 `reclassifyEntry` 一致：不给 project 就是个人域；工作域必须给分支；
+   * `_shared` 的 knowledgeKind 准入仍由 store 把关（写错会抛中文原因）。
+   * 状态直接 `confirmed`：R9 人的判断不受计数器约束，人写下的规则就是拍过板。
+   */
+  async function createMemory({ title, body = '', project = '', branch = '', knowledgeKind, session = 'plugin' }: {
+    title: string; body?: string; project?: string; branch?: string; knowledgeKind?: string; session?: string
+  }) {
+    const name = String(title ?? '').trim()
+    if (name === '') {
+      return {
+        ok: false as const, kind: 'invalid-input' as const,
+        error: '标题不能为空',
+        hint: '一句话说清这条规则，例：「提交前先跑 pnpm typecheck」。',
+      }
+    }
+    const text = String(body ?? '')
+    const privacy = inspectText(`${name}\n${text}`)
+    if (privacy.blocked) {
+      return {
+        ok: false as const, kind: 'blocked' as const, blocked: true,
+        reason: privacy.reason, masked: privacy.masked,
+        audit: auditRecord(name, privacy.findings),
+        hint: '命中隐私闸门，已拒写。可用脱敏后的文本重存。',
+      }
+    }
+    return guard(async () => {
+      const projectName = String(project ?? '').trim()
+      const branchName = String(branch ?? '').trim()
+      if (projectName !== '' && branchName === '') {
+        throw new Error('工作域必须给分支名（跨分支共享请用 _shared）')
+      }
+      const date = new Date(now()).toISOString().slice(0, 10)
+      const dir = projectName === ''
+        ? 'personal/notes'
+        : branchName === '_shared' ? `work/${projectName}/_shared` : `work/${projectName}/${branchName}`
+      const slug = slugOf(name, date)
+      const kind = knowledgeKind === undefined ? '' : String(knowledgeKind).trim()
+      let created: MemoryEntry | undefined
+      for (let attempt = 0; attempt < 5 && created === undefined; attempt += 1) {
+        const relPath = attempt === 0 ? `${dir}/${slug}.md` : `${dir}/${slug}-${attempt + 1}.md`
+        try {
+          created = await store.createEntry({
+            relPath,
+            frontmatter: {
+              title: name,
+              /** 条目类型：人写下的规则 = principle（界面按 origin G1 仍显示「事实」层级）。 */
+              kind: 'principle',
+              layer: 'l2',
+              status: 'confirmed',
+              confidence: 0.9,
+              origin: 'G1',
+              created: date,
+              updated: date,
+              /** `_shared` 准入只看这个字段，必须原样带上。 */
+              ...(kind === '' ? {} : { knowledgeKind: kind }),
+            },
+            body: text,
+          })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          /* 同名文件已存在：换 -2/-3 再试；其它错误（含 _shared 准入）原样抛出。 */
+          if (!message.includes('已存在')) throw error
+        }
+      }
+      if (created === undefined) throw new Error(`同名条目太多，换个标题再试（${dir}/${slug}）`)
+      await store.appendEvent({ session, kind: 'create', ids: [created.id], query: name.slice(0, 60) })
+      return { created: { id: created.id, path: created.path, title: created.title } }
+    })
+  }
+
+  /**
    * 批量归档。
    *
    * 必须报出失败数：部分失败却返回「已归档 N 条」会让人以为清干净了。
@@ -193,6 +274,23 @@ export function createMemoryActions({ store, now }: ActionContext) {
   }
 
   return {
-    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, reclassifyEntry, keep, batchArchive,
+    writeBody, setStatus, confirm, reject, undoReject, archive, deleteEntry, reclassifyEntry,
+    createMemory, keep, batchArchive,
   }
+}
+
+/**
+ * 标题 → 文件名：去掉会破坏路径或 Markdown 解析的字符，截断 40 字。
+ *
+ * 中文标题原样保留（库里已有 `INBOX-提升-2026-…` 这类文件名），
+ * 只处理 `\ / : * ? " < > | # %` 与空白、换行。
+ */
+function slugOf(title: string, stamp: string): string {
+  const cleaned = title
+    .replace(/[\\/:*?"<>|#%\r\n\t]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40)
+  return cleaned === '' ? `note-${stamp}` : cleaned
 }

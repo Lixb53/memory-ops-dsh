@@ -112,15 +112,27 @@ export function MiniBars({ values, width = 60, height = 30, color = 'var(--inter
   if (values.length === 0) return h('span', { className: 'mo10-muted' }, '—')
   const max = Math.max(...values) || 1
   const barWidth = width / values.length
+  /*
+   * 0 值不消失，画一条 2px 的淡底痕。
+   *
+   * 早先 0 高度 = 0，三桶里两个 0 时整块只剩一根孤立竖条（2026-11 截图：
+   * 「待你处理 1 条」旁边一根绿柱，看着像渲染坏了，实际只是两个空桶不可见）。
+   * 空桶必须能看见——否则读者没法知道这里到底有几个桶。
+   */
   return h('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' },
-    values.map((value, index) => h('rect', {
-      key: index,
-      x: (index * barWidth + 1).toFixed(1),
-      y: (height - (value / max) * (height - 2)).toFixed(1),
-      width: (barWidth - 2).toFixed(1),
-      height: ((value / max) * (height - 2)).toFixed(1),
-      fill: color, rx: 1,
-    })))
+    values.map((value, index) => {
+      const barHeight = value === 0 ? 2 : Math.max(2, (value / max) * (height - 2))
+      return h('rect', {
+        key: index,
+        x: (index * barWidth + 1).toFixed(1),
+        y: (height - barHeight).toFixed(1),
+        width: (barWidth - 2).toFixed(1),
+        height: barHeight.toFixed(1),
+        fill: color,
+        fillOpacity: value === 0 ? 0.15 : 1,
+        rx: 1,
+      })
+    }))
 }
 
 /** 堆叠条：段宽 = 各段 token / 合计。 */

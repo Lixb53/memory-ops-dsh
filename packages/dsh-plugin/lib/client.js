@@ -307,6 +307,20 @@ async function deleteEntry(path, reason) {
   if (trimmed === "") throw new Error("\u5F7B\u5E95\u5220\u9664\u8981\u5199\u7406\u7531\uFF1A\u5220\u5B8C\u53EA\u5269\u4E8B\u4EF6\u6D41\u91CC\u90A3\u4E00\u6761\u8BB0\u5F55");
   await call("deleteEntry", { path, reason: trimmed });
 }
+async function createMemory(input) {
+  const title = (input.title ?? "").trim();
+  if (title === "") throw new Error("\u6807\u9898\u4E0D\u80FD\u4E3A\u7A7A\uFF1A\u4E00\u53E5\u8BDD\u8BF4\u6E05\u8FD9\u6761\u89C4\u5219");
+  const project = (input.project ?? "").trim();
+  const branch = (input.branch ?? "").trim();
+  if (project !== "" && branch === "") throw new Error("\u5DE5\u4F5C\u57DF\u5FC5\u987B\u7ED9\u5206\u652F\u540D\uFF08\u8DE8\u5206\u652F\u5171\u4EAB\u8BF7\u7528 _shared\uFF09");
+  await call("createMemory", {
+    title,
+    body: input.body ?? "",
+    project,
+    branch,
+    knowledgeKind: input.knowledgeKind
+  });
+}
 async function reclassifyEntry(input) {
   const project = (input.project ?? "").trim();
   const branch = (input.branch ?? "").trim();
@@ -467,11 +481,26 @@ function useWorkbenchData(ctx) {
     reloadInbox();
     reloadMisses();
   }, [reloadSnapshot, reloadOverview, reloadBill, reloadRhythm, reloadInbox, reloadMisses]);
+  (0, import_react5.useEffect)(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const onFocus = () => {
+      reloadAll();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") reloadAll();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reloadAll]);
   return { snapshot, overview, bill, rhythm, inbox, misses, scope, cwd, reloadAll };
 }
 function phaseOf(sources, isEmpty) {
   if (sources.some((source) => source.phase === "error")) return "error";
-  if (sources.some((source) => source.phase === "loading" || source.data === void 0)) return "loading";
+  if (sources.some((source) => source.data === void 0)) return "loading";
   if (isEmpty) return "empty";
   return "ready";
 }
@@ -539,9 +568,11 @@ function countsOf(input) {
   const entries = memoryEntries(input.snapshot);
   const counts = input.snapshot?.stats.counts;
   const missesCounts = input.misses?.counts;
+  const rejectedSilent = (input.snapshot?.queue ?? []).filter((item) => item.status === "rejected").length;
   return {
     entries: entries.length,
     pending: entries.filter((entry) => entry.status === "hypothesis" || entry.status === "observed").length,
+    rejectedSilent,
     stale: counts?.stale ?? entries.filter((entry) => entry.status === "stale").length,
     archived: counts?.archived ?? 0,
     confirmed: counts?.confirmed ?? 0,
@@ -571,7 +602,7 @@ function todayActions(input) {
     if (evidence === void 0) return item.reason;
     return evidence.excerpt ?? evidence.gate ?? item.reason;
   };
-  for (const item of queue.filter((entry) => entry.kind === "confirm").slice(0, 3)) {
+  for (const item of queue.filter((entry) => entry.kind === "confirm" && entry.status !== "rejected").slice(0, 3)) {
     const tier = tierOf({ origin: item.origin, status: item.status });
     items.push({
       id: `decide:${item.path}`,
@@ -584,6 +615,20 @@ function todayActions(input) {
         { label: "\u67E5\u770B", kind: "open-detail", path: item.path },
         { label: "\u9A73\u56DE", kind: "reject", path: item.path },
         { label: "\u786E\u8BA4", kind: "confirm", path: item.path, primary: true }
+      ]
+    });
+  }
+  for (const item of queue.filter((entry) => entry.kind === "confirm" && entry.status === "rejected").slice(0, 2)) {
+    items.push({
+      id: `rejected:${item.path}`,
+      title: `\u300C${clip(item.title, 22)}\u300D\u5DF2\u9A73\u56DE \xB7 30 \u5929\u9759\u9ED8\u4E2D`,
+      meta: "\u9A73\u56DE\u4E0D\u7B97\u5B8C\uFF1A\u9759\u9ED8\u671F\u5185\u8FD8\u80FD\u64A4\u9500\uFF0C\u64A4\u9500\u540E\u56DE\u5230\u300C\u5DF2\u5F3A\u5316\u300D(0.7)\uFF0C\u4E0D\u662F\u539F\u72B6\u6001",
+      badges: [{ label: "\u5DF2\u9A73\u56DE", cls: "mo10-b-bad" }],
+      impact: "\u64A4\u9500\u53EF\u6062\u590D",
+      tone: "idle",
+      buttons: [
+        { label: "\u67E5\u770B", kind: "open-detail", path: item.path },
+        { label: "\u64A4\u9500\u9A73\u56DE", kind: "undo-reject", path: item.path, primary: true }
       ]
     });
   }
@@ -690,7 +735,7 @@ function todayActions(input) {
 function boardColumns(input) {
   const queue = input.snapshot?.queue ?? [];
   const entries = memoryEntries(input.snapshot);
-  const pending = queue.filter((item) => item.kind === "confirm").map((item) => {
+  const pending = queue.filter((item) => item.kind === "confirm" && item.status !== "rejected").map((item) => {
     const entry = entries.find((candidate) => candidate.path === item.path);
     return {
       id: `p:${item.path}`,
@@ -752,6 +797,25 @@ function boardColumns(input) {
         { label: "\u5F52\u6863", kind: "archive", path: entry.path },
         { label: "\u590D\u6838\u901A\u8FC7", kind: "keep", path: entry.path, primary: true }
       ],
+      info: false
+    });
+  }
+  for (const item of queue.filter((entry) => entry.kind === "confirm" && entry.status === "rejected")) {
+    if (reviewPaths.has(item.path)) continue;
+    reviewPaths.add(item.path);
+    const entry = entries.find((candidate) => candidate.path === item.path);
+    review.push({
+      id: `rj:${item.path}`,
+      column: "review",
+      title: item.title,
+      tier: tierOf({ origin: item.origin, status: item.status }),
+      status: item.status,
+      domain: item.domainLabel,
+      tokens: entry?.tokens ?? null,
+      cites: entry?.citeCount ?? null,
+      meta: "\u5DF2\u9A73\u56DE \xB7 30 \u5929\u9759\u9ED8\u4E2D\uFF0C\u64A4\u9500\u540E\u53EF\u6062\u590D",
+      path: item.path,
+      actions: [{ label: "\u64A4\u9500\u9A73\u56DE", kind: "undo-reject", path: item.path, primary: true }],
       info: false
     });
   }
@@ -919,7 +983,7 @@ function rhythmJudge(counts) {
   return counts.cards > 0 ? clip(`\u8FD9\u5468\u6709 ${counts.cards} \u4EF6\u8BE5\u505A\u7684\u4E8B`) : "\u8FD9\u5468\u4E0D\u7528\u7BA1";
 }
 function todoJudge(counts) {
-  const total = counts.pending + counts.stale + counts.fillable + counts.observing + counts.verifying + counts.flow;
+  const total = counts.pending + counts.stale + counts.rejectedSilent + counts.fillable + counts.observing + counts.verifying + counts.flow;
   if (total === 0) return "\u4E09\u6BB5\u90FD\u7A7A\u4E86";
   return clip(`${total} \u4EF6\u538B\u7740\uFF0C\u5148\u6E05\u5F85\u62CD\u677F`);
 }
@@ -1019,15 +1083,19 @@ function MiniBars({ values, width = 60, height = 30, color = "var(--interactive-
   return h2(
     "svg",
     { width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" },
-    values.map((value, index) => h2("rect", {
-      key: index,
-      x: (index * barWidth + 1).toFixed(1),
-      y: (height - value / max * (height - 2)).toFixed(1),
-      width: (barWidth - 2).toFixed(1),
-      height: (value / max * (height - 2)).toFixed(1),
-      fill: color,
-      rx: 1
-    }))
+    values.map((value, index) => {
+      const barHeight = value === 0 ? 2 : Math.max(2, value / max * (height - 2));
+      return h2("rect", {
+        key: index,
+        x: (index * barWidth + 1).toFixed(1),
+        y: (height - barHeight).toFixed(1),
+        width: (barWidth - 2).toFixed(1),
+        height: barHeight.toFixed(1),
+        fill: color,
+        fillOpacity: value === 0 ? 0.15 : 1,
+        rx: 1
+      });
+    })
   );
 }
 function StackBar({ segments }) {
@@ -1086,6 +1154,13 @@ function MemoryOpsPage(props) {
   const [classifyProject, setClassifyProject] = (0, import_react7.useState)("");
   const [classifyBranch, setClassifyBranch] = (0, import_react7.useState)("");
   const [classifyKind, setClassifyKind] = (0, import_react7.useState)("mechanism");
+  const [composeOpen, setComposeOpen] = (0, import_react7.useState)(false);
+  const [composeScope, setComposeScope] = (0, import_react7.useState)("work");
+  const [composeProject, setComposeProject] = (0, import_react7.useState)("");
+  const [composeBranch, setComposeBranch] = (0, import_react7.useState)("main");
+  const [composeKind, setComposeKind] = (0, import_react7.useState)("convention");
+  const [composeTitle, setComposeTitle] = (0, import_react7.useState)("");
+  const [composeBody, setComposeBody] = (0, import_react7.useState)("");
   const busy = (0, import_react7.useRef)(false);
   const requestedPane = usePaneRequest();
   (0, import_react7.useEffect)(() => {
@@ -1172,6 +1247,12 @@ function MemoryOpsPage(props) {
       run(async () => {
         await restoreEntry(path);
       }, "\u5DF2\u6062\u590D\u4E3A\u5DF2\u786E\u8BA4");
+      return;
+    }
+    if (kind === "undo-reject" && path !== void 0) {
+      run(async () => {
+        await undoReject(path);
+      }, "\u5DF2\u64A4\u9500\u9A73\u56DE \xB7 \u56DE\u5230\u300C\u5DF2\u5F3A\u5316\u300D(0.7)");
       return;
     }
     if (kind === "draft" && missQuery !== void 0) {
@@ -1273,6 +1354,17 @@ function MemoryOpsPage(props) {
       setClassifyBranch(mode === "shared" ? "_shared" : entry?.branch ?? "main");
       setClassifyKind("mechanism");
     },
+    requestCreate: () => {
+      const scope = data.snapshot.data?.scope;
+      const project = scope?.project ?? "";
+      setComposeTitle("");
+      setComposeBody("");
+      setComposeKind("convention");
+      setComposeProject(project);
+      setComposeBranch(scope?.branch ?? "main");
+      setComposeScope(project === "" ? "personal" : "work");
+      setComposeOpen(true);
+    },
     togglePin,
     dropCard,
     face,
@@ -1338,6 +1430,23 @@ function MemoryOpsPage(props) {
       setSelectedPath("");
     }, "\u5DF2\u5F52\u7C7B \xB7 \u53EF\u89C1\u8303\u56F4\u6309\u65B0\u76EE\u5F55\u91CD\u7B97");
   };
+  const openCompose = composeOpen;
+  const submitCompose = () => {
+    const title = composeTitle.trim();
+    if (title === "") return;
+    const project = composeScope === "work" ? composeProject.trim() : "";
+    const branch = composeScope === "work" ? composeBranch.trim() : "";
+    setComposeOpen(false);
+    run(async () => {
+      await createMemory({
+        title,
+        body: composeBody,
+        project,
+        branch,
+        knowledgeKind: composeKind
+      });
+    }, `\u5DF2\u8BB0\u5165${project === "" ? "\u4E2A\u4EBA\u57DF" : `\u5DE5\u4F5C\u57DF \xB7 ${project}/${branch}`}`);
+  };
   (0, import_react7.useEffect)(() => {
     if (!ledgerOpen) return;
     const onKey = (event) => {
@@ -1372,7 +1481,8 @@ function MemoryOpsPage(props) {
       },
       onLedger: () => {
         setLedgerOpen(true);
-      }
+      },
+      onRefresh: data.reloadAll
     }),
     notice === null ? null : h2(
       "div",
@@ -1383,6 +1493,7 @@ function MemoryOpsPage(props) {
     h2("main", { className: "mo10-main", id: "mo10-pane" }, content),
     ledgerOpen ? h2(LedgerDrawer, {
       bill: data.bill.data,
+      catalog: catalogFrom(data),
       pending,
       onClose: () => {
         setLedgerOpen(false);
@@ -1418,10 +1529,28 @@ function MemoryOpsPage(props) {
       onKind: setClassifyKind,
       onCancel: closeClassify,
       onConfirm: submitClassify
+    }) : null,
+    openCompose ? h2(ComposeDialog, {
+      scope: composeScope,
+      project: composeProject,
+      branch: composeBranch,
+      kind: composeKind,
+      title: composeTitle,
+      body: composeBody,
+      onScope: setComposeScope,
+      onProject: setComposeProject,
+      onBranch: setComposeBranch,
+      onKind: setComposeKind,
+      onTitle: setComposeTitle,
+      onBody: setComposeBody,
+      onCancel: () => {
+        setComposeOpen(false);
+      },
+      onConfirm: submitCompose
     }) : null
   );
 }
-function Topbar({ route, resident, query, onQuery, onNav, onLedger }) {
+function Topbar({ route, resident, query, onQuery, onNav, onLedger, onRefresh }) {
   return h2(
     "header",
     { className: "mo10-topbar" },
@@ -1455,6 +1584,13 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }) {
         }
       })
     ),
+    h2("button", {
+      type: "button",
+      className: "mo10-ledgerbtn",
+      onClick: onRefresh,
+      title: "\u91CD\u65B0\u626B\u63CF\u78C1\u76D8\uFF0C\u53D6\u6700\u65B0\u6570\u636E\uFF08\u5207\u56DE\u672C\u9875\u65F6\u4E5F\u4F1A\u81EA\u52A8\u5237\u65B0\uFF09",
+      "aria-label": "\u5237\u65B0\u8BB0\u5FC6\u5E93\u6570\u636E"
+    }, "\u5237\u65B0"),
     h2("button", {
       type: "button",
       className: "mo10-ledgerbtn",
@@ -1498,17 +1634,68 @@ function badges(items) {
 function TodayView({ ctx }) {
   const { data, counts, act, openLedger, togglePin, pending } = ctx;
   const phase = phaseOf([data.snapshot, data.overview, data.bill, data.misses, data.rhythm], counts.entries === 0 && counts.flow === 0);
-  if (phase !== "ready") {
-    return StateBlock({
-      phase: phase === "error" ? "error" : phase === "empty" ? "empty" : "loading",
-      retry: data.reloadAll,
-      title: phase === "error" ? "\u8BFB\u4E0D\u5230\u4ECA\u5929\u7684\u6570\u636E" : "\u73B0\u5728\u6CA1\u6709\u538B\u7740\u7684\u4E8B",
-      text: phase === "error" ? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u5E93\u6587\u4EF6\u8FD8\u5728\uFF0C\u91CD\u53D6\u4E00\u6B21\u5C31\u597D\u3002" : "\u5F85\u62CD\u677F 0 \u6761\u3001\u6D41\u8F6C\u4E2D 0 \u6761\u3001\u5F85\u8865\u5E93 0 \u6761\u2014\u2014\u7A7A\u6001\u8BF4\u771F\u8BDD\uFF0C\u4E0D\u51D1\u6570\u3002"
-    });
-  }
   const bill = data.bill.data;
   const rows = bill?.rows ?? [];
   const total = bill?.total ?? counts.resident ?? 0;
+  const costStrip = h2(
+    "section",
+    { className: "mo10-coststrip", "aria-label": "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C" },
+    h2(
+      "div",
+      null,
+      h2("div", { className: "label" }, "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C"),
+      h2("div", { className: "big" }, num(total), " ", h2("small", null, "tokens / \u8BF7\u6C42")),
+      h2(
+        "div",
+        { className: "label" },
+        counts.injected === null ? "\u7F6E\u9876\u6CE8\u5165\u6BB5\u7B97\u4E0D\u51FA\u6765\uFF08\u2014\uFF09" : `\u5176\u4E2D ${num(counts.injected)} \u5F53\u524D\u53EF\u5173`
+      )
+    ),
+    h2(
+      "div",
+      null,
+      StackBar({ segments: rows.map((row) => ({ value: row.tokens, color: COST_COLOR[row.id] ?? "var(--cost-index)" })) }),
+      h2(
+        "div",
+        { className: "mo10-legend" },
+        rows.map((row) => h2(
+          "span",
+          { key: row.id },
+          h2("span", { className: "mo10-lg", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
+          row.name,
+          " ",
+          h2("b", null, num(row.tokens))
+        ))
+      )
+    ),
+    h2("div", { className: "mo10-grow" }),
+    Btn({
+      label: `\u67E5\u770B\u6210\u672C\u660E\u7EC6 \xB7 ${num(bill?.closableRows ?? 0)} \u884C\u53EF\u5173 \u2192`,
+      onClick: openLedger,
+      primary: true
+    })
+  );
+  if (phase === "error" || phase === "loading") {
+    return StateBlock({
+      phase: phase === "error" ? "error" : "loading",
+      retry: data.reloadAll,
+      title: phase === "error" ? "\u8BFB\u4E0D\u5230\u4ECA\u5929\u7684\u6570\u636E" : "\u6B63\u5728\u8BFB\u53D6\u4ECA\u5929\u7684\u6570\u636E",
+      text: phase === "error" ? "\u6865\u6CA1\u6709\u8FD4\u56DE\u6570\u636E\u3002\u5E93\u6587\u4EF6\u8FD8\u5728\uFF0C\u91CD\u53D6\u4E00\u6B21\u5C31\u597D\u3002" : "\u6B63\u5728\u4ECE\u78C1\u76D8\u53D6\u5FEB\u7167\u3001\u603B\u89C8\u4E0E\u8D26\u672C\u3002"
+    });
+  }
+  if (phase === "empty") {
+    return h2(
+      "div",
+      { className: "mo10-today" },
+      costStrip,
+      StateBlock({
+        phase: "empty",
+        retry: data.reloadAll,
+        title: "\u73B0\u5728\u6CA1\u6709\u538B\u7740\u7684\u4E8B",
+        text: "\u5F85\u62CD\u677F 0 \u6761\u3001\u6D41\u8F6C\u4E2D 0 \u6761\u3001\u5F85\u8865\u5E93 0 \u6761\u2014\u2014\u4F46\u6BCF\u8BF7\u6C42\u6210\u672C\u7167\u4ED8\uFF0C\u89C1\u4E0A\u3002"
+      })
+    );
+  }
   const items = todayActions({
     snapshot: data.snapshot.data,
     overview: data.overview.data,
@@ -1523,48 +1710,11 @@ function TodayView({ ctx }) {
   const staleCount = counts.stale;
   const fillCount = counts.fillable;
   const pendingCount = counts.pending;
+  const rejectedSilent = counts.rejectedSilent;
   return h2(
     "div",
     { className: "mo10-today" },
-    /* T0：每请求成本（第一指标，不该需要用户去找） */
-    h2(
-      "section",
-      { className: "mo10-coststrip", "aria-label": "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C" },
-      h2(
-        "div",
-        null,
-        h2("div", { className: "label" }, "\u6BCF\u8BF7\u6C42\u5E38\u9A7B\u6210\u672C"),
-        h2("div", { className: "big" }, num(total), " ", h2("small", null, "tokens / \u8BF7\u6C42")),
-        h2(
-          "div",
-          { className: "label" },
-          counts.injected === null ? "\u7F6E\u9876\u6CE8\u5165\u6BB5\u7B97\u4E0D\u51FA\u6765\uFF08\u2014\uFF09" : `\u5176\u4E2D ${num(counts.injected)} \u5F53\u524D\u53EF\u5173`
-        )
-      ),
-      h2(
-        "div",
-        null,
-        StackBar({ segments: rows.map((row) => ({ value: row.tokens, color: COST_COLOR[row.id] ?? "var(--cost-index)" })) }),
-        h2(
-          "div",
-          { className: "mo10-legend" },
-          rows.map((row) => h2(
-            "span",
-            { key: row.id },
-            h2("span", { className: "mo10-lg", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
-            row.name,
-            " ",
-            h2("b", null, num(row.tokens))
-          ))
-        )
-      ),
-      h2("div", { className: "mo10-grow" }),
-      Btn({
-        label: `\u5C55\u5F00\u53EF\u5173\u7684 ${num(bill?.closableRows ?? 0)} \u884C \u2192`,
-        onClick: openLedger,
-        primary: true
-      })
-    ),
+    costStrip,
     h2(
       "div",
       { className: "mo10-kpis" },
@@ -1582,9 +1732,9 @@ function TodayView({ ctx }) {
       ),
       kpi(
         "\u5F85\u4F60\u5904\u7406",
-        `${num(pendingCount + staleCount)} \u6761`,
-        "\u5F85\u62CD\u677F / \u5F85\u590D\u6838",
-        MiniBars({ values: [pendingCount, staleCount, counts.archived], width: 62, height: 30 })
+        `${num(pendingCount + staleCount + rejectedSilent)} \u6761`,
+        "\u5F85\u62CD\u677F / \u5F85\u590D\u6838 / \u5DF2\u9A73\u56DE",
+        MiniBars({ values: [pendingCount, staleCount, rejectedSilent], width: 62, height: 30 })
       ),
       kpi(
         "\u672C\u5468\u7EF4\u62A4",
@@ -1613,7 +1763,7 @@ function TodayView({ ctx }) {
         "div",
         { className: "mo10-rightcol" },
         panel(
-          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u9010\u6761\u660E\u7EC6",
           "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
           h2(
             "div",
@@ -1688,9 +1838,17 @@ function actionRow(item, act) {
     )
   );
 }
+function catalogFrom(data) {
+  const items = data.overview.data?.resident.items ?? [];
+  const fromOverview = items.filter((item) => item.kind === "catalog").map((item) => ({ name: item.title, tokens: item.tokens }));
+  const list = fromOverview.length > 0 ? fromOverview : data.bill.data?.catalogEntries ?? [];
+  return [...list].sort((a, b) => b.tokens - a.tokens);
+}
 function ledgerRows(rows, data, pending, toggle, openLedger) {
   const bill = data.bill.data;
   const max = Math.max(1, ...rows.map((row) => row.tokens));
+  const catalogEntries = catalogFrom(data);
+  const maxSkill = Math.max(1, ...catalogEntries.map((entry) => entry.tokens));
   return h2(
     "div",
     null,
@@ -1698,7 +1856,7 @@ function ledgerRows(rows, data, pending, toggle, openLedger) {
       "div",
       { key: row.id, className: `mo10-lrow${row.tokens === 0 ? " mo10-off" : ""}` },
       h2("span", { className: "mo10-dot", style: { background: COST_COLOR[row.id] ?? "var(--cost-index)" } }),
-      h2("span", { className: "nm", title: row.name }, row.name),
+      h2("span", { className: "nm", title: `${row.name} \xB7 ${row.detail}` }, row.name),
       h2(
         "div",
         { className: "bar" },
@@ -1711,6 +1869,25 @@ function ledgerRows(rows, data, pending, toggle, openLedger) {
       h2("span", { className: "tk" }, num(row.tokens)),
       row.closable ? Btn({ label: "\u8D26\u672C", small: true, onClick: openLedger }) : h2("span", { className: "tk", style: { width: 26, textAlign: "center" } }, "\u2014")
     )),
+    /* skill description 逐条：catalog 行通常是常驻前缀里最大的一块，只报总数看不出该关谁。 */
+    catalogEntries.length > 0 ? h2(
+      "div",
+      null,
+      h2("div", { className: "mo10-sec", style: { margin: "12px 0 4px" } }, "skill description \u660E\u7EC6 \xB7 \u505C\u7528\u5BF9\u5E94 skill \u5373\u7701"),
+      catalogEntries.map((entry) => h2(
+        "div",
+        { key: entry.name, className: "mo10-lrow" },
+        h2("span", { className: "mo10-dot", style: { background: "var(--cost-rules)" } }),
+        h2("span", { className: "nm", title: entry.name }, entry.name),
+        h2(
+          "div",
+          { className: "bar" },
+          h2("div", { className: "mo10-tinybar" }, h2("i", { style: { width: `${(entry.tokens / maxSkill * 100).toFixed(0)}%`, background: "var(--cost-rules)" } }))
+        ),
+        h2("span", { className: "tk" }, num(entry.tokens)),
+        h2("span", { className: "tk", style: { width: 26, textAlign: "center" } }, "\u2014")
+      ))
+    ) : null,
     bill !== void 0 && bill.pinnedEntries.length > 0 ? h2(
       "div",
       null,
@@ -1734,7 +1911,7 @@ function ledgerRows(rows, data, pending, toggle, openLedger) {
     bill !== void 0 && rows.length > 0 ? h2(
       "p",
       { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 8, lineHeight: 1.5 } },
-      "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE\uFF0C\u4E0D\u5F00\u653E\u81EA\u7531\u914D\u7F6E\uFF1Askill \u4E0E\u6846\u67B6\u8981\u7528\u6237\u53BB\u5916\u90E8\u8C03\u6574\uFF0C\u7F6E\u9876\u662F\u552F\u4E00\u80FD\u76F4\u63A5\u5173\u7684\u884C\u3002"
+      "skill \u4E0E\u6846\u67B6\u8981\u7528\u6237\u53BB\u5916\u90E8\u8C03\u6574\uFF08\u5728 Plugins / skills \u91CC\u505C\u7528\u63D2\u4EF6\u6216\u7CBE\u7B80 description\uFF09\uFF1B\u7F6E\u9876\u662F\u552F\u4E00\u80FD\u5728\u672C\u9762\u677F\u76F4\u63A5\u5173\u7684\u884C\u3002"
     ) : null
   );
 }
@@ -1776,7 +1953,7 @@ function stageName(stage) {
 }
 function TodoView({ ctx }) {
   const { data, counts, act, dropCard, openDetail } = ctx;
-  const phase = phaseOf([data.snapshot, data.inbox, data.misses], counts.pending + counts.stale + counts.fillable + counts.flow === 0);
+  const phase = phaseOf([data.snapshot, data.inbox, data.misses], counts.pending + counts.stale + counts.rejectedSilent + counts.fillable + counts.flow === 0);
   if (phase !== "ready") {
     return StateBlock({
       phase: phase === "error" ? "error" : phase === "empty" ? "empty" : "loading",
@@ -1906,7 +2083,7 @@ function BoardCardView({ card, act, openDetail }) {
   );
 }
 function LibraryView({ ctx }) {
-  const { data, counts, filter, setFilter, face, setFace, openDetail, togglePin, pending } = ctx;
+  const { data, counts, filter, setFilter, face, setFace, openDetail, togglePin, pending, requestCreate } = ctx;
   const recallLog = useBridge("recallLog", { limit: 50 }, []);
   const phase = phaseOf([data.snapshot], counts.entries === 0);
   if (phase === "error") {
@@ -1922,7 +2099,13 @@ function LibraryView({ ctx }) {
     return h2(
       "div",
       { className: "mo10-lib" },
-      h2("div", { className: "mo10-subbar" }, h2("h2", null, "\u6211\u5230\u5E95\u6709\u4EC0\u4E48\uFF1F")),
+      h2(
+        "div",
+        { className: "mo10-subbar" },
+        h2("h2", null, "\u6211\u5230\u5E95\u6709\u4EC0\u4E48\uFF1F"),
+        /* 空库也要能写第一条：没有这个入口，空态就是死胡同。 */
+        Btn({ label: "\uFF0B \u8BB0\u4E00\u6761", primary: true, small: true, onClick: requestCreate })
+      ),
       h2(VisibilityExplainer, { ctx })
     );
   }
@@ -1933,6 +2116,7 @@ function LibraryView({ ctx }) {
       "div",
       { className: "mo10-subbar" },
       h2("h2", null, "\u6211\u5230\u5E95\u6709\u4EC0\u4E48\uFF1F"),
+      Btn({ label: "\uFF0B \u8BB0\u4E00\u6761", primary: true, small: true, onClick: requestCreate }),
       h2(
         "div",
         { className: "mo10-seg", role: "tablist", "aria-label": "\u5E93\u89C6\u56FE" },
@@ -1965,7 +2149,7 @@ function LibraryView({ ctx }) {
           { style: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflow: "auto" } },
           h2(CostMap, { stats, ctx }),
           panel(
-            "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+            "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u9010\u6761\u660E\u7EC6",
             "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
             h2(
               "div",
@@ -1979,7 +2163,7 @@ function LibraryView({ ctx }) {
         { className: "mo10-costpane" },
         h2(CostMap, { stats, ctx }),
         panel(
-          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u53EF\u5173\u7684\u884C",
+          "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u9010\u6761\u660E\u7EC6",
           "\u53EA\u5C55\u793A\u4E0E\u5EFA\u8BAE",
           h2(
             "div",
@@ -2962,7 +3146,7 @@ function visibilityList(why, entry, ctx, ev) {
   }
   return h2("ul", { className: "mo10-vis" }, items);
 }
-function LedgerDrawer({ bill, pending, onClose, onToggle }) {
+function LedgerDrawer({ bill, catalog, pending, onClose, onToggle }) {
   const rows = bill?.rows ?? [];
   const max = Math.max(1, ...rows.map((row) => row.tokens));
   return h2(
@@ -3013,9 +3197,31 @@ function LedgerDrawer({ bill, pending, onClose, onToggle }) {
             "div",
             { className: "meta" },
             h2("span", null, row.note),
+            h2("span", null, row.detail),
             h2("span", null, `30 \u5929\u88AB\u5F15\u7528\uFF1A${row.cites === null ? "\u2014\uFF08\u4E0D\u9002\u7528\uFF09" : num(row.cites)}`)
           )
         )),
+        catalog.length > 0 ? h2(
+          "div",
+          null,
+          h2("div", { className: "mo10-sec", style: { marginTop: 4 } }, "skill description \u660E\u7EC6 \xB7 \u505C\u7528\u5BF9\u5E94 skill \u5373\u7701"),
+          catalog.map((entry) => h2(
+            "div",
+            { key: entry.name, className: "mo10-drow" },
+            h2(
+              "div",
+              { className: "top" },
+              h2("span", { className: "mo10-dot", style: { background: "var(--cost-rules)" } }),
+              h2("span", { className: "nm", title: entry.name }, entry.name),
+              h2("span", { className: "tk" }, num(entry.tokens))
+            ),
+            h2(
+              "div",
+              { className: "meta" },
+              h2("span", null, "\u5728 Plugins / skills \u91CC\u505C\u7528\u8FD9\u4E2A skill \u6216\u7CBE\u7B80\u5B83\u7684 description\uFF0C\u5373\u53EF\u7701\u4E0B\u8FD9\u4E9B tokens")
+            )
+          ))
+        ) : null,
         bill !== void 0 && bill.pinnedEntries.length > 0 ? h2(
           "div",
           null,
@@ -3287,6 +3493,157 @@ function ClassifyDialog({ path, mode, project, branch, knowledgeKind, onProject,
           { style: { marginTop: 12, display: "flex", gap: 8 } },
           Btn({ label: "\u53D6\u6D88", onClick: onCancel }),
           Btn({ label: "\u786E\u8BA4\u5F52\u7C7B", primary: true, disabled: !ready, onClick: onConfirm })
+        )
+      )
+    )
+  );
+}
+function ComposeDialog({ scope, project, branch, kind, title, body, onScope, onProject, onBranch, onKind, onTitle, onBody, onCancel, onConfirm }) {
+  const work = scope === "work";
+  const ready = title.trim() !== "" && (!work || project.trim() !== "" && branch.trim() !== "");
+  const dir = work ? `work/${project.trim() === "" ? "\u2026" : project.trim()}/${branch.trim() === "" ? "\u2026" : branch.trim()}` : "personal/notes";
+  return h2(
+    "div",
+    { className: "mo10-overlay", onClick: onCancel, role: "presentation" },
+    h2(
+      "aside",
+      {
+        className: "mo10-drawer",
+        style: { width: "min(520px,94vw)" },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "\u8BB0\u4E00\u6761",
+        onClick: (event) => {
+          event.stopPropagation();
+        }
+      },
+      h2("div", { className: "mo10-drawer-h" }, h2("h3", null, "\u8BB0\u4E00\u6761"), Btn({ label: "\u53D6\u6D88", small: true, onClick: onCancel })),
+      h2(
+        "div",
+        { className: "mo10-drawer-b" },
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-sm)", lineHeight: 1.6 } },
+          "\u76F4\u63A5\u843D\u6210\u6863\u6848\uFF08\u5DF2\u786E\u8BA4\uFF09\uFF0C\u4E0D\u662F\u5199\u8FDB INBOX \u8BB0\u5F55\u6D41\u3002\u843D\u70B9\u7531\u4F5C\u7528\u57DF\u51B3\u5B9A\u2014\u2014\u5199\u9519\u76EE\u5F55\uFF0C\u5B83\u5728\u5F53\u524D\u4F1A\u8BDD\u91CC\u5C31\u770B\u4E0D\u89C1\u3002"
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 10, display: "flex", flexDirection: "column", gap: 10 } },
+          h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u6807\u9898\uFF08\u4F1A\u53D8\u6210\u6587\u4EF6\u540D\uFF09"),
+            h2("input", {
+              type: "text",
+              value: title,
+              "aria-label": "\u6807\u9898",
+              placeholder: "\u4F8B\uFF1A\u63D0\u4EA4\u524D\u5148\u8DD1 pnpm typecheck",
+              style: FIELD_STYLE,
+              onChange: (event) => {
+                onTitle(event.target.value);
+              }
+            })
+          ),
+          h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u4F5C\u7528\u57DF"),
+            h2(
+              "select",
+              {
+                value: scope,
+                "aria-label": "\u4F5C\u7528\u57DF",
+                style: { ...FIELD_STYLE, height: 34 },
+                onChange: (event) => {
+                  onScope(event.target.value);
+                }
+              },
+              h2("option", { value: "work" }, "\u672C\u5DE5\u4F5C\u57DF\uFF08\u9879\u76EE / \u5206\u652F\uFF09"),
+              h2("option", { value: "personal" }, "\u4E2A\u4EBA\u57DF")
+            )
+          ),
+          work ? h2(
+            "div",
+            { style: { display: "flex", gap: 10 } },
+            h2(
+              "label",
+              { style: { flex: 1 } },
+              h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u9879\u76EE"),
+              h2("input", {
+                type: "text",
+                value: project,
+                "aria-label": "\u9879\u76EE\u540D",
+                placeholder: "\u4F8B\uFF1Amemory-ops-dsh",
+                style: FIELD_STYLE,
+                onChange: (event) => {
+                  onProject(event.target.value);
+                }
+              })
+            ),
+            h2(
+              "label",
+              { style: { flex: 1 } },
+              h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u5206\u652F"),
+              h2("input", {
+                type: "text",
+                value: branch,
+                "aria-label": "\u5206\u652F\u540D",
+                placeholder: "\u4F8B\uFF1Amain",
+                style: FIELD_STYLE,
+                onChange: (event) => {
+                  onBranch(event.target.value);
+                }
+              })
+            )
+          ) : null,
+          h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u77E5\u8BC6\u7C7B\u578B\uFF08\u8FDB _shared \u65F6\u8981\u770B\u5B83\uFF09"),
+            h2(
+              "select",
+              {
+                value: kind,
+                "aria-label": "\u77E5\u8BC6\u7C7B\u578B",
+                style: { ...FIELD_STYLE, height: 34 },
+                onChange: (event) => {
+                  onKind(event.target.value);
+                }
+              },
+              h2("option", { value: "convention" }, "convention \xB7 \u7EA6\u5B9A / \u89C4\u5219"),
+              h2("option", { value: "mechanism" }, "mechanism \xB7 \u673A\u5236"),
+              h2("option", { value: "architecture" }, "architecture \xB7 \u67B6\u6784"),
+              h2("option", { value: "mapping" }, "mapping \xB7 \u6620\u5C04"),
+              h2("option", { value: "contract" }, "contract \xB7 \u5951\u7EA6")
+            )
+          ),
+          h2(
+            "label",
+            null,
+            h2("div", { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginBottom: 5 } }, "\u6B63\u6587\uFF08\u53EF\u9009\uFF09"),
+            h2("textarea", {
+              value: body,
+              "aria-label": "\u6B63\u6587",
+              rows: 5,
+              placeholder: "\u5199\u6E05\u695A\u300C\u505A\u4EC0\u4E48 / \u4E3A\u4EC0\u4E48 / \u4F8B\u5916\u300D\uFF1B\u7A7A\u7740\u4E5F\u80FD\u5148\u8BB0\u6807\u9898\u3002",
+              style: { ...FIELD_STYLE, height: "auto", minHeight: 96, padding: "8px 10px", resize: "vertical" },
+              onChange: (event) => {
+                onBody(event.target.value);
+              }
+            })
+          )
+        ),
+        h2(
+          "p",
+          { className: "mo10-muted", style: { fontSize: "var(--fs-xs)", marginTop: 10, overflowWrap: "anywhere" } },
+          "\u5C06\u5199\u5165\uFF1A",
+          h2("code", null, `${dir}/<\u6807\u9898>.md`)
+        ),
+        h2(
+          "div",
+          { style: { marginTop: 12, display: "flex", gap: 8 } },
+          Btn({ label: "\u53D6\u6D88", onClick: onCancel }),
+          Btn({ label: "\u8BB0\u4E0B\u6765", primary: true, disabled: !ready, onClick: onConfirm })
         )
       )
     )
@@ -3582,53 +3939,63 @@ function CapturePane() {
   }
   return (0, import_react9.createElement)(
     "div",
-    { className: "dmo-capture" },
-    // 类型药丸：比下拉少一次点击，且五个类型常驻可见
+    { className: "dmo-capture-pane" },
+    // 输入卡：类型签 + 输入框 + 提示 + 动作，单独收在一张卡里；
+    // 「刚刚捕获」与底部说明是卡外的兄弟节点，靠 pane 的 flex gap 排版。
+    // ⚠️ 外层必须是 .dmo-capture-pane：尺寸/颜色令牌（--s*、--t*、--r-*、--accent）
+    // 只在 :where(.dmo-root, .dmo-session, .dmo-capture-pane, ...) 上定义。
+    // 早先直接以 .dmo-capture 作为根，令牌全部解析失败 → 间距塌成 0、
+    // 药丸退化成连排文字、按钮没了内边距，整块面板「乱糟糟」。
     (0, import_react9.createElement)(
       "div",
-      { className: "dmo-types", role: "group", "aria-label": "\u8BB0\u5F55\u7C7B\u578B" },
-      KINDS.map((item) => (0, import_react9.createElement)(Chip, {
-        key: item,
-        label: item,
-        active: kind === item,
-        onClick: () => {
-          setKind(item);
+      { className: "dmo-capture" },
+      // 类型药丸：比下拉少一次点击，且五个类型常驻可见
+      (0, import_react9.createElement)(
+        "div",
+        { className: "dmo-types", role: "group", "aria-label": "\u8BB0\u5F55\u7C7B\u578B" },
+        KINDS.map((item) => (0, import_react9.createElement)(Chip, {
+          key: item,
+          label: item,
+          active: kind === item,
+          onClick: () => {
+            setKind(item);
+          }
+        }))
+      ),
+      (0, import_react9.createElement)("textarea", {
+        className: "dmo-textarea dmo-capture-input",
+        placeholder: "\u4E00\u53E5\u8BDD\u8D76\u7D27\u5B58\u4E86\uFF08\u2318/Ctrl + Enter \u63D0\u4EA4\uFF09",
+        value: text,
+        "aria-label": "\u6355\u83B7\u5185\u5BB9",
+        onChange: (event) => {
+          setText(event.target.value);
+        },
+        onKeyDown: (event) => {
+          if (event.key === "Enter" && (event.metaKey === true || event.ctrlKey === true)) {
+            event.preventDefault();
+            submit();
+          }
         }
-      }))
-    ),
-    (0, import_react9.createElement)("textarea", {
-      className: "dmo-textarea dmo-capture-input",
-      placeholder: "\u4E00\u53E5\u8BDD\u8D76\u7D27\u5B58\u4E86\uFF08\u2318/Ctrl + Enter \u63D0\u4EA4\uFF09",
-      value: text,
-      "aria-label": "\u6355\u83B7\u5185\u5BB9",
-      onChange: (event) => {
-        setText(event.target.value);
-      },
-      onKeyDown: (event) => {
-        if (event.key === "Enter" && (event.metaKey === true || event.ctrlKey === true)) {
-          event.preventDefault();
-          submit();
-        }
-      }
-    }),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-capture-hint" },
-      "\u2318/Ctrl + Enter \u5B58\u5165 \xB7 \u591A\u884C\u4F1A\u9010\u6761\u62C6\u5F00 \xB7 30 \u79D2\u5185\u53EF\u64A4\u9500"
-    ),
-    (0, import_react9.createElement)(
-      "div",
-      { className: "dmo-capture-foot" },
-      (0, import_react9.createElement)(Button, {
-        variant: "primary",
-        disabled: busy || text.trim() === "",
-        onClick: submit
-      }, busy ? "\u5B58\u5165\u4E2D\u2026" : "\u8BB0\u4E00\u6761"),
-      undo === null ? (0, import_react9.createElement)(
-        "span",
-        { className: "dmo-row-sub", style: { marginTop: 0 } },
-        `${count(text.length)} \u5B57`
-      ) : (0, import_react9.createElement)(Button, { small: true, disabled: busy, onClick: undoLast }, `\u64A4\u9500 ${seconds}s`)
+      }),
+      (0, import_react9.createElement)(
+        "div",
+        { className: "dmo-capture-hint" },
+        "\u2318/Ctrl + Enter \u5B58\u5165 \xB7 \u591A\u884C\u4F1A\u9010\u6761\u62C6\u5F00 \xB7 30 \u79D2\u5185\u53EF\u64A4\u9500"
+      ),
+      (0, import_react9.createElement)(
+        "div",
+        { className: "dmo-capture-foot" },
+        (0, import_react9.createElement)(Button, {
+          variant: "primary",
+          disabled: busy || text.trim() === "",
+          onClick: submit
+        }, busy ? "\u5B58\u5165\u4E2D\u2026" : "\u8BB0\u4E00\u6761"),
+        undo === null ? (0, import_react9.createElement)(
+          "span",
+          { className: "dmo-row-sub", style: { marginTop: 0 } },
+          `${count(text.length)} \u5B57`
+        ) : (0, import_react9.createElement)(Button, { small: true, disabled: busy, onClick: undoLast }, `\u64A4\u9500 ${seconds}s`)
+      )
     ),
     // 结果反馈：隐私拦截必须解释清楚「为什么拒」，并给脱敏后的可用文本
     result === null ? null : result.ok ? (0, import_react9.createElement)(

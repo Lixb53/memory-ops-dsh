@@ -92,6 +92,8 @@ export function openInboxRows(inbox: InboxView | undefined): InboxView['entries'
 export interface Counts {
   entries: number
   pending: number
+  /** 静默期内的已驳回：仍属「待你处理」（R15），但动作是撤销而不是确认。 */
+  rejectedSilent: number
   stale: number
   archived: number
   confirmed: number
@@ -122,9 +124,16 @@ export function countsOf(input: {
   const entries = memoryEntries(input.snapshot)
   const counts = input.snapshot?.stats.counts
   const missesCounts = input.misses?.counts
+  /**
+   * 静默期内的已驳回直接从 queue 数：后端已用 needsDecision 把「超过 30 天」的
+   * rejected 滤掉，所以 queue 里剩下的 rejected 就是「还在静默期、可撤销」的那批。
+   * 不数 entries 的原因：entries 里 rejected 没有 refutedAt，前端算不出静默期。
+   */
+  const rejectedSilent = (input.snapshot?.queue ?? []).filter(item => item.status === 'rejected').length
   return {
     entries: entries.length,
     pending: entries.filter(entry => entry.status === 'hypothesis' || entry.status === 'observed').length,
+    rejectedSilent,
     stale: counts?.stale ?? entries.filter(entry => entry.status === 'stale').length,
     archived: counts?.archived ?? 0,
     confirmed: counts?.confirmed ?? 0,
@@ -150,7 +159,7 @@ export function countsOf(input: {
  * ============================================================ */
 
 export type ActionKind =
-  | 'confirm' | 'reject' | 'archive' | 'keep' | 'restore'
+  | 'confirm' | 'reject' | 'undo-reject' | 'archive' | 'keep' | 'restore'
   | 'draft' | 'dismiss' | 'expire' | 'done' | 'drop'
   | 'open-detail' | 'open-ledger' | 'goto-library' | 'goto-todo' | 'goto-rhythm'
 
@@ -192,7 +201,15 @@ export function todayActions(input: {
     return evidence.excerpt ?? evidence.gate ?? item.reason
   }
 
-  for (const item of queue.filter(entry => entry.kind === 'confirm').slice(0, 3)) {
+  /*
+   * 待确认：必须排除「静默期内的已驳回」。
+   *
+   * 驳回后条目仍留在 queue 里（R15：静默期内的 rejected 算待你处理），
+   * 但它已经**不是待确认**了。早先这里只按 kind==='confirm' 取，把已驳回
+   * 的条目又画成「待你确认」，用户点了驳回后看到的还是同一行、同一组
+   * 「驳回/确认」按钮——这就是「驳回了却没有任何改变」的根因。
+   */
+  for (const item of queue.filter(entry => entry.kind === 'confirm' && entry.status !== 'rejected').slice(0, 3)) {
     const tier = tierOf({ origin: item.origin, status: item.status })
     items.push({
       id: `decide:${item.path}`,
@@ -205,6 +222,22 @@ export function todayActions(input: {
         { label: '查看', kind: 'open-detail', path: item.path },
         { label: '驳回', kind: 'reject', path: item.path },
         { label: '确认', kind: 'confirm', path: item.path, primary: true },
+      ],
+    })
+  }
+
+  /* 已驳回（静默期内）：单独一行，动作是撤销而不是再确认/再驳回。 */
+  for (const item of queue.filter(entry => entry.kind === 'confirm' && entry.status === 'rejected').slice(0, 2)) {
+    items.push({
+      id: `rejected:${item.path}`,
+      title: `「${clip(item.title, 22)}」已驳回 · 30 天静默中`,
+      meta: '驳回不算完：静默期内还能撤销，撤销后回到「已强化」(0.7)，不是原状态',
+      badges: [{ label: '已驳回', cls: 'mo10-b-bad' }],
+      impact: '撤销可恢复',
+      tone: 'idle',
+      buttons: [
+        { label: '查看', kind: 'open-detail', path: item.path },
+        { label: '撤销驳回', kind: 'undo-reject', path: item.path, primary: true },
       ],
     })
   }
@@ -361,7 +394,7 @@ export function boardColumns(input: {
   const entries = memoryEntries(input.snapshot)
 
   const pending: BoardCard[] = queue
-    .filter(item => item.kind === 'confirm')
+    .filter(item => item.kind === 'confirm' && item.status !== 'rejected')
     .map(item => {
       const entry = entries.find(candidate => candidate.path === item.path)
       return {
@@ -425,6 +458,30 @@ export function boardColumns(input: {
         { label: '归档', kind: 'archive', path: entry.path },
         { label: '复核通过', kind: 'keep', path: entry.path, primary: true },
       ],
+      info: false,
+    })
+  }
+  /*
+   * 静默期内的已驳回：归「待复核」而不是「待拍板」。
+   * 它已经拍过板（否掉了），现在能做的是撤销；放进待拍板会让人
+   * 以为还没处理，且卡片会带「驳回/确认」两个按钮，等于把结论推翻重来。
+   */
+  for (const item of queue.filter(entry => entry.kind === 'confirm' && entry.status === 'rejected')) {
+    if (reviewPaths.has(item.path)) continue
+    reviewPaths.add(item.path)
+    const entry = entries.find(candidate => candidate.path === item.path)
+    review.push({
+      id: `rj:${item.path}`,
+      column: 'review',
+      title: item.title,
+      tier: tierOf({ origin: item.origin, status: item.status }),
+      status: item.status,
+      domain: item.domainLabel,
+      tokens: entry?.tokens ?? null,
+      cites: entry?.citeCount ?? null,
+      meta: '已驳回 · 30 天静默中，撤销后可恢复',
+      path: item.path,
+      actions: [{ label: '撤销驳回', kind: 'undo-reject', path: item.path, primary: true }],
       info: false,
     })
   }
@@ -664,7 +721,7 @@ export function rhythmJudge(counts: Counts): string {
 }
 
 export function todoJudge(counts: Counts): string {
-  const total = counts.pending + counts.stale + counts.fillable + counts.observing + counts.verifying + counts.flow
+  const total = counts.pending + counts.stale + counts.rejectedSilent + counts.fillable + counts.observing + counts.verifying + counts.flow
   if (total === 0) return '三段都空了'
   return clip(`${total} 件压着，先清待拍板`)
 }

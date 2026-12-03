@@ -26,9 +26,11 @@ let root
  * missExpire / missDismiss / recallLog / recallDetail / recallAdopt / whyNotRecalled /
  * setPinned / declareParent / deleteEntry）。
  *
+ * 48 起再加 createMemory（人手动「记一条」，只走界面，不进 agent 工具）。
+ *
  * deleteEntry 是「人」的逃生口（彻底删除，不可恢复）：只走界面，不进 agent 工具。
  */
-const ROUTE_COUNT = 48
+const ROUTE_COUNT = 49
 
 before(async () => {
   root = await fsp.mkdtemp(path.join(os.tmpdir(), 'memory-ops-host-'))

@@ -69,6 +69,8 @@ interface ViewCtx {
   requestDelete: (path: string) => void
   /** 打开「归类 / 移动」对话框：分支归类，或移到 _shared。 */
   requestClassify: (path: string, mode: 'branch' | 'shared') => void
+  /** 打开「记一条」对话框：手动新建一条记忆（默认落到本工作域）。 */
+  requestCreate: () => void
   togglePin: (path: string, pinned: boolean) => void
   dropCard: (column: ColumnId, path: string) => void
   face: Face
@@ -111,6 +113,14 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
   const [classifyProject, setClassifyProject] = useState('')
   const [classifyBranch, setClassifyBranch] = useState('')
   const [classifyKind, setClassifyKind] = useState<'mechanism' | 'convention'>('mechanism')
+  /* 记一条：手动新建记忆。默认预填当前会话解析出的项目 / 分支。 */
+  const [composeOpen, setComposeOpen] = useState(false)
+  const [composeScope, setComposeScope] = useState<'work' | 'personal'>('work')
+  const [composeProject, setComposeProject] = useState('')
+  const [composeBranch, setComposeBranch] = useState('main')
+  const [composeKind, setComposeKind] = useState('convention')
+  const [composeTitle, setComposeTitle] = useState('')
+  const [composeBody, setComposeBody] = useState('')
 
   const busy = useRef(false)
 
@@ -165,6 +175,7 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
     if (kind === 'archive' && path !== undefined) { run(async () => { await actions.archiveEntry(path) }, '已归档（未删除，可追溯）'); return }
     if (kind === 'keep' && path !== undefined) { run(async () => { await actions.keepEntry(path) }, '已再留 90 天'); return }
     if (kind === 'restore' && path !== undefined) { run(async () => { await actions.restoreEntry(path) }, '已恢复为已确认'); return }
+    if (kind === 'undo-reject' && path !== undefined) { run(async () => { await actions.undoReject(path) }, '已撤销驳回 · 回到「已强化」(0.7)'); return }
     if (kind === 'draft' && missQuery !== undefined) { run(async () => { await actions.draftMiss(missQuery) }, '草稿已写进 INBOX · 落档仍要你点头'); return }
     if (kind === 'dismiss' && missQuery !== undefined) { run(async () => { await actions.dismissMiss(missQuery) }, '30 天内不再出现（计数保留）'); return }
     if (kind === 'expire' && missQuery !== undefined) { run(async () => { await actions.expireMiss(missQuery) }, '已退回待补库（验证记录保留）'); return }
@@ -209,6 +220,18 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       setClassifyProject(entry?.project ?? '')
       setClassifyBranch(mode === 'shared' ? '_shared' : (entry?.branch ?? 'main'))
       setClassifyKind('mechanism')
+    },
+    requestCreate: () => {
+      /** 默认作用域 = 本会话解析出的工作域；解析不出来就退回个人域，不留一个填不满的空项目名。 */
+      const scope = data.snapshot.data?.scope
+      const project = scope?.project ?? ''
+      setComposeTitle('')
+      setComposeBody('')
+      setComposeKind('convention')
+      setComposeProject(project)
+      setComposeBranch(scope?.branch ?? 'main')
+      setComposeScope(project === '' ? 'personal' : 'work')
+      setComposeOpen(true)
     },
     togglePin, dropCard,
     face, setFace,
@@ -268,6 +291,31 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
     }, '已归类 · 可见范围按新目录重算')
   }
 
+  /*
+   * 记一条：手动新建记忆。
+   *
+   * 为什么需要这个入口：投递口（/remember、快速捕获）只写 INBOX 记录流，
+   * 而「记一条本工作域的规则」要的是直接落成档案条目。v9 的「今天 · 随手记」
+   * 和 ui.md 的 `new-in-branch` 都没移植到 v10，于是面板里一条写入口都没有。
+   */
+  const openCompose = composeOpen
+  const submitCompose = (): void => {
+    const title = composeTitle.trim()
+    if (title === '') return
+    const project = composeScope === 'work' ? composeProject.trim() : ''
+    const branch = composeScope === 'work' ? composeBranch.trim() : ''
+    setComposeOpen(false)
+    run(async () => {
+      await actions.createMemory({
+        title,
+        body: composeBody,
+        project,
+        branch,
+        knowledgeKind: composeKind,
+      })
+    }, `已记入${project === '' ? '个人域' : `工作域 · ${project}/${branch}`}`)
+  }
+
   /* 账本抽屉：Esc 关闭。 */
   useEffect(() => {
     if (!ledgerOpen) return
@@ -295,6 +343,7 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       onQuery: (value: string) => { setQuery(value); setRoute(value === '' ? route : 'library') },
       onNav: (next: Route) => { setNotice(null); setRoute(next) },
       onLedger: () => { setLedgerOpen(true) },
+      onRefresh: data.reloadAll,
     }),
     notice === null ? null : h('div', { className: 'mo10-notice', 'data-tone': notice.ok ? 'ok' : 'err', role: 'status' },
       h('span', null, notice.text),
@@ -302,6 +351,7 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
     h('main', { className: 'mo10-main', id: 'mo10-pane' }, content),
     ledgerOpen ? h(LedgerDrawer, {
       bill: data.bill.data,
+      catalog: catalogFrom(data),
       pending,
       onClose: () => { setLedgerOpen(false) },
       onToggle: togglePin,
@@ -329,6 +379,22 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
       onKind: setClassifyKind,
       onCancel: closeClassify,
       onConfirm: submitClassify,
+    }) : null,
+    openCompose ? h(ComposeDialog, {
+      scope: composeScope,
+      project: composeProject,
+      branch: composeBranch,
+      kind: composeKind,
+      title: composeTitle,
+      body: composeBody,
+      onScope: setComposeScope,
+      onProject: setComposeProject,
+      onBranch: setComposeBranch,
+      onKind: setComposeKind,
+      onTitle: setComposeTitle,
+      onBody: setComposeBody,
+      onCancel: () => { setComposeOpen(false) },
+      onConfirm: submitCompose,
     }) : null)
 }
 
@@ -336,13 +402,14 @@ export function MemoryOpsPage(props: Record<string, unknown>): ReactNode {
  * 顶条
  * ============================================================ */
 
-function Topbar({ route, resident, query, onQuery, onNav, onLedger }: {
+function Topbar({ route, resident, query, onQuery, onNav, onLedger, onRefresh }: {
   route: Route
   resident: number | null
   query: string
   onQuery: (value: string) => void
   onNav: (route: Route) => void
   onLedger: () => void
+  onRefresh: () => void
 }): ReactNode {
   return h('header', { className: 'mo10-topbar' },
     h('div', { className: 'mo10-brand' }, h('span', { className: 'mo10-mark', 'aria-hidden': 'true' }, MemoryIcon({ size: 13 })), '记忆库'),
@@ -365,6 +432,11 @@ function Topbar({ route, resident, query, onQuery, onNav, onLedger }: {
         'aria-label': '搜索记忆或命令',
         onChange: (event: { target: { value: string } }) => { onQuery(event.target.value) },
       })),
+    h('button', {
+      type: 'button', className: 'mo10-ledgerbtn', onClick: onRefresh,
+      title: '重新扫描磁盘，取最新数据（切回本页时也会自动刷新）',
+      'aria-label': '刷新记忆库数据',
+    }, '刷新'),
     h('button', {
       type: 'button', className: 'mo10-ledgerbtn', onClick: onLedger,
       title: '账本：每请求成本拆成可关的行',
@@ -411,20 +483,60 @@ function badges(items: { label: string; cls: string }[]): ReactNode {
 function TodayView({ ctx }: { ctx: ViewCtx }): ReactNode {
   const { data, counts, act, openLedger, togglePin, pending } = ctx
   const phase: Phase = phaseOf([data.snapshot, data.overview, data.bill, data.misses, data.rhythm], counts.entries === 0 && counts.flow === 0)
-  if (phase !== 'ready') {
-    return StateBlock({
-      phase: phase === 'error' ? 'error' : phase === 'empty' ? 'empty' : 'loading',
-      retry: data.reloadAll,
-      title: phase === 'error' ? '读不到今天的数据' : '现在没有压着的事',
-      text: phase === 'error'
-        ? '桥没有返回数据。库文件还在，重取一次就好。'
-        : '待拍板 0 条、流转中 0 条、待补库 0 条——空态说真话，不凑数。',
-    })
-  }
-
   const bill = data.bill.data
   const rows = bill?.rows ?? []
   const total = bill?.total ?? counts.resident ?? 0
+
+  /*
+   * T0：每请求成本（第一指标，不该需要用户去找）。
+   *
+   * 它必须在 empty 时也露面：这个成本是「每个请求都要付」的，库空不改变它
+   * （框架 171 照付）。早先把「空库」当整页空态、直接 return StateBlock，
+   * 结果连常驻账本一起吞掉——用户只看到「现在没有压着的事」，看不到自己
+   * 每请求在付多少钱，也就无从关掉不需要的部分。
+   */
+  const costStrip = h('section', { className: 'mo10-coststrip', 'aria-label': '每请求常驻成本' },
+    h('div', null,
+      h('div', { className: 'label' }, '每请求常驻成本'),
+      h('div', { className: 'big' }, num(total), ' ', h('small', null, 'tokens / 请求')),
+      h('div', { className: 'label' },
+        counts.injected === null ? '置顶注入段算不出来（—）' : `其中 ${num(counts.injected)} 当前可关`)),
+    h('div', null,
+      StackBar({ segments: rows.map(row => ({ value: row.tokens, color: COST_COLOR[row.id] ?? 'var(--cost-index)' })) }),
+      h('div', { className: 'mo10-legend' },
+        rows.map(row => h('span', { key: row.id },
+          h('span', { className: 'mo10-lg', style: { background: COST_COLOR[row.id] ?? 'var(--cost-index)' } }),
+          row.name, ' ', h('b', null, num(row.tokens)))))),
+    h('div', { className: 'mo10-grow' }),
+    Btn({
+      label: `查看成本明细 · ${num(bill?.closableRows ?? 0)} 行可关 →`,
+      onClick: openLedger,
+      primary: true,
+    }))
+
+  if (phase === 'error' || phase === 'loading') {
+    return StateBlock({
+      phase: phase === 'error' ? 'error' : 'loading',
+      retry: data.reloadAll,
+      title: phase === 'error' ? '读不到今天的数据' : '正在读取今天的数据',
+      text: phase === 'error'
+        ? '桥没有返回数据。库文件还在，重取一次就好。'
+        : '正在从磁盘取快照、总览与账本。',
+    })
+  }
+
+  /* 空库不是「没有成本」：把常驻账本留在首屏，其余说真话不凑数。 */
+  if (phase === 'empty') {
+    return h('div', { className: 'mo10-today' },
+      costStrip,
+      StateBlock({
+        phase: 'empty',
+        retry: data.reloadAll,
+        title: '现在没有压着的事',
+        text: '待拍板 0 条、流转中 0 条、待补库 0 条——但每请求成本照付，见上。',
+      }))
+  }
+
   const items = todayActions({
     snapshot: data.snapshot.data, overview: data.overview.data, bill, inbox: data.inbox.data,
     misses: data.misses.data, rhythm: data.rhythm.data,
@@ -435,35 +547,18 @@ function TodayView({ ctx }: { ctx: ViewCtx }): ReactNode {
   const staleCount = counts.stale
   const fillCount = counts.fillable
   const pendingCount = counts.pending
+  const rejectedSilent = counts.rejectedSilent
 
   return h('div', { className: 'mo10-today' },
-    /* T0：每请求成本（第一指标，不该需要用户去找） */
-    h('section', { className: 'mo10-coststrip', 'aria-label': '每请求常驻成本' },
-      h('div', null,
-        h('div', { className: 'label' }, '每请求常驻成本'),
-        h('div', { className: 'big' }, num(total), ' ', h('small', null, 'tokens / 请求')),
-        h('div', { className: 'label' },
-          counts.injected === null ? '置顶注入段算不出来（—）' : `其中 ${num(counts.injected)} 当前可关`)),
-      h('div', null,
-        StackBar({ segments: rows.map(row => ({ value: row.tokens, color: COST_COLOR[row.id] ?? 'var(--cost-index)' })) }),
-        h('div', { className: 'mo10-legend' },
-          rows.map(row => h('span', { key: row.id },
-            h('span', { className: 'mo10-lg', style: { background: COST_COLOR[row.id] ?? 'var(--cost-index)' } }),
-            row.name, ' ', h('b', null, num(row.tokens)))))),
-      h('div', { className: 'mo10-grow' }),
-      Btn({
-        label: `展开可关的 ${num(bill?.closableRows ?? 0)} 行 →`,
-        onClick: openLedger,
-        primary: true,
-      })),
+    costStrip,
 
     h('div', { className: 'mo10-kpis' },
       kpi('命中率', pct(overview?.kpi.hitRate), '近 30 天 · 观察目标',
         Donut({ value: overview?.kpi.hitRate ?? null, size: 52 })),
       kpi('过期率', pct(overview?.kpi.expireRate), '逐月下降目标',
         Donut({ value: overview?.kpi.expireRate ?? null, size: 52, color: 'var(--status-danger)' })),
-      kpi('待你处理', `${num(pendingCount + staleCount)} 条`, '待拍板 / 待复核',
-        MiniBars({ values: [pendingCount, staleCount, counts.archived], width: 62, height: 30 })),
+      kpi('待你处理', `${num(pendingCount + staleCount + rejectedSilent)} 条`, '待拍板 / 待复核 / 已驳回',
+        MiniBars({ values: [pendingCount, staleCount, rejectedSilent], width: 62, height: 30 })),
       kpi('本周维护', `${num(counts.cards)} 件`, `到期 ${num(retireCount)} · 补库 ${num(fillCount)}`,
         MiniBars({ values: [retireCount, staleCount, fillCount], width: 62, height: 30, color: 'var(--cost-resident)' }))),
 
@@ -475,7 +570,7 @@ function TodayView({ ctx }: { ctx: ViewCtx }): ReactNode {
               '今天没有需要你处理的事 —— 空态说真话，不凑数。')
             : items.map(item => actionRow(item, act)))),
       h('div', { className: 'mo10-rightcol' },
-        panel('每请求成本 · 可关的行', '只展示与建议',
+        panel('每请求成本 · 逐条明细', '只展示与建议',
           h('div', { className: 'mo10-panel-b', style: { paddingTop: 6 } },
             ledgerRows(rows, data, pending, togglePin, openLedger))),
         panel('召回健康', '搜到 ≠ 用到',
@@ -520,13 +615,31 @@ function actionRow(item: ActionItem, act: (button: ActionButton) => void): React
       }))))
 }
 
+/**
+ * 逐 skill 的 description 成本。
+ *
+ * 优先用 `overview.resident.items` 的 catalog 桶——它早就按 skill 拆好了，
+ * 老宿主也一直返回，所以不重启进程也能显示明细；`bill.catalogEntries`
+ * 作为回退（宿主更新后两者一致）。
+ */
+function catalogFrom(data: WorkbenchData): { name: string; tokens: number }[] {
+  const items = data.overview.data?.resident.items ?? []
+  const fromOverview = items
+    .filter(item => item.kind === 'catalog')
+    .map(item => ({ name: item.title, tokens: item.tokens }))
+  const list = fromOverview.length > 0 ? fromOverview : (data.bill.data?.catalogEntries ?? [])
+  return [...list].sort((a, b) => b.tokens - a.tokens)
+}
+
 function ledgerRows(rows: BillView['rows'], data: WorkbenchData, pending: boolean, toggle: (path: string, pinned: boolean) => void, openLedger: () => void): ReactNode {
   const bill = data.bill.data
   const max = Math.max(1, ...rows.map(row => row.tokens))
+  const catalogEntries = catalogFrom(data)
+  const maxSkill = Math.max(1, ...catalogEntries.map(entry => entry.tokens))
   return h('div', null,
     rows.map(row => h('div', { key: row.id, className: `mo10-lrow${row.tokens === 0 ? ' mo10-off' : ''}` },
       h('span', { className: 'mo10-dot', style: { background: COST_COLOR[row.id] ?? 'var(--cost-index)' } }),
-      h('span', { className: 'nm', title: row.name }, row.name),
+      h('span', { className: 'nm', title: `${row.name} · ${row.detail}` }, row.name),
       h('div', { className: 'bar' },
         h('div', { className: 'mo10-tinybar' },
           h('i', { style: { width: `${(row.tokens / max * 100).toFixed(0)}%`, background: COST_COLOR[row.id] ?? 'var(--cost-index)' } }))),
@@ -534,6 +647,18 @@ function ledgerRows(rows: BillView['rows'], data: WorkbenchData, pending: boolea
       row.closable
         ? Btn({ label: '账本', small: true, onClick: openLedger })
         : h('span', { className: 'tk', style: { width: 26, textAlign: 'center' } }, '—'))),
+    /* skill description 逐条：catalog 行通常是常驻前缀里最大的一块，只报总数看不出该关谁。 */
+    catalogEntries.length > 0
+      ? h('div', null,
+        h('div', { className: 'mo10-sec', style: { margin: '12px 0 4px' } }, 'skill description 明细 · 停用对应 skill 即省'),
+        catalogEntries.map(entry => h('div', { key: entry.name, className: 'mo10-lrow' },
+          h('span', { className: 'mo10-dot', style: { background: 'var(--cost-rules)' } }),
+          h('span', { className: 'nm', title: entry.name }, entry.name),
+          h('div', { className: 'bar' },
+            h('div', { className: 'mo10-tinybar' }, h('i', { style: { width: `${(entry.tokens / maxSkill * 100).toFixed(0)}%`, background: 'var(--cost-rules)' } }))),
+          h('span', { className: 'tk' }, num(entry.tokens)),
+          h('span', { className: 'tk', style: { width: 26, textAlign: 'center' } }, '—'))))
+      : null,
     bill !== undefined && bill.pinnedEntries.length > 0
       ? h('div', null,
         h('div', { className: 'mo10-sec', style: { margin: '12px 0 4px' } }, '置顶逐条 · 关掉立刻省'),
@@ -547,7 +672,7 @@ function ledgerRows(rows: BillView['rows'], data: WorkbenchData, pending: boolea
       : null,
     bill !== undefined && rows.length > 0
       ? h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 8, lineHeight: 1.5 } },
-        '只展示与建议，不开放自由配置：skill 与框架要用户去外部调整，置顶是唯一能直接关的行。')
+        'skill 与框架要用户去外部调整（在 Plugins / skills 里停用插件或精简 description）；置顶是唯一能在本面板直接关的行。')
       : null)
 }
 
@@ -587,7 +712,7 @@ function stageName(stage: string): string {
 
 function TodoView({ ctx }: { ctx: ViewCtx }): ReactNode {
   const { data, counts, act, dropCard, openDetail } = ctx
-  const phase: Phase = phaseOf([data.snapshot, data.inbox, data.misses], counts.pending + counts.stale + counts.fillable + counts.flow === 0)
+  const phase: Phase = phaseOf([data.snapshot, data.inbox, data.misses], counts.pending + counts.stale + counts.rejectedSilent + counts.fillable + counts.flow === 0)
   if (phase !== 'ready') {
     return StateBlock({
       phase: phase === 'error' ? 'error' : phase === 'empty' ? 'empty' : 'loading',
@@ -689,7 +814,7 @@ function BoardCardView({ card, act, openDetail }: {
  * ============================================================ */
 
 function LibraryView({ ctx }: { ctx: ViewCtx }): ReactNode {
-  const { data, counts, filter, setFilter, face, setFace, openDetail, togglePin, pending } = ctx
+  const { data, counts, filter, setFilter, face, setFace, openDetail, togglePin, pending, requestCreate } = ctx
   const recallLog = useBridge<RecallLogView>('recallLog', { limit: 50 }, [])
   const phase: Phase = phaseOf([data.snapshot], counts.entries === 0)
   if (phase === 'error') {
@@ -704,13 +829,16 @@ function LibraryView({ ctx }: { ctx: ViewCtx }): ReactNode {
   const rows = libraryRows(entries, filter, face === 'cost' ? 'cost' : 'content')
   if (counts.entries === 0 && filter.query === '' && filter.domain === 'all') {
     return h('div', { className: 'mo10-lib' },
-      h('div', { className: 'mo10-subbar' }, h('h2', null, '我到底有什么？')),
+      h('div', { className: 'mo10-subbar' }, h('h2', null, '我到底有什么？'),
+        /* 空库也要能写第一条：没有这个入口，空态就是死胡同。 */
+        Btn({ label: '＋ 记一条', primary: true, small: true, onClick: requestCreate })),
       h(VisibilityExplainer, { ctx }))
   }
 
   return h('div', { className: 'mo10-lib' },
     h('div', { className: 'mo10-subbar' },
       h('h2', null, '我到底有什么？'),
+      Btn({ label: '＋ 记一条', primary: true, small: true, onClick: requestCreate }),
       h('div', { className: 'mo10-seg', role: 'tablist', 'aria-label': '库视图' },
         ([['content', '内容面'], ['cost', '成本面'], ['recall', '召回面'], ['compare', '对照']] as [Face, string][]).map(([id, label]) => h('button', {
           key: id,
@@ -733,13 +861,13 @@ function LibraryView({ ctx }: { ctx: ViewCtx }): ReactNode {
             h(LibraryList, { rows, openDetail }),
             h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, overflow: 'auto' } },
               h(CostMap, { stats, ctx }),
-              panel('每请求成本 · 可关的行', '只展示与建议',
+              panel('每请求成本 · 逐条明细', '只展示与建议',
                 h('div', { className: 'mo10-panel-b', style: { paddingTop: 6 } },
                   ledgerRows(data.bill.data?.rows ?? [], data, pending, togglePin, ctx.openLedger)))))
           : face === 'cost'
             ? h('div', { className: 'mo10-costpane' },
               h(CostMap, { stats, ctx }),
-              panel('每请求成本 · 可关的行', '只展示与建议',
+              panel('每请求成本 · 逐条明细', '只展示与建议',
                 h('div', { className: 'mo10-panel-b', style: { paddingTop: 6 } },
                   ledgerRows(data.bill.data?.rows ?? [], data, pending, togglePin, ctx.openLedger))))
             : h(LibraryList, { rows, openDetail })))
@@ -1429,8 +1557,9 @@ function visibilityList(why: WhyNotVisibleView | undefined, entry: EntryView, ct
  * 账本抽屉 / 驳回对话框
  * ============================================================ */
 
-function LedgerDrawer({ bill, pending, onClose, onToggle }: {
+function LedgerDrawer({ bill, catalog, pending, onClose, onToggle }: {
   bill: BillView | undefined
+  catalog: { name: string; tokens: number }[]
   pending: boolean
   onClose: () => void
   onToggle: (path: string, pinned: boolean) => void
@@ -1460,7 +1589,19 @@ function LedgerDrawer({ bill, pending, onClose, onToggle }: {
         h('div', { className: 'mo10-tinybar' }, h('i', { style: { width: `${(row.tokens / max * 100).toFixed(0)}%`, background: COST_COLOR[row.id] ?? 'var(--cost-index)' } })),
         h('div', { className: 'meta' },
           h('span', null, row.note),
+          h('span', null, row.detail),
           h('span', null, `30 天被引用：${row.cites === null ? '—（不适用）' : num(row.cites)}`)))),
+      catalog.length > 0
+        ? h('div', null,
+          h('div', { className: 'mo10-sec', style: { marginTop: 4 } }, 'skill description 明细 · 停用对应 skill 即省'),
+          catalog.map(entry => h('div', { key: entry.name, className: 'mo10-drow' },
+            h('div', { className: 'top' },
+              h('span', { className: 'mo10-dot', style: { background: 'var(--cost-rules)' } }),
+              h('span', { className: 'nm', title: entry.name }, entry.name),
+              h('span', { className: 'tk' }, num(entry.tokens))),
+            h('div', { className: 'meta' },
+              h('span', null, '在 Plugins / skills 里停用这个 skill 或精简它的 description，即可省下这些 tokens')))))
+        : null,
       bill !== undefined && bill.pinnedEntries.length > 0
         ? h('div', null,
           h('div', { className: 'mo10-sec', style: { marginTop: 4 } }, '置顶逐条 · 关掉立刻省'),
@@ -1648,5 +1789,102 @@ function ClassifyDialog({ path, mode, project, branch, knowledgeKind, onProject,
       h('div', { style: { marginTop: 12, display: 'flex', gap: 8 } },
         Btn({ label: '取消', onClick: onCancel }),
         Btn({ label: '确认归类', primary: true, disabled: !ready, onClick: onConfirm }))))
+  )
+}
+
+/**
+ * 「记一条」对话框：手动新建一条记忆，默认落到本工作域。
+ *
+ * 与「归类」共享 `FIELD_STYLE`、与「驳回 / 删除」共享抽屉结构。
+ * 落点预览必须显示：作用域是从目录推出来的，写错目录的后果是
+ * **写完自己看不见**（可见性诊断里最常见的三类问题之一）。
+ */
+function ComposeDialog({ scope, project, branch, kind, title, body, onScope, onProject, onBranch, onKind, onTitle, onBody, onCancel, onConfirm }: {
+  scope: 'work' | 'personal'
+  project: string
+  branch: string
+  kind: string
+  title: string
+  body: string
+  onScope: (value: 'work' | 'personal') => void
+  onProject: (value: string) => void
+  onBranch: (value: string) => void
+  onKind: (value: string) => void
+  onTitle: (value: string) => void
+  onBody: (value: string) => void
+  onCancel: () => void
+  onConfirm: () => void
+}): ReactNode {
+  const work = scope === 'work'
+  const ready = title.trim() !== '' && (!work || (project.trim() !== '' && branch.trim() !== ''))
+  const dir = work
+    ? `work/${project.trim() === '' ? '…' : project.trim()}/${branch.trim() === '' ? '…' : branch.trim()}`
+    : 'personal/notes'
+  return h('div', { className: 'mo10-overlay', onClick: onCancel, role: 'presentation' },
+    h('aside', {
+      className: 'mo10-drawer', style: { width: 'min(520px,94vw)' }, role: 'dialog', 'aria-modal': 'true', 'aria-label': '记一条',
+      onClick: (event: { stopPropagation(): void }) => { event.stopPropagation() },
+    },
+    h('div', { className: 'mo10-drawer-h' }, h('h3', null, '记一条'), Btn({ label: '取消', small: true, onClick: onCancel })),
+    h('div', { className: 'mo10-drawer-b' },
+      h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-sm)', lineHeight: 1.6 } },
+        '直接落成档案（已确认），不是写进 INBOX 记录流。落点由作用域决定——写错目录，它在当前会话里就看不见。'),
+      h('div', { style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 10 } },
+        h('label', null,
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '标题（会变成文件名）'),
+          h('input', {
+            type: 'text', value: title, 'aria-label': '标题', placeholder: '例：提交前先跑 pnpm typecheck',
+            style: FIELD_STYLE,
+            onChange: (event: { target: { value: string } }) => { onTitle(event.target.value) },
+          })),
+        h('label', null,
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '作用域'),
+          h('select', {
+            value: scope, 'aria-label': '作用域', style: { ...FIELD_STYLE, height: 34 },
+            onChange: (event: { target: { value: string } }) => { onScope(event.target.value as 'work' | 'personal') },
+          },
+          h('option', { value: 'work' }, '本工作域（项目 / 分支）'),
+          h('option', { value: 'personal' }, '个人域'))),
+        work
+          ? h('div', { style: { display: 'flex', gap: 10 } },
+            h('label', { style: { flex: 1 } },
+              h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '项目'),
+              h('input', {
+                type: 'text', value: project, 'aria-label': '项目名', placeholder: '例：memory-ops-dsh',
+                style: FIELD_STYLE,
+                onChange: (event: { target: { value: string } }) => { onProject(event.target.value) },
+              })),
+            h('label', { style: { flex: 1 } },
+              h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '分支'),
+              h('input', {
+                type: 'text', value: branch, 'aria-label': '分支名', placeholder: '例：main',
+                style: FIELD_STYLE,
+                onChange: (event: { target: { value: string } }) => { onBranch(event.target.value) },
+              })))
+          : null,
+        h('label', null,
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '知识类型（进 _shared 时要看它）'),
+          h('select', {
+            value: kind, 'aria-label': '知识类型', style: { ...FIELD_STYLE, height: 34 },
+            onChange: (event: { target: { value: string } }) => { onKind(event.target.value) },
+          },
+          h('option', { value: 'convention' }, 'convention · 约定 / 规则'),
+          h('option', { value: 'mechanism' }, 'mechanism · 机制'),
+          h('option', { value: 'architecture' }, 'architecture · 架构'),
+          h('option', { value: 'mapping' }, 'mapping · 映射'),
+          h('option', { value: 'contract' }, 'contract · 契约'))),
+        h('label', null,
+          h('div', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginBottom: 5 } }, '正文（可选）'),
+          h('textarea', {
+            value: body, 'aria-label': '正文', rows: 5,
+            placeholder: '写清楚「做什么 / 为什么 / 例外」；空着也能先记标题。',
+            style: { ...FIELD_STYLE, height: 'auto', minHeight: 96, padding: '8px 10px', resize: 'vertical' },
+            onChange: (event: { target: { value: string } }) => { onBody(event.target.value) },
+          }))),
+      h('p', { className: 'mo10-muted', style: { fontSize: 'var(--fs-xs)', marginTop: 10, overflowWrap: 'anywhere' } },
+        '将写入：', h('code', null, `${dir}/<标题>.md`)),
+      h('div', { style: { marginTop: 12, display: 'flex', gap: 8 } },
+        Btn({ label: '取消', onClick: onCancel }),
+        Btn({ label: '记下来', primary: true, disabled: !ready, onClick: onConfirm }))))
   )
 }

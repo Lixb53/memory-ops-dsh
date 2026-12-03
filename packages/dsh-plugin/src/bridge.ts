@@ -101,6 +101,8 @@ export const ROUTES: Readonly<Record<string, RouteSpec>> = {
   deleteEntry: { method: 'POST', run: (a, b) => a.deleteEntry(b as never) },
   // 归类 / 移动：把条目搬进目标分支目录（可见性诊断的「治病」动作）
   reclassifyEntry: { method: 'POST', run: (a, b) => a.reclassifyEntry(b as never) },
+  // 人手动新建一条记忆：面板「记一条规则」的唯一写入口（投递口只写 INBOX）
+  createMemory: { method: 'POST', run: (a, b) => a.createMemory(b as never) },
   keep: { method: 'POST', run: (a, b) => a.keep(b as never) },
   batchArchive: { method: 'POST', run: (a, b) => a.batchArchive(b as never) },
   // —— 未命中 ——

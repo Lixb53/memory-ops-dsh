@@ -60,6 +60,34 @@ export async function deleteEntry(path: string, reason: string): Promise<void> {
 }
 
 /**
+ * 人手动新建一条记忆（「记一条规则」）。
+ *
+ * 与投递（`capture`）的区别必须在实现里守住：捕获只写 INBOX 记录流，
+ * 这里直接落成档案条目（`status = confirmed`，人写的规则就是拍过板）。
+ * 落点：project 与 branch 都不给 = 个人域；给 project 就必须给 branch。
+ */
+export async function createMemory(input: {
+  title: string
+  body?: string
+  project?: string
+  branch?: string
+  knowledgeKind?: string
+}): Promise<void> {
+  const title = (input.title ?? '').trim()
+  if (title === '') throw new Error('标题不能为空：一句话说清这条规则')
+  const project = (input.project ?? '').trim()
+  const branch = (input.branch ?? '').trim()
+  if (project !== '' && branch === '') throw new Error('工作域必须给分支名（跨分支共享请用 _shared）')
+  await call('createMemory', {
+    title,
+    body: input.body ?? '',
+    project,
+    branch,
+    knowledgeKind: input.knowledgeKind,
+  })
+}
+
+/**
  * 归类 / 移动：把条目搬进目标分支目录。
  *
  * 作用域是从路径推出来的，所以「看不见」的根因常在路径上；这是唯一能治的动作。

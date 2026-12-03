@@ -1843,6 +1843,71 @@ function createMemoryActions({ store, now }) {
       return { moved };
     });
   }
+  async function createMemory({ title, body = "", project = "", branch = "", knowledgeKind, session = "plugin" }) {
+    const name2 = String(title ?? "").trim();
+    if (name2 === "") {
+      return {
+        ok: false,
+        kind: "invalid-input",
+        error: "\u6807\u9898\u4E0D\u80FD\u4E3A\u7A7A",
+        hint: "\u4E00\u53E5\u8BDD\u8BF4\u6E05\u8FD9\u6761\u89C4\u5219\uFF0C\u4F8B\uFF1A\u300C\u63D0\u4EA4\u524D\u5148\u8DD1 pnpm typecheck\u300D\u3002"
+      };
+    }
+    const text = String(body ?? "");
+    const privacy = inspectText(`${name2}
+${text}`);
+    if (privacy.blocked) {
+      return {
+        ok: false,
+        kind: "blocked",
+        blocked: true,
+        reason: privacy.reason,
+        masked: privacy.masked,
+        audit: auditRecord(name2, privacy.findings),
+        hint: "\u547D\u4E2D\u9690\u79C1\u95F8\u95E8\uFF0C\u5DF2\u62D2\u5199\u3002\u53EF\u7528\u8131\u654F\u540E\u7684\u6587\u672C\u91CD\u5B58\u3002"
+      };
+    }
+    return guard(async () => {
+      const projectName = String(project ?? "").trim();
+      const branchName = String(branch ?? "").trim();
+      if (projectName !== "" && branchName === "") {
+        throw new Error("\u5DE5\u4F5C\u57DF\u5FC5\u987B\u7ED9\u5206\u652F\u540D\uFF08\u8DE8\u5206\u652F\u5171\u4EAB\u8BF7\u7528 _shared\uFF09");
+      }
+      const date = new Date(now()).toISOString().slice(0, 10);
+      const dir = projectName === "" ? "personal/notes" : branchName === "_shared" ? `work/${projectName}/_shared` : `work/${projectName}/${branchName}`;
+      const slug = slugOf(name2, date);
+      const kind = knowledgeKind === void 0 ? "" : String(knowledgeKind).trim();
+      let created;
+      for (let attempt = 0; attempt < 5 && created === void 0; attempt += 1) {
+        const relPath = attempt === 0 ? `${dir}/${slug}.md` : `${dir}/${slug}-${attempt + 1}.md`;
+        try {
+          created = await store.createEntry({
+            relPath,
+            frontmatter: {
+              title: name2,
+              /** 条目类型：人写下的规则 = principle（界面按 origin G1 仍显示「事实」层级）。 */
+              kind: "principle",
+              layer: "l2",
+              status: "confirmed",
+              confidence: 0.9,
+              origin: "G1",
+              created: date,
+              updated: date,
+              /** `_shared` 准入只看这个字段，必须原样带上。 */
+              ...kind === "" ? {} : { knowledgeKind: kind }
+            },
+            body: text
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!message.includes("\u5DF2\u5B58\u5728")) throw error;
+        }
+      }
+      if (created === void 0) throw new Error(`\u540C\u540D\u6761\u76EE\u592A\u591A\uFF0C\u6362\u4E2A\u6807\u9898\u518D\u8BD5\uFF08${dir}/${slug}\uFF09`);
+      await store.appendEvent({ session, kind: "create", ids: [created.id], query: name2.slice(0, 60) });
+      return { created: { id: created.id, path: created.path, title: created.title } };
+    });
+  }
   async function batchArchive({ paths = [], reason = "\u6279\u91CF\u9000\u5F79", session = "plugin" }) {
     const archived = [];
     const failed = [];
@@ -1862,9 +1927,14 @@ function createMemoryActions({ store, now }) {
     archive,
     deleteEntry,
     reclassifyEntry,
+    createMemory,
     keep,
     batchArchive
   };
+}
+function slugOf(title, stamp) {
+  const cleaned = title.replace(/[\\/:*?"<>|#%\r\n\t]+/g, "-").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  return cleaned === "" ? `note-${stamp}` : cleaned;
 }
 
 // ../core/src/actions/inbox.ts
@@ -2344,6 +2414,7 @@ function createV10Actions({ store, now }) {
       const cites = citeCountsSince(events, since);
       const frame = SKILL_CATALOG_FRAME_TOKENS;
       const catalog = skillDescriptions.reduce((sum, skill) => sum + (skill.descriptionTokens ?? 0), 0);
+      const catalogEntries = skillDescriptions.map((skill) => ({ name: skill.name, tokens: skill.descriptionTokens ?? 0 })).filter((entry) => entry.tokens > 0).sort((a, b) => b.tokens - a.tokens);
       const pinnedEntries = entries.filter((entry) => entry.pinned);
       const pinnedCites = pinnedEntries.reduce((sum, entry) => sum + (cites.get(entry.id) ?? 0), 0);
       const pinnedRows = pinnedEntries.map((entry) => ({
@@ -2384,6 +2455,8 @@ function createV10Actions({ store, now }) {
       ];
       return {
         rows,
+        /** 逐 skill 明细：把「skill descriptions」那一行的 423 tokens 拆到每个 skill。 */
+        catalogEntries,
         total: frame + catalog + pinnedTokens,
         budget: RESIDENT_TOKEN_BUDGET,
         pinnedBudget: PINNED_MAX_TOKENS,
@@ -3181,6 +3254,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     archive,
     deleteEntry,
     reclassifyEntry,
+    createMemory,
     keep,
     batchArchive
   } = memoryActions;
@@ -3212,6 +3286,7 @@ function createActions({ store, now = () => Date.now(), readExternal }) {
     archive,
     deleteEntry,
     reclassifyEntry,
+    createMemory,
     keep,
     batchArchive,
     misses,
@@ -4114,6 +4189,8 @@ var ROUTES = {
   deleteEntry: { method: "POST", run: (a, b) => a.deleteEntry(b) },
   // 归类 / 移动：把条目搬进目标分支目录（可见性诊断的「治病」动作）
   reclassifyEntry: { method: "POST", run: (a, b) => a.reclassifyEntry(b) },
+  // 人手动新建一条记忆：面板「记一条规则」的唯一写入口（投递口只写 INBOX）
+  createMemory: { method: "POST", run: (a, b) => a.createMemory(b) },
   keep: { method: "POST", run: (a, b) => a.keep(b) },
   batchArchive: { method: "POST", run: (a, b) => a.batchArchive(b) },
   // —— 未命中 ——

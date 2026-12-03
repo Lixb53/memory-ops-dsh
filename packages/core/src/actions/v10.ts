@@ -97,6 +97,18 @@ export function createV10Actions({ store, now }: ActionContext) {
       const cites = citeCountsSince(events, since)
       const frame = SKILL_CATALOG_FRAME_TOKENS
       const catalog = skillDescriptions.reduce((sum, skill) => sum + (skill.descriptionTokens ?? 0), 0)
+      /**
+       * 逐 skill 的 description 成本明细。
+       *
+       * 为什么账本要把它拆到「每个 skill 一行」：`catalog` 那一行通常是常驻前缀里
+       * **最大的一块**（本机 423 / 652），只报一个总数，用户根本看不出是哪几个
+       * skill 在吃钱，也就无从决定「这几个我到底需不需要」。拆开之后，「关掉哪个
+       * skill / 停用哪个插件能省多少」才变成可执行的判断，而不是一个抽象数字。
+       */
+      const catalogEntries = skillDescriptions
+        .map(skill => ({ name: skill.name, tokens: skill.descriptionTokens ?? 0 }))
+        .filter(entry => entry.tokens > 0)
+        .sort((a, b) => b.tokens - a.tokens)
       const pinnedEntries = entries.filter(entry => entry.pinned)
       const pinnedCites = pinnedEntries.reduce((sum, entry) => sum + (cites.get(entry.id) ?? 0), 0)
       /**
@@ -129,6 +141,8 @@ export function createV10Actions({ store, now }: ActionContext) {
       ]
       return {
         rows,
+        /** 逐 skill 明细：把「skill descriptions」那一行的 423 tokens 拆到每个 skill。 */
+        catalogEntries,
         total: frame + catalog + pinnedTokens,
         budget: RESIDENT_TOKEN_BUDGET,
         pinnedBudget: PINNED_MAX_TOKENS,

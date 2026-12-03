@@ -139,6 +139,8 @@ export interface SnapshotView {
   knownProjects: string[]
   projectScoped: boolean
   project: string | null
+  /** 会话作用域解析：只有请求带了 cwd 才非 null（「记一条」用它预填项目 / 分支）。 */
+  scope: { project: string | null; branch: string | null; label: string } | null
   domain: string | null
   entries: EntryView[]
   stats: StatsView
@@ -497,6 +499,8 @@ export interface BillRowView {
 
 export interface BillView {
   rows: BillRowView[]
+  /** 逐 skill 的 description 成本明细（按 tokens 降序）。把 catalog 行拆开，供用户判断停用哪个 skill。 */
+  catalogEntries: { name: string; tokens: number }[]
   total: number
   budget: number
   pinnedBudget: number

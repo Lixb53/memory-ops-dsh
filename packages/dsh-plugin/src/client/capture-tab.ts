@@ -155,7 +155,14 @@ export function CapturePane(): ReactNode {
       })
   }
 
-  return createElement('div', { className: 'dmo-capture' },
+  return createElement('div', { className: 'dmo-capture-pane' },
+    // 输入卡：类型签 + 输入框 + 提示 + 动作，单独收在一张卡里；
+    // 「刚刚捕获」与底部说明是卡外的兄弟节点，靠 pane 的 flex gap 排版。
+    // ⚠️ 外层必须是 .dmo-capture-pane：尺寸/颜色令牌（--s*、--t*、--r-*、--accent）
+    // 只在 :where(.dmo-root, .dmo-session, .dmo-capture-pane, ...) 上定义。
+    // 早先直接以 .dmo-capture 作为根，令牌全部解析失败 → 间距塌成 0、
+    // 药丸退化成连排文字、按钮没了内边距，整块面板「乱糟糟」。
+    createElement('div', { className: 'dmo-capture' },
     // 类型药丸：比下拉少一次点击，且五个类型常驻可见
     createElement('div', { className: 'dmo-types', role: 'group', 'aria-label': '记录类型' },
       KINDS.map(item => createElement(Chip, {
@@ -190,7 +197,7 @@ export function CapturePane(): ReactNode {
       undo === null
         ? createElement('span', { className: 'dmo-row-sub', style: { marginTop: 0 } },
           `${count(text.length)} 字`)
-        : createElement(Button, { small: true, disabled: busy, onClick: undoLast }, `撤销 ${seconds}s`)),
+        : createElement(Button, { small: true, disabled: busy, onClick: undoLast }, `撤销 ${seconds}s`))),
 
     // 结果反馈：隐私拦截必须解释清楚「为什么拒」，并给脱敏后的可用文本
     result === null ? null : result.ok
