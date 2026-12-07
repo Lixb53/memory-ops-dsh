@@ -11,12 +11,14 @@
 |---|---|---|
 | Node | **≥ 22.19** | `--experimental-strip-types` 在 Node 26 已移除、Node 18 不存在；两端都跑不起 core 测试 |
 | pnpm | 见 `package.json` 的 `packageManager` | 版本由该字段决定，**不要**在 CI 或本地另写一份（会触发 `ERR_PNPM_BAD_PM_VERSION`） |
+| DSH | 满足插件的 `engines.dsh`（`>=0.2.0-rc.2 \|\| >=0.2.1-rc.5`） | 不满足时安装与启用会被兼容性检查拦下；当前 0.2.2-rc.5 可装 |
 | 位置 | 真相源默认 `~/.memory-ops/` | 可用 `MEMORY_OPS_ROOT` 指向别处；与 `~/.dsh` 同级，**不在 `.dsh` 内部** |
 
 ### 方式 A · 从 GitHub 直装（推荐，换机器最省事）
 
-**第 1 步：设代理。** DSH 拉的是 `codeload.github.com`，直连会报 `os error 10054`
-（远程主机强迫关闭了一个现有的连接）。必须在**启动 DSH 的那个终端**里设，端口改成你代理软件里的。
+**第 1 步：设代理。** DSH 拉的是 `codeload.github.com`，直连不通时会报 `os error 10054`
+（远程主机强迫关闭了一个现有的连接）。在**启动 DSH 的那个终端**里设，端口改成你代理软件里的；
+也可以把同样两行写进 `$DSH_HOME/.env`（已导出的环境变量优先于该文件）。
 
 ```bash
 # macOS（zsh / bash）
@@ -30,20 +32,29 @@ $env:HTTPS_PROXY = 'http://127.0.0.1:7897'
 $env:HTTP_PROXY  = 'http://127.0.0.1:7897'
 ```
 
-> 两个系统共同的坑：**只配「系统代理」不够**。git 不读系统设置，只读环境变量；
-> 浏览器能开 GitHub 会误导你以为网络没问题。
+> 两个系统共同的坑：**只配「系统代理」不够**。git 与 DSH 只读环境变量（或 `.env`），
+> 不读系统设置；浏览器能开 GitHub 会误导你以为网络没问题。
 
-**第 2 步：Plugins → Add plugin 粘贴**
-
-```
-github:Lixb53/memory-ops-dsh#path:packages/dsh-plugin
-```
-
-要可复现的定版就钉到 commit（`#path:` 必须在 `&` 之前）：
+**第 2 步：「插件」（Plugins）→「添加插件」（Add plugin）粘贴**
 
 ```
-github:Lixb53/memory-ops-dsh#path:packages/dsh-plugin&<40位commit>
-git+https://github.com/Lixb53/memory-ops-dsh.git#path:packages/dsh-plugin&<40位commit>
+github:Lixb53/memory-ops-dsh#path:/packages/dsh-plugin
+```
+
+要可复现的定版就钉到 commit（40 位 SHA；commit 与 `path:` 顺序不限）：
+
+```
+github:Lixb53/memory-ops-dsh#<40位commit>&path:/packages/dsh-plugin
+git+https://github.com/Lixb53/memory-ops-dsh.git#<40位commit>&path:/packages/dsh-plugin
+```
+
+装完点「立即启用」（或在插件页打开开关）。**同名包只能有一个来源**：装 GitHub 版前先移除
+本地 `link:` 版。Git 直装不显示「版本」区块，升级 = 移除后按本方式重装（或钉新 commit）。
+
+也可以在终端直接装：
+
+```bash
+dsh plugin --profile desktop add "github:Lixb53/memory-ops-dsh#path:/packages/dsh-plugin"
 ```
 
 ### 方式 B · 从本地目录安装（改代码时用，装的是软链）
@@ -58,7 +69,7 @@ cd ~/Desktop/dsh/memory-ops-dsh && pnpm install && pnpm build
 cd G:\memory-ops-dsh; pnpm install; pnpm build
 ```
 
-然后 Plugins → Add plugin 填**绝对路径**（`~` 在 macOS 上可能不展开）：
+然后 **「插件」→「添加插件」** 填**绝对路径**（`~` 在 macOS 上可能不展开）：
 
 | 系统 | 该填的内容 |
 |---|---|
@@ -80,27 +91,30 @@ DSH 记成 `link:` 依赖。**改了源码要重新 `pnpm build` 并刷新页面
 
 ### 验证装好了
 
-| 检查 | 期望（v9 基线） |
+| 检查 | 期望（v10） |
 |---|---|
-| 4 个表面都在 | 侧栏「记忆库」面板 · 会话「记忆」tab · 右侧「快速捕获」· `/remember` 命令 |
-| 5 个分区可切 | 今天 / 记一条 / 待办 / 记忆 / 库健康 |
-| `GET /api/dsh-memory-ops/healthCheck` | `{ ok: true, root: "…", routes: 34 }`（v10 目标 39，见 [`api.md §2.7`](api.md)） |
+| 4 个表面都在 | 侧栏「记忆库」工作台 · 会话「记忆」tab · 右侧「快速捕获」· `/remember` 命令 |
+| 4 个工作面可切 | 今天 / 待办 / 库 / 节律；左轨底部常驻「账本条」，点开是抽屉 |
+| `GET /api/dsh-memory-ops/healthCheck` | `{ ok: true, root: "…", routes: <实时键数> }`（见 [`api.md`](api.md)） |
 | 顶条第一格 | 显示常驻前缀 tokens（不是「0 篇笔记」） |
-| 写一条试试 | 记一条 → 出现在「最近记的」→ 待办页可见 |
+| 写一条试试 | `/remember` 或投递口记一条 → 记录流出现 → 待办页可见 |
 
-> v10 的目标形态（4 工作面 + 3 投递口、账本、证据链）**尚未实现**，验证清单以 v9 为准。
+> v10 已随插件发布：一个工作台 + 三个投递口，4 工作面 + 常驻账本 + 详情（双时间轴 /
+> 证据链 / 可见性诊断）。契约见 [`ui.md`](ui.md)。
 
 ### 更新
 
 | 安装方式 | 更新动作 |
 |---|---|
-| GitHub 直装（未钉 commit） | Plugins 里移除再按方式 A 重装；或改钉新 commit |
+| GitHub 直装（未钉 commit） | 「插件」里移除再按方式 A 重装（重新解析默认分支 HEAD） |
+| GitHub 直装（钉了 commit） | 移除，换成新 commit 的 spec 重装 |
 | 本地目录（`link:`） | `pnpm install; pnpm build`，然后**刷新页面** |
+| 插件索引（发现页） | 在插件页按「更新」 |
 | 数据 | 更新不动 `~/.memory-ops/`；schema v2 向后兼容 v1（老条目靠 `repairMeta` 补字段） |
 
 ### 卸载
 
-1. Plugins 里移除 `dsh-memory-ops`（摘掉 4 个表面与 2 个工具）；
+1. 「插件」里移除 `@memory-ops/dsh-plugin`（摘掉 4 个表面与 2 个工具）；
 2. **数据默认保留**在 `~/.memory-ops/`（卸载插件不该删记忆）；要彻底清掉，手动删该目录；
 3. 若从本地目录装过，`node_modules` 里的 `link:` 记录随移除一起消失。
 

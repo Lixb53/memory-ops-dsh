@@ -114,7 +114,7 @@ hypothesis ──重复≥2──> observed ──重复≥3且无反驳──> 
 ```bash
 pnpm install
 pnpm build          # 构建插件产物（产物已入库，见下）
-pnpm test           # core 266 + 插件 143 项测试
+pnpm test           # core + 插件两套测试
 pnpm typecheck
 ```
 
@@ -137,9 +137,15 @@ pnpm typecheck
 
 #### A · 从 GitHub 直接安装（推荐，换机器最省事）
 
-**第 1 步：设代理。** DSH 拉的是 `codeload.github.com`，直连会报
-`os error 10054` / `远程主机强迫关闭了一个现有的连接`。
-必须在**启动 DSH 的那个终端**里设，端口改成你自己代理软件里的。
+宿主经 git 安装时只解出仓库里的 `packages/dsh-plugin/`：`lib/` 产物已入库，
+所以宿主侧**不需要**再跑 `pnpm install` / `build`。
+
+插件声明了 `engines.dsh`（`>=0.2.0-rc.2 || >=0.2.1-rc.5`）；DSH 版本不满足时，
+安装与启用会被兼容性检查拦下，升级 DSH 即可。
+
+**第 1 步：确认代理。** DSH 拉包走 `codeload.github.com`。网络直连不上时
+（典型报错 `os error 10054` / `远程主机强迫关闭了一个现有的连接`），
+在**启动 DSH 的那个终端**里设，端口改成你自己代理软件里的。
 
 *macOS（zsh / bash）*
 
@@ -155,26 +161,43 @@ $env:HTTPS_PROXY = 'http://127.0.0.1:7897'
 $env:HTTP_PROXY  = 'http://127.0.0.1:7897'
 ```
 
-> 两个系统共同的坑：**只配「系统代理」不够**，git 不读系统设置，只读环境变量。
-> 浏览器能开 GitHub 会误导你以为网络没问题。
+> 不想每次开终端都设？把同样两行写进 `$DSH_HOME/.env`（本机 `G:\dsh-env\home\.env`），
+> DSH 启动时读它；已导出的环境变量优先于该文件。
+> 两个系统共同的坑：**只配「系统代理」不够**——git 与 DSH 都只读环境变量（或 `.env`），
+> 不读操作系统代理设置。浏览器能开 GitHub 会误导你以为网络没问题。
 
-**第 2 步：在 DSH 侧栏 Plugins → Add plugin 粘贴**
+**第 2 步：侧栏「插件」（Plugins）→「添加插件」（Add plugin）粘贴 spec**
 
-```
-github:Lixb53/memory-ops-dsh#path:packages/dsh-plugin
-```
-
-要可复现的定版，就钉到某个 commit：
+装默认分支的最新版：
 
 ```
-github:Lixb53/memory-ops-dsh#path:packages/dsh-plugin&<40位commit>
+github:Lixb53/memory-ops-dsh#path:/packages/dsh-plugin
 ```
 
-`#path:` 必须在 `&` 之前。也可以直接用 git URL 形式：
+要可复现的定版，就钉到某个 commit（40 位 SHA）：
 
 ```
-git+https://github.com/Lixb53/memory-ops-dsh.git#path:packages/dsh-plugin&<40位commit>
+github:Lixb53/memory-ops-dsh#<40位commit>&path:/packages/dsh-plugin
 ```
+
+也可以直接用 git URL 形式：
+
+```
+git+https://github.com/Lixb53/memory-ops-dsh.git#<40位commit>&path:/packages/dsh-plugin
+```
+
+`#` 后面是 pnpm 的 git 片段参数：commit 与 `path:` 用 `&` 连接，**顺序不限**
+（`#path:...&<commit>` 同样装得上）。未钉 commit 时，`pnpm-lock.yaml` 会把这次安装
+钉在当前提交上；profile 的 `package.json` 记的是 `github:` spec 本身。
+
+也可以在终端直接装（等价于上面的界面操作）：
+
+```bash
+dsh plugin --profile desktop add "github:Lixb53/memory-ops-dsh#path:/packages/dsh-plugin"
+```
+
+装完对话框给「立即启用」；关掉了也可以在插件页把 `@memory-ops/dsh-plugin` 的开关打开。
+**同一个包名只能有一个来源**：以前装过本地 `link:` 版的，先在插件页移除它，再按 A 装。
 
 #### B · 从本地目录安装（改代码时用；装的是软链）
 
@@ -192,7 +215,7 @@ cd G:\memory-ops-dsh
 pnpm install; pnpm build
 ```
 
-然后 **Plugins → Add plugin** 填**绝对路径**（`~` 在 macOS 上可能不展开，写完整路径）：
+然后 **「插件」→「添加插件」** 填**绝对路径**（`~` 在 macOS 上可能不展开，写完整路径）：
 
 | 系统 | 该填的内容 |
 |---|---|
@@ -200,6 +223,18 @@ pnpm install; pnpm build
 | Windows | `G:\memory-ops-dsh\packages\dsh-plugin` |
 
 DSH 会记成 `link:` 依赖，源码改了要重新 `pnpm build` **并刷新页面**。
+
+#### 升级 / 换版本
+
+| 安装方式 | 动作 |
+|---|---|
+| GitHub 直装（未钉 commit） | 插件页移除，再按 A 重装（重新解析默认分支 HEAD） |
+| GitHub 直装（钉了 commit） | 移除，换成新 commit 的 spec 重装 |
+| 本地 `link:` | 改完源码 `pnpm build`，再刷新页面 |
+| 插件索引（发现页） | 在插件页按「更新」 |
+
+> 手工 Git 直装的组合包在插件页**不显示「版本」区块**（DSH 只给注册表安装提供新版本检查），
+> 更新就是移除后重装；要固定版本就钉 commit。
 
 > **完整版安装说明**（含确认、更新、卸载、各系统路径对照）
 > 见 [`docs/manual.md`](docs/manual.md) §负二。
@@ -215,16 +250,14 @@ DSH 会记成 `link:` 依赖，源码改了要重新 `pnpm build` **并刷新页
 - CI 会在构建后比对 `git status`，**改了源码却没提交产物会直接失败**，
   防止入库产物静默过期。
 
-安装后你会得到 **4 个表面**：
+安装后你会得到 **4 个表面**（缺一个就是宿主没读到 patch，插件页会带异常标签）：
 
 | 表面 | 宿主扩展点 |
 |---|---|
-| 侧栏记忆面板（内含 5 分区） | `sidebar.panellist` + `main` |
+| 侧栏记忆工作台（4 工作面 + 账本 + 详情） | `sidebar.panellist` + `main` |
 | 会话记忆 tab | `conversation.view` |
 | 右侧栏快速捕获 | `sidebarRightTabs` + `sidebar.right.pane.tab` |
 | `/remember` 命令 | `inputTriggers.registerSource` |
-
-**5 个分区**：今天 / 记一条 / 待办 / 记忆 / 库健康。
 
 > **界面版本**：主面板自 v10（2026-11-29）起是**一个工作台 + 三个投递口**：
 > 今天 / 待办 / 库 / 节律 四个工作面 + 常驻账本 + 详情（双时间轴 / 证据链 / 可见性诊断），
