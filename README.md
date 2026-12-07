@@ -197,7 +197,10 @@ dsh plugin --profile desktop add "github:Lixb53/memory-ops-dsh#path:/packages/ds
 ```
 
 装完对话框给「立即启用」；关掉了也可以在插件页把 `@memory-ops/dsh-plugin` 的开关打开。
-**同一个包名只能有一个来源**：以前装过本地 `link:` 版的，先在插件页移除它，再按 A 装。
+**同一个包名只能有一个来源**：以前装过本地 `link:` 版的，**必须先在插件页移除**再按 A 装——
+随附 profile 都跑 HMR，对已安装的包再执行安装会直接以 `already-installed` 失败、不改任何文件，
+看起来就像「装了但还是旧版本」。
+**装完还要彻底退出 DSH 再启动**（插件 bundle 在启动时加载，刷新页面不算），再硬刷新一次页面。
 
 #### B · 从本地目录安装（改代码时用；装的是软链）
 

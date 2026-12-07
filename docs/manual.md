@@ -49,7 +49,10 @@ git+https://github.com/Lixb53/memory-ops-dsh.git#<40位commit>&path:/packages/ds
 ```
 
 装完点「立即启用」（或在插件页打开开关）。**同名包只能有一个来源**：装 GitHub 版前先移除
-本地 `link:` 版。Git 直装不显示「版本」区块，升级 = 移除后按本方式重装（或钉新 commit）。
+本地 `link:` 版——随附 profile 都跑 HMR，对已安装的包再装会以 `already-installed` 失败且
+不改任何文件（表现就是「装了还是旧版本」）。Git 直装不显示「版本」区块，升级 = 移除后
+按本方式重装（或钉新 commit）。**装完彻底退出 DSH 再启动**，插件 bundle 是启动时加载的，
+刷新页面不会换代码；启动后再硬刷新一次页面。
 
 也可以在终端直接装：
 
