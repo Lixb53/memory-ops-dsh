@@ -247,6 +247,11 @@ body[data-ds-dark-theme] .mo10{
 .mo10-fitem .fb i{display:block;height:100%;background:var(--interactive-primary)}
 .mo10-fitem .fc{width:26px;text-align:right;color:var(--text-muted);font-size:var(--fs-xs);font-family:var(--font-mono)}
 .mo10-contentpane,.mo10-costpane{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+/* 成本面/对照右栏里的卡片必须按内容撑高，不能作为 flex 子项被压扁。
+   否则 .mo10-panel 被 shrink 到剩余高度，里面的逐条明细（含置顶行）
+   被 .mo10-panel{overflow:hidden} 直接裁掉，滚也滚不到——截图 2026-12-03
+   「最下方内容看不全」。容器已是 overflow:auto，撑高后由它滚动即可。 */
+.mo10-costpane > *{flex:0 0 auto}
 .mo10-listpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
 .mo10-li{display:flex;align-items:center;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;color:inherit}
 .mo10-li:last-child{border-bottom:none}

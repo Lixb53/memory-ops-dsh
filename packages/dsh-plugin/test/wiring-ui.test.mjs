@@ -627,6 +627,16 @@ describe('布局与样式契约', () => {
     assert.deepEqual(naked, [], 'v10 里不许再有从视口 0 开始的浮层')
   })
 
+  it('成本面滚动容器里卡片按内容撑高（否则置顶明细被裁掉、滚也滚不到）', async () => {
+    /* 回归锚点：截图 2026-12-03「最下方有部分内容看不全」。
+     * .mo10-costpane 是 overflow:auto 的滚动容器，但它里面的 .mo10-panel 若作为
+     * flex 子项被 shrink 到剩余高度，panel 的 overflow:hidden 会把逐条明细
+     * （含「置顶逐条」和底部说明）直接裁掉，且 scrollHeight 不增加——滚动也到不了。 */
+    const v10 = await fsp.readFile(path.join(CLIENT_DIR, 'v10', 'styles.ts'), 'utf8')
+    assert.match(v10, /\.mo10-costpane > \*\{flex:0 0 auto\}/, 'costpane 的子卡片必须 flex:0 0 auto，不能被压扁裁切')
+    assert.match(v10, /\.mo10-costpane[^{]*\{[^}]*overflow:\s*auto/, 'costpane 自身必须是滚动容器')
+  })
+
   it('box-sizing 覆盖到 portal 浮层（否则 /remember 多出横向滚动条）', async () => {
     /*
      * 真事故（截图 2026-11-30）：`/remember` 的遮罩 portal 到 body，不在 `.dmo-root` 子树里，

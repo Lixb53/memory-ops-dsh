@@ -859,7 +859,7 @@ function LibraryView({ ctx }: { ctx: ViewCtx }): ReactNode {
         : face === 'compare'
           ? h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 12, minHeight: 0 } },
             h(LibraryList, { rows, openDetail }),
-            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, overflow: 'auto' } },
+            h('div', { className: 'mo10-costpane', style: { display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, overflow: 'auto' } },
               h(CostMap, { stats, ctx }),
               panel('每请求成本 · 逐条明细', '只展示与建议',
                 h('div', { className: 'mo10-panel-b', style: { paddingTop: 6 } },

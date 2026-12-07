@@ -2146,7 +2146,7 @@ function LibraryView({ ctx }) {
         h2(LibraryList, { rows, openDetail }),
         h2(
           "div",
-          { style: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflow: "auto" } },
+          { className: "mo10-costpane", style: { display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflow: "auto" } },
           h2(CostMap, { stats, ctx }),
           panel(
             "\u6BCF\u8BF7\u6C42\u6210\u672C \xB7 \u9010\u6761\u660E\u7EC6",
@@ -5465,6 +5465,11 @@ body[data-ds-dark-theme] .mo10{
 .mo10-fitem .fb i{display:block;height:100%;background:var(--interactive-primary)}
 .mo10-fitem .fc{width:26px;text-align:right;color:var(--text-muted);font-size:var(--fs-xs);font-family:var(--font-mono)}
 .mo10-contentpane,.mo10-costpane{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+/* \u6210\u672C\u9762/\u5BF9\u7167\u53F3\u680F\u91CC\u7684\u5361\u7247\u5FC5\u987B\u6309\u5185\u5BB9\u6491\u9AD8\uFF0C\u4E0D\u80FD\u4F5C\u4E3A flex \u5B50\u9879\u88AB\u538B\u6241\u3002
+   \u5426\u5219 .mo10-panel \u88AB shrink \u5230\u5269\u4F59\u9AD8\u5EA6\uFF0C\u91CC\u9762\u7684\u9010\u6761\u660E\u7EC6\uFF08\u542B\u7F6E\u9876\u884C\uFF09
+   \u88AB .mo10-panel{overflow:hidden} \u76F4\u63A5\u88C1\u6389\uFF0C\u6EDA\u4E5F\u6EDA\u4E0D\u5230\u2014\u2014\u622A\u56FE 2026-12-03
+   \u300C\u6700\u4E0B\u65B9\u5185\u5BB9\u770B\u4E0D\u5168\u300D\u3002\u5BB9\u5668\u5DF2\u662F overflow:auto\uFF0C\u6491\u9AD8\u540E\u7531\u5B83\u6EDA\u52A8\u5373\u53EF\u3002 */
+.mo10-costpane > *{flex:0 0 auto}
 .mo10-listpanel{background:var(--bg-panel);border:1px solid var(--border-default);border-radius:var(--r-lg);overflow:hidden}
 .mo10-li{display:flex;align-items:center;gap:11px;padding:12px 14px;border-bottom:1px solid var(--border-subtle);cursor:pointer;background:none;border-left:none;border-right:none;border-top:none;width:100%;text-align:left;color:inherit}
 .mo10-li:last-child{border-bottom:none}
