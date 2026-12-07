@@ -202,6 +202,55 @@ dsh plugin --profile desktop add "github:Lixb53/memory-ops-dsh#path:/packages/ds
 看起来就像「装了但还是旧版本」。
 **装完还要彻底退出 DSH 再启动**（插件 bundle 在启动时加载，刷新页面不算），再硬刷新一次页面。
 
+#### GitHub 连不上（`连接 GitHub 超时` / `os error 10054`）
+
+**先分清是哪一层没代理**：在**启动 DSH 的那个终端**里试。
+
+*Windows（PowerShell）*
+
+```powershell
+curl.exe -I --max-time 10 https://codeload.github.com/Lixb53/memory-ops-dsh/tar.gz/refs/heads/main
+```
+
+*macOS（zsh / bash）*
+
+```bash
+curl -I --max-time 10 https://codeload.github.com/Lixb53/memory-ops-dsh/tar.gz/refs/heads/main
+```
+
+| 结果 | 含义 | 怎么做 |
+|---|---|---|
+| `HTTP/2 200`（或 3xx） | 网络能到 GitHub，是 **DSH 进程没拿到代理** | 代理写进 `$DSH_HOME/.env`，**重启 DSH** |
+| 超时 / `10054` / 连不上 | 这台机器到 GitHub 不通 | 开代理或 TUN 模式，再重启 DSH |
+
+`$DSH_HOME/.env` 的内容（本机变量名大小写各写一份：**git 只认小写**那一组）：
+
+```
+HTTPS_PROXY=http://127.0.0.1:7897
+HTTP_PROXY=http://127.0.0.1:7897
+https_proxy=http://127.0.0.1:7897
+http_proxy=http://127.0.0.1:7897
+```
+
+位置：默认 `%USERPROFILE%\.dsh\.env`（macOS `~/.dsh/.env`）；自定义过 `DSH_HOME` 就是
+`$DSH_HOME/.env`。只改「系统代理」无效——DSH 与 git 都不读系统设置。
+
+> 安装失败弹窗里的「改用国内镜像」只把 **npm 注册表** 换到镜像，替代不了 GitHub 仓库下载；
+> git 直装还是要能连上 GitHub（或用下面的打包办法）。
+> Clash 这类软件的 **TUN 模式**对所有程序透明，开了就不需要环境变量。
+
+**完全没有代理可用**：在能上网的机器上打包，把 `.tgz` 拷到目标机安装。
+
+```bash
+# 能上网的机器，仓库根目录
+cd packages/dsh-plugin
+pnpm pack --pack-destination <输出目录>
+```
+
+得到 `memory-ops-dsh-plugin-0.1.0.tgz`（约 128 KB，`lib/` 产物在里面）。目标机：
+「插件」→「添加插件」填 **该 `.tgz` 的绝对路径**（DSH 接受本地 tarball），装完重启 DSH。
+以后升级 = 重新打包 + 移除旧包再装；`file:` 依赖指向 tgz 所在位置，别把它删了。
+
 #### B · 从本地目录安装（改代码时用；装的是软链）
 
 *macOS*
